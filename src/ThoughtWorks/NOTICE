@@ -1,0 +1,76 @@
+ThoughtWorks
+Author: Jesse MENG
+Copyright © 2026 Dishui AI Studio · Jesse MENG
+License: Dishui AI Proprietary License (see LICENSE)
+
+Acknowledgments:
+ThoughtWorks draws deep inspiration in philosophy and craft from Herdr, Magpie,
+OpenIDEA, Obsidian, and Zed. Its implementation integrates components from
+DishUI, OpenIDEA, Zed, Excalidraw, and many other remarkable projects —
+heartfelt thanks to every contributor, as well as to our tireless AI teammates
+(Claude, Gemini, GPT, and more) for their continuous collaboration.
+
+This product is derived from OpenIDEA (https://github.com/l0ng-ai/openidea),
+Copyright 2026 OpenIDEA contributors, licensed under the Apache License 2.0.
+
+This product includes software and icons developed by JetBrains s.r.o. and
+contributors as part of the IntelliJ Platform (https://github.com/JetBrains/intellij-community,
+https://github.com/JetBrains/intellij-plugins), licensed under the Apache License 2.0.
+Copyright 2000-2026 JetBrains s.r.o. and contributors.
+
+The Subversion tests (crates/ide-svn/tests/matrix.rs) take the tree-conflict scenarios,
+their names and file contents from IntelliJ's svn4idea TreeConflictData
+(plugins/svn4idea/testSource/org/jetbrains/idea/svn/), Apache License 2.0, Copyright
+2000-2026 JetBrains s.r.o. and contributors.
+
+Some Simplified Chinese UI terms follow the Visual Studio Code Simplified Chinese
+language pack (https://github.com/microsoft/vscode-loc), Copyright (c) Microsoft
+Corporation, licensed under the MIT License.
+
+This product includes DuckDB (https://github.com/duckdb/duckdb) and its fts and
+vss extensions (vss embeds USearch 2.26.1 and SimSIMD, Apache-2.0, and FP16,
+MIT; fts embeds Snowball, BSD-3-Clause),
+Copyright Stichting DuckDB Foundation, licensed under the MIT
+License. DuckDB in turn includes: brotli, Copyright Google Inc. (MIT);
+concurrentqueue, Copyright Cameron Desrochers (BSD-2-Clause), with Jeff Preshing's
+semaphore (Zlib); fast_float, Copyright Daniel Lemire and contributors (MIT); fastpforlib, Copyright Daniel
+Lemire (Apache-2.0); fmt, Copyright Victor Zverovich (MIT); fsst, Copyright CWI,
+TU Munich, FSU Jena (MIT); cpp-httplib, Copyright Yuji Hirose (MIT);
+hyperloglog, Copyright Salvatore Sanfilippo, Oran Agra and Redis Labs, Inc.
+(BSD-3-Clause); jaro_winkler, Copyright Max Bachmann (MIT); lz4, Copyright Yann
+Collet (BSD-2-Clause); Mbed TLS, Copyright The Mbed TLS Contributors
+(Apache-2.0); miniz, Copyright Rich Geldreich, RAD Game Tools and Valve Software
+(MIT and Unlicense); Apache Parquet format and Apache Thrift, Copyright The Apache Software
+Foundation (Apache-2.0); pcg, Copyright Melissa O'Neill and PCG Project
+contributors (MIT); pdqsort, Copyright Orson Peters (Zlib); RE2, Copyright The
+RE2 Authors (BSD-3-Clause), with UTF routines by Rob Pike and Ken Thompson,
+Copyright Lucent Technologies (permissive notice in THIRD_PARTY_LICENSES.md);
+ska_sort, Copyright Malte Skarupke (BSL-1.0);
+skiplist, Copyright Paul Ross (MIT); Snappy, Copyright Google Inc.
+(BSD-3-Clause); t-digest, the C++ derivative by Derrick R. Burns of the Java
+version by Ted Dunning with contributions by Adrien Grand (Apache-2.0);
+utf8proc, Copyright Steven G. Johnson, Jiahao Chen, Public Software Group e. V.
+and contributors (MIT), with Unicode data, Copyright 1991-2007 Unicode, Inc.
+(Unicode-DFS-2015);
+vergesort, Copyright Morwenn (MIT), with Orson Peters' pdqsort (Zlib);
+yyjson, Copyright YaoYuan (MIT); Zstandard, Copyright Meta Platforms, Inc. and
+affiliates, Yann Collet, Facebook, Inc. and Tino Reichardt (BSD-3-Clause),
+including divsufsort, Copyright Yuta Mori (MIT).
+
+The DuckDB archive includes Parquet-related components that are not enabled by
+this build. Source-header evidence and pinned upstream notices are retained
+in THIRD_PARTY_LICENSES.md, including the full Snowball and FP16 attributions.
+
+Linux remote server packages include the musl C library and dynamic loader
+(Copyright the musl authors, MIT and accompanying component notices), and any
+required GCC runtime libraries (Free Software Foundation, GPLv3 with GCC
+Runtime Library Exception 3.1). Exact package versions and complete runtime
+licence texts accompany the distribution under runtime/.
+
+This product includes d3-force (https://github.com/d3/d3-force), Copyright
+2010-2021 Mike Bostock, licensed under the ISC License.
+
+ThoughtWorks is not affiliated with, endorsed by or sponsored by JetBrains s.r.o.
+IntelliJ and IntelliJ IDEA are trademarks of JetBrains s.r.o.
+
+See THIRD_PARTY_LICENSES.md for the full list of bundled third-party assets and their licences.

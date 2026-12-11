@@ -1,0 +1,139 @@
+name: Satellites
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - "src/pro-studio/**"
+      - "src/agent/esc/nova-plugin/**"
+      - "src/packages/ide-api/**"
+      - ".github/workflows/satellites.yml"
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: satellites-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      pro_studio: ${{ steps.classify.outputs.pro_studio }}
+      nova_plugin: ${{ steps.classify.outputs.nova_plugin }}
+      ide_api: ${{ steps.classify.outputs.ide_api }}
+    steps:
+      - id: classify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          jobs="pro_studio nova_plugin ide_api"
+          set_job() { echo "$1=$2" | tee -a "$GITHUB_OUTPUT"; }
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            for job in $jobs; do set_job "$job" true; done
+            exit 0
+          fi
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)' > files.txt
+          cat files.txt
+          if grep -Eq '^\.github/workflows/satellites\.yml$' files.txt; then
+            for job in $jobs; do set_job "$job" true; done
+            exit 0
+          fi
+          on() { if grep -Eq "$2" files.txt; then set_job "$1" true; else set_job "$1" false; fi; }
+          on pro_studio '^src/pro-studio/'
+          on nova_plugin '^src/agent/esc/nova-plugin/'
+          on ide_api '^src/packages/ide-api/'
+
+  pro-studio:
+    name: Pro Studio
+    needs: changes
+    if: needs.changes.outputs.pro_studio == 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: src/pro-studio
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+        with: { version: 11 }
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: src/pro-studio/pnpm-lock.yaml
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with: { components: clippy }
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: pro-studio
+          workspaces: src/pro-studio/src-tauri
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Linux deps
+        run: |
+          pkgs=(libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev)
+          dpkg -s "${pkgs[@]}" >/dev/null 2>&1 || { sudo apt-get update && sudo apt-get install -y "${pkgs[@]}"; }
+      # tauri-build checks that frontendDist (../dist) exists.
+      - run: pnpm install --frozen-lockfile && mkdir -p dist
+      - run: pnpm exec tsc --noEmit
+      - working-directory: src/pro-studio/src-tauri
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - working-directory: src/pro-studio/src-tauri
+        run: cargo test --locked
+
+  nova-plugin:
+    name: Nova Plugin
+    needs: changes
+    if: needs.changes.outputs.nova_plugin == 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: src/agent/esc/nova-plugin
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: nova-plugin
+          workspaces: src/agent/esc/nova-plugin
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo build --locked
+      - run: cargo test --locked
+
+  ide-api:
+    name: IDE API
+    needs: changes
+    if: needs.changes.outputs.ide_api == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: src/packages/ide-api
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/packages/ide-api/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test

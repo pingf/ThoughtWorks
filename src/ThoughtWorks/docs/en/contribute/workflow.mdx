@@ -1,0 +1,24 @@
+---
+title: "Contribution workflow"
+description: "Prepare reviewable changes for the ThoughtWorks workspace."
+---
+
+Describe the concrete problem, current behavior and acceptance criteria in [ThoughtWorks](https://github.com/pingf/ThoughtWorks). Follow the workspace root `AGENTS.md` and `plans/3.md`. `references/openidea` is read-only reference material; application changes belong in `src/ThoughtWorks`.
+
+## Change boundaries
+
+Preserve Rust services, the Salvo model gateway and DishUI UI. Reuse existing patterns instead of rebuilding a component library in the application. Extend the workspace DishUI library first and switch to a registry dependency only after maintainers publish it manually. Preserve plugin-compatible WIT, Cargo package names and signature protocols.
+
+## Pull requests
+
+Explain the concrete problem, resulting user-visible behavior, affected scope and the verification commands actually exercised, with their results. Upstream CI, benchmarks and previous integration reports are not evidence for the current change. Copy-only changes do not need extra screenshots; interaction changes should include relevant runtime evidence.
+
+## Verification
+
+Choose checks for the affected scope: [Unit and E2E tests](/en/contribute/testing/unit-e2e), [Smoke tests](/en/contribute/testing/smoke) and [Performance](/en/contribute/testing/perf). Regenerate bindings when changing IPC. Rebuild WASM before updating plugin fingerprints; never edit fingerprints merely to satisfy a check.
+
+Workflow definitions under the application’s `.github/workflows` are not automatically root-level GitHub Actions for this containing repository. The documentation site configuration does not establish a deployment.
+
+## Publishing
+
+Follow [release preparation](https://github.com/pingf/ThoughtWorks/blob/main/src/ThoughtWorks/docs/release-preparation.md). Version consistency, signing, frozen APIs, real plugin builds and dependency reproducibility must be addressed before a release. This documentation establishes no public ThoughtWorks download, mirror or community plugin registry service.

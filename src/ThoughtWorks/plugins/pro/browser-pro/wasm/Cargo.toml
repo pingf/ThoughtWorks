@@ -1,0 +1,25 @@
+[package]
+name = "tw-browser-pro"
+version = "0.1.2"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+ed25519-dalek = { version = "3", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thoughtworks-plugin = { package = "openidea-plugin", path = "../../../../sdk/rust/thoughtworks-plugin" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+codegen-units = 1
+panic = "abort"

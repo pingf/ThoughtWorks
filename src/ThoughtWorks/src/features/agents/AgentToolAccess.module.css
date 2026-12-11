@@ -1,0 +1,301 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+
+.tab:hover {
+  background: var(--bg-hover);
+  color: var(--fg);
+}
+
+.tabActive {
+  background: var(--bg-selected, var(--bg-hover));
+  border-color: var(--accent);
+  color: var(--fg-strong, var(--fg));
+  font-weight: 500;
+}
+
+.tabCount {
+  font-size: var(--fs-tiny);
+  color: var(--fg-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.summaryActions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 280px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg-subtle, transparent);
+}
+
+.tree {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.treeNode {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.treeParent {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 4px;
+  border-radius: var(--radius-small);
+}
+
+.treeParent:hover {
+  background: var(--bg-hover);
+}
+
+.treeToggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  flex: none;
+  border: none;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+
+.treeToggle:hover {
+  background: color-mix(in srgb, var(--fg) 10%, transparent);
+  color: var(--fg);
+}
+
+.treeParentLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--fg-strong, var(--fg));
+  font: inherit;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.treeParentName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.treeCount {
+  flex: none;
+  font-size: var(--fs-tiny);
+  font-weight: 500;
+  color: var(--fg-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.treeCountPartial {
+  color: var(--warning);
+}
+
+.treeChildren {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 4px 12px;
+  padding-left: 12px;
+  border-left: 1px solid var(--border);
+  min-width: 0;
+}
+
+.treeChild {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 2px 4px;
+  border-radius: var(--radius-small);
+}
+
+.treeChild > label {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.treeChild:hover {
+  background: var(--bg-hover);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 3px 4px;
+  border-radius: var(--radius-small);
+}
+
+.item > label {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.item:hover {
+  background: var(--bg-hover);
+}
+
+.itemMeta {
+  font-size: var(--fs-tiny);
+  color: var(--fg-subtle);
+  white-space: nowrap;
+  flex: none;
+  padding-top: 2px;
+}
+
+.itemBadges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.builtinBadge {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 62%, var(--fg) 28%);
+  background: color-mix(in srgb, var(--accent) 26%, var(--bg-elev, transparent));
+  color: color-mix(in srgb, var(--fg-strong, var(--fg)) 82%, var(--accent));
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.sourceBadge {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong, var(--border));
+  background: color-mix(in srgb, var(--fg) 8%, var(--bg-elev, transparent));
+  color: var(--fg);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.empty {
+  padding: 12px 6px;
+  text-align: center;
+  color: var(--fg-muted);
+  font-size: var(--fs-small);
+}
+
+.popover {
+  width: 460px;
+  max-width: min(460px, calc(100vw - 24px));
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.popoverTitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--fs-ui);
+  font-weight: 600;
+  color: var(--fg-strong, var(--fg));
+}
+
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 7px;
+  border: none;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+
+.trigger:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--fg);
+}
+
+.trigger:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.triggerBadge {
+  font-size: var(--fs-tiny);
+  color: var(--warning);
+  font-variant-numeric: tabular-nums;
+}

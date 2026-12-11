@@ -1,0 +1,298 @@
+name: Language smoke
+# Everyday code intelligence (completion, go to definition, Find Usages, hover, diagnostics
+# with a quick fix, an intention, formatting, rename) per language, against the language
+# server the app starts by default: crates/ide-host/tests/language_smoke.rs.
+# Opening the fixture with its build tool and SDK (Maven / Gradle sync, the virtualenv, the
+# JDK): the ignored tests of crates/ide-host/tests/project_smoke.rs.
+# Then running and testing each fixture through the run store and thoughtworks-server
+# (Run, Run tests, the test tree, Rerun Failed Tests): smoke/run.test.ts; and debugging its
+# entry point with the debugger the IDE installs (breakpoint, frames, variables, evaluate,
+# Step Over, Resume): smoke/debug.test.ts.
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - "src/ThoughtWorks/crates/**"
+      - "src/ThoughtWorks/languages/**"
+      - "src/ThoughtWorks/fixtures/**"
+      - "src/ThoughtWorks/java/**"
+      - "src/ThoughtWorks/Cargo.toml"
+      - "src/ThoughtWorks/Cargo.lock"
+      - "src/ThoughtWorks/src/features/run/**"
+      - "src/ThoughtWorks/src/features/debugger/**"
+      - "src/ThoughtWorks/src/features/build/**"
+      - "src/ThoughtWorks/src/features/build-tools/**"
+      - "src/ThoughtWorks/src/platform/**"
+      - "src/ThoughtWorks/src/workbench/**"
+      - "src/ThoughtWorks/src/ui/**"
+      - "src/ThoughtWorks/src/editor/api.ts"
+      - "src/ThoughtWorks/src/editor/navigationProviders.ts"
+      - "src/ThoughtWorks/src/editor/refactorProviders.ts"
+      - "src/ThoughtWorks/src/editor/relatedProviders.ts"
+      - "src/ThoughtWorks/src/editor/core/cm/cornerInset.ts"
+      - "src/ThoughtWorks/src/editor/core/cm/iconArea.ts"
+      - "src/ThoughtWorks/src/editor/core/cm/inlineBg.ts"
+      - "src/ThoughtWorks/src/editor/core/cm/localAppearance.ts"
+      - "src/ThoughtWorks/src/editor/core/cm/lineNumberOptions.ts"
+      - "src/ThoughtWorks/src/editor/lsp/availability.ts"
+      - "src/ThoughtWorks/src/editor/lsp/diagnostics.ts"
+      - "src/ThoughtWorks/src/editor/lsp/files.ts"
+      - "src/ThoughtWorks/src/editor/lsp/hint.ts"
+      - "src/ThoughtWorks/src/editor/lsp/lsp.ts"
+      - "src/ThoughtWorks/src/editor/lsp/positions.ts"
+      - "src/ThoughtWorks/src/editor/lsp/snippet.ts"
+      - "src/ThoughtWorks/src/bindings.ts"
+      - "src/ThoughtWorks/src/styles/tokens.css"
+      - "src/ThoughtWorks/src/test/setup.ts"
+      - "src/ThoughtWorks/src-tauri/icons/128x128.png"
+      - "src/ThoughtWorks/smoke/**"
+      - "src/ThoughtWorks/vite.config.ts"
+      - "src/ThoughtWorks/tsconfig.json"
+      - "src/ThoughtWorks/package.json"
+      - "src/ThoughtWorks/pnpm-lock.yaml"
+      - "src/ThoughtWorks/pnpm-workspace.yaml"
+      - "src/ThoughtWorks/patches/**"
+      - ".github/workflows/language-smoke.yml"
+      - ".github/tool-versions.env"
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths: *paths
+  workflow_dispatch:
+
+concurrency:
+  group: language-smoke-${{ github.ref }}
+  # A new push supersedes a PR's run; on main every merge runs to the end (and saves the cache).
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  # The languages a pull request can affect: a change to one language's fixture, definition or
+  # JDT LS bundle runs that language; crates the smoke doesn't exercise and other crates' tests
+  # run none; anything else runs them all. Pushes and manual runs always run them all.
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      languages: ${{ steps.classify.outputs.languages }}
+    steps:
+      - id: classify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          all="typescript python rust go java kotlin php c cpp"
+          emit() { tr ' ' '\n' <<< "$1" | { grep . || true; } | sort -u | jq -Rsc 'split("\n") | map(select(. != ""))'; }
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            echo "languages=$(emit "$all")" | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)' > files.txt
+          cat files.txt
+          # Crates outside what the smoke runs (language servers, debuggers, run configurations,
+          # SDKs, build tools, the project model, Find Usages candidates, debug stream traces):
+          # cargo metadata, ide-host's direct deps ide-search/ide-streams and the deps of
+          # ide-lsp/dap/run/sdk/tools.
+          unused='^crates/(ide-agent|ide-analysis|ide-android|ide-cli|ide-clipboard|ide-coverage|ide-db|ide-docker|ide-fonts|ide-github|ide-mcp|ide-notebook|ide-profiler|ide-scaffold|ide-spell|ide-ssh|ide-vcs|ide-web)/'
+          # The workflow's paths, less those handled per language below.
+          smoke='^(crates/|Cargo\.(toml|lock)$|src/features/(run|debugger|build|build-tools)/|src/platform/|src/workbench/|src/ui/|src/editor/(api|navigationProviders|refactorProviders|relatedProviders|core/cm/(cornerInset|iconArea|inlineBg|lineNumberOptions|localAppearance)|lsp/(availability|diagnostics|files|hint|lsp|positions|snippet))\.ts$|src/bindings\.ts$|src/styles/tokens\.css$|src/test/setup\.ts$|src-tauri/icons/128x128\.png$|smoke/|vite\.config\.ts$|tsconfig\.json$|package\.json$|pnpm-(lock|workspace)\.yaml$|patches/|\.github/workflows/language-smoke\.yml$|\.github/tool-versions\.env$)'
+          langs=""
+          while read -r f; do
+            case "$f" in
+              .github/workflows/language-smoke.yml | .github/tool-versions.env) langs="$all"; break ;;
+              src/ThoughtWorks/*) f="${f#src/ThoughtWorks/}" ;;
+              *) continue ;;
+            esac
+            case "$f" in
+              crates/ide-host/tests/language_smoke.rs | crates/ide-host/tests/project_smoke.rs) langs="$all"; break ;;
+              crates/*/tests/* | crates/*/benches/*) ;;
+              fixtures/ts-app/*) langs+=" typescript" ;;
+              fixtures/python-app/*) langs+=" python" ;;
+              fixtures/rust-app/*) langs+=" rust" ;;
+              fixtures/go-app/*) langs+=" go" ;;
+              fixtures/java-app/*) langs+=" java" ;;
+              fixtures/kotlin-gradle/*) langs+=" kotlin" ;;
+              fixtures/php-app/*) langs+=" php" ;;
+              fixtures/c-app/*) langs+=" c cpp" ;;
+              fixtures/*) ;;
+              languages/typescript.toml | languages/typescriptreact.toml | languages/javascript.toml | languages/javascriptreact.toml) langs+=" typescript" ;;
+              languages/python.toml) langs+=" python" ;;
+              languages/rust.toml) langs+=" rust" ;;
+              languages/go.toml | languages/gomod.toml | languages/gowork.toml) langs+=" go" ;;
+              languages/java.toml) langs+=" java" ;;
+              languages/kotlin.toml) langs+=" kotlin" ;;
+              languages/php.toml) langs+=" php" ;;
+              languages/c.toml) langs+=" c" ;;
+              languages/cpp.toml) langs+=" cpp" ;;
+              languages/*) ;;
+              java/kotlin-bridge/*) langs+=" kotlin" ;;
+              java/*) langs+=" java kotlin" ;;
+              *) if grep -Eq "$smoke" <<< "$f" && ! grep -Eq "$unused" <<< "$f"; then langs="$all"; break; fi ;;
+            esac
+          done < files.txt
+          echo "languages=$(emit "$langs")" | tee -a "$GITHUB_OUTPUT"
+
+  # Builds the smoke test binaries and thoughtworks-server once for every language below.
+  build:
+    name: Build
+    needs: changes
+    if: needs.changes.outputs.languages != '[]'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: src/ThoughtWorks
+    env:
+      # Line tables keep test backtraces readable and the binaries handed on small without
+      # stripping local-variable debuginfo from fixtures debugged in the smoke job (CodeLLDB).
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: runner.environment != 'self-hosted'
+        with:
+          shared-key: language-smoke
+          workspaces: src/ThoughtWorks
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Persistent Cargo target dir
+        if: runner.environment == 'self-hosted'
+        shell: bash
+        run: |
+          echo "CARGO_INCREMENTAL=1" >> "$GITHUB_ENV"
+          size=$(du -sm "$CARGO_TARGET_DIR" 2>/dev/null | cut -f1 || true)
+          if [ "${size:-0}" -gt 40000 ]; then
+            echo "$CARGO_TARGET_DIR is ${size} MB; clearing it"
+            rm -rf "$CARGO_TARGET_DIR"
+          fi
+      - run: |
+          set -euo pipefail
+          mkdir -p smoke-bin
+          cargo test --locked -p ide-host --test language_smoke --test project_smoke --no-run --message-format=json \
+            | jq -r 'select(.reason == "compiler-artifact" and .executable != null and .target.kind == ["test"]) | "\(.target.name) \(.executable)"' \
+            | while read -r name exe; do cp "$exe" "smoke-bin/$name"; done
+          cargo build --locked -p ide-server --bin thoughtworks-server
+          cp "${CARGO_TARGET_DIR:-target}/debug/thoughtworks-server" smoke-bin/
+          ls -l smoke-bin
+          test -x smoke-bin/language_smoke && test -x smoke-bin/project_smoke
+          # A tar keeps the executable bits, which artifacts drop.
+          tar -cf smoke-bin.tar smoke-bin
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with: { name: smoke-bin, path: src/ThoughtWorks/smoke-bin.tar, retention-days: 1 }
+
+  smoke:
+    name: Language smoke (${{ matrix.language }})
+    needs: [changes, build]
+    if: needs.changes.outputs.languages != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        language: ${{ fromJSON(needs.changes.outputs.languages) }}
+    # C/C++ debug with GDB, whose DAP interpreter needs 14+: 22.04 ships 12.1, 24.04 ships 15.
+    runs-on: ${{ (matrix.language == 'c' || matrix.language == 'cpp') && 'ubuntu-24.04' || 'ubuntu-22.04' }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: src/ThoughtWorks
+    env:
+      CARGO_MANIFEST_DIR: ${{ github.workspace }}/src/ThoughtWorks/crates/ide-host
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      # Tool versions, shared with the evals (pnpm eval).
+      - run: grep -E '^[A-Z0-9_]+=' "$GITHUB_WORKSPACE/.github/tool-versions.env" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with: { components: "rust-analyzer, rustfmt" }
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with: { name: smoke-bin, path: src/ThoughtWorks }
+      - run: |
+          tar -xf smoke-bin.tar && rm smoke-bin.tar
+          mkdir -p target/debug && mv smoke-bin/thoughtworks-server target/debug/
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+        with: { version: 11 }
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+          cache: ${{ runner.environment != 'self-hosted' && 'pnpm' || '' }}
+          cache-dependency-path: src/ThoughtWorks/pnpm-lock.yaml
+          package-manager-cache: ${{ runner.environment != 'self-hosted' }}
+      - if: matrix.language == 'typescript'
+        run: npm install --global "@vtsls/language-server@$VTSLS" "typescript@$TYPESCRIPT"
+
+      # The smoke builds the c-app fixture and debugs it with GDB's own DAP interpreter.
+      - if: matrix.language == 'c' || matrix.language == 'cpp'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gdb
+
+      - if: matrix.language == 'python'
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with: { python-version: "3.12" }
+      - if: matrix.language == 'python'
+        run: pip install "basedpyright==$BASEDPYRIGHT" "ruff==$RUFF"
+
+      - if: matrix.language == 'go'
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with: { go-version: "1.27", cache: false }
+      - if: matrix.language == 'go'
+        run: go install "golang.org/x/tools/gopls@$GOPLS"
+
+      - if: matrix.language == 'java' || matrix.language == 'kotlin'
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with: { distribution: temurin, java-version: "${{ env.JAVA }}" }
+      - if: matrix.language == 'java'
+        run: |
+          mkdir -p "$RUNNER_TEMP/jdtls"
+          curl -fsSL "https://download.eclipse.org/jdtls/milestones/${JDTLS%-*}/jdt-language-server-$JDTLS.tar.gz" \
+            | tar xz -C "$RUNNER_TEMP/jdtls"
+          echo "$RUNNER_TEMP/jdtls/bin" >> "$GITHUB_PATH"
+
+      # The Kotlin fixture has no Gradle wrapper: the server imports it with the Gradle on PATH.
+      - if: matrix.language == 'kotlin'
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with: { gradle-version: "${{ env.GRADLE }}" }
+      - if: matrix.language == 'kotlin'
+        run: |
+          mkdir -p "$RUNNER_TEMP/kotlin-lsp" "$RUNNER_TEMP/bin"
+          curl -fsSL "https://download.jetbrains.com/language-server/kotlin-server/$KOTLIN_LSP/kotlin-server-$KOTLIN_LSP.tar.gz" \
+            | tar xz -C "$RUNNER_TEMP/kotlin-lsp" --strip-components=1
+          ln -s "$RUNNER_TEMP/kotlin-lsp/kotlin-lsp.sh" "$RUNNER_TEMP/bin/kotlin-lsp"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      # Xdebug for the debug smoke; Composer installs the fixture's Pest for the run smoke.
+      - if: matrix.language == 'php'
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with: { php-version: "8.5", coverage: xdebug, tools: composer }
+      - if: matrix.language == 'php'
+        run: npm install --global "intelephense@$INTELEPHENSE"
+
+      # The binaries from the build job, run from the crate directory as `cargo test` does.
+      - working-directory: src/ThoughtWorks/crates/ide-host
+        run: ../../smoke-bin/language_smoke --ignored --exact ${{ matrix.language }}
+      # Problems › TypeScript Project Errors runs the project's own tsc: the global install stands in.
+      - if: matrix.language == 'typescript'
+        working-directory: src/ThoughtWorks/crates/ide-host
+        run: ../../smoke-bin/language_smoke --ignored --exact typescript_project_errors typescript_import_style
+      - if: matrix.language == 'java'
+        working-directory: src/ThoughtWorks/crates/ide-host
+        run: ../../smoke-bin/project_smoke --ignored --exact maven_sync jdk maven_launch_classpath_uses_the_runner_jdk_classifier
+      - if: matrix.language == 'kotlin'
+        working-directory: src/ThoughtWorks/crates/ide-host
+        run: ../../smoke-bin/project_smoke --ignored --exact gradle_sync
+      - if: matrix.language == 'python'
+        working-directory: src/ThoughtWorks/crates/ide-host
+        run: ../../smoke-bin/project_smoke --ignored --exact python_venv
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm smoke smoke/run.test.ts -t "^${{ matrix.language }}$"
+      - run: pnpm smoke smoke/debug.test.ts -t "^${{ matrix.language }}$"
+        # The IDE installs the debugger from GitHub releases: authenticated, against rate limits.
+        env: { GITHUB_TOKEN: "${{ github.token }}" }

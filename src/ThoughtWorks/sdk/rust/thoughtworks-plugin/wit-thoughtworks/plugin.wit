@@ -1,0 +1,17 @@
+/// ThoughtWorks Plugin API, version 2.0 (strict superset of `openidea:plugin@1.23.0`).
+///
+/// The ThoughtWorks plugin engine supports two complementary contracts in one Wasmtime host:
+/// 1. Native OpenIDEA (`wit/`, `openidea:plugin@1.23.0`): 100% upstream-compatible plugin API.
+///    Every OpenIDEA 1.x component runs unchanged in ThoughtWorks.
+/// 2. ThoughtWorks Extensions (`wit-thoughtworks/`, `thoughtworks:plugin@2.0.0`): ThoughtWorks-only
+///    capabilities and future 2.x interfaces layered on top of the OpenIDEA 1.x `plugin` world.
+///    A ThoughtWorks 2.x component may import any `openidea:plugin/*@1.x` interface alongside
+///    any `thoughtworks:plugin/*@2.x` interface.
+package thoughtworks:plugin@2.0.0;
+
+/// Extension imports added by the ThoughtWorks 2.0 plugin engine on top of `openidea:plugin@1.23.0`.
+world thoughtworks-extensions {
+    import engine;
+    import agents;
+    import sidecar;
+}

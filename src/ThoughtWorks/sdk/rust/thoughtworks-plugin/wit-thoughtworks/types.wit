@@ -1,0 +1,30 @@
+package thoughtworks:plugin@2.0.0;
+
+/// Shared types for ThoughtWorks Plugin API 2.x extensions.
+interface types {
+    /// Error returned by ThoughtWorks 2.x host calls (matches `openidea:plugin/types.error`).
+    variant error {
+        /// The capability this call needs is not granted.
+        denied(string),
+        /// A handle or document version is no longer current.
+        stale,
+        /// The named object (sidecar, agent session, task, …) does not exist.
+        not-found(string),
+        /// An argument is malformed or out of range.
+        invalid(string),
+        /// Cancelled by the user or host.
+        cancelled,
+        /// An operation or I/O failure.
+        failed(string),
+    }
+
+    /// Runtime identity of the ThoughtWorks plugin engine hosting this component.
+    record engine-info {
+        /// The ThoughtWorks plugin engine version (e.g. "2.0.0").
+        engine-version: string,
+        /// The upstream OpenIDEA plugin API version this host is a strict superset of (e.g. "1.23.0").
+        openidea-compat-version: string,
+        /// Always "thoughtworks" on ThoughtWorks hosts.
+        ecosystem: string,
+    }
+}

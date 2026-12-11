@@ -1,0 +1,118 @@
+.root {
+  container: knowledge-graph / inline-size;
+  min-width: 0;
+  color: var(--fg);
+  font-size: var(--fs-ui);
+}
+.root:not(.compact) {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.toolbar {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+.toolbar label {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+  font-size: var(--fs-small, 12px);
+}
+.toolbar select {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 4px);
+  color: var(--fg);
+  background: var(--bg-app);
+  font: inherit;
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  align-items: start;
+}
+.content {
+  min-width: 0;
+  padding: var(--space-2);
+}
+.settings {
+  display: grid;
+  min-width: 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-app);
+}
+.settings[hidden] {
+  display: none;
+}
+.settingsActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+.hint {
+  margin: 0;
+  color: var(--fg-subtle);
+  font-size: var(--fs-small, 12px);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.hint {
+  padding: var(--space-2);
+}
+.path,
+.empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  margin-bottom: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--bg-app);
+  overflow-wrap: anywhere;
+}
+.path p,
+.empty p {
+  flex-basis: 100%;
+  margin: 0;
+}
+.empty {
+  padding-block: var(--space-6, 24px);
+}
+.root :focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.content :global(.dishui-graph-message) {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.content :global(.dishui-graph-list) {
+  max-width: 100%;
+}
+@container knowledge-graph (min-width: 760px) {
+  .layout[data-settings-open] {
+    grid-template-columns: minmax(240px, 280px) minmax(0, 1fr);
+  }
+  .settings {
+    border-bottom: 0;
+    border-right: 1px solid var(--border);
+    max-height: 760px;
+    overflow: auto;
+  }
+}
+.compact .content {
+  padding: var(--space-1);
+}

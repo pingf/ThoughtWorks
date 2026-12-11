@@ -1,0 +1,42 @@
+---
+title: "Display language"
+description: "Change the language of ThoughtWorks's menus and dialogs, and the date format it uses."
+---
+
+## Change the language
+
+Open **Settings › Appearance & Behavior › System Settings › Language and Region** and choose a **Language**:
+
+| Language                       | Setting value |
+| ------------------------------ | ------------- |
+| English (default)              | `en`          |
+| 简体中文 (Chinese, Simplified) | `zh`          |
+| 한국어 (Korean)                | `ko`          |
+| Français (French)              | `fr`          |
+| Polski (Polish)                | `pl`          |
+| Português (Portuguese)         | `pt`          |
+| Español (Spanish)              | `es`          |
+| Русский (Russian)              | `ru`          |
+| Deutsch (German)               | `de`          |
+
+The change applies as soon as you click **Apply** or **OK**, including the native menu bar; no restart needed. Text that hasn't been translated yet stays in English. English, Simplified Chinese, Russian and German cover the current catalogs; the other languages may have gaps.
+
+The setting key is `appearance.locale`, for example `appearance.locale` = `"zh"`.
+
+Plugins are told the display language and can show their own text in it when they ship a translation.
+
+## Search in your language
+
+The settings search, Find Action and Search Everywhere match both the English names and the translated ones, so you can search in either.
+
+## Date and time format
+
+By default, dates in the Git log, Local History and blame annotations follow your operating system's locale. To choose a format yourself, open **Settings › Appearance & Behavior › System Settings › Date Formats** and turn on **Override system date and time format**. The pattern uses `dd`, `MM`, `MMM`, `yy` and `yyyy`.
+
+## Update source
+
+This fork has no public updater endpoints configured. Selecting a language does not establish a GitHub/CNB update service; see [Install and update](/en/guide/install).
+
+## Help translate
+
+Translations live in the repository. See [Text and localization](/en/contribute/guidelines/i18n) to add or fix strings.

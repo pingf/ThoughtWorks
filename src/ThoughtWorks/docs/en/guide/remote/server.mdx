@@ -1,0 +1,87 @@
+---
+title: "thoughtworks-server"
+description: "The IDE backend that runs on the remote host: how the desktop app installs and starts it, where it keeps its files, and how to install it offline."
+---
+
+<Note>
+The desktop and remote server use the same ThoughtWorks product version. Server downloads come from [this repository's releases](https://github.com/pingf/ThoughtWorks/releases); no upstream server is downloaded.
+</Note>
+
+`thoughtworks-server` is the ThoughtWorks backend without a UI. In a remote window it runs where the project is (an SSH host,
+a WSL distribution or a dev container) and does the work the desktop app would do locally: file system, indexing,
+language servers, terminals, runs, debugging, build tools and Git. The desktop window only shows the UI and sends
+commands to it.
+
+You don't start it yourself. When you open a remote project ([SSH](/en/guide/remote/ssh),
+[Containers](/en/guide/remote/containers)), the desktop app installs the server on the host if needed, starts it as
+`thoughtworks-server --stdio` over the SSH connection (or `wsl.exe` / `docker exec`) and talks to it over stdin and
+stdout. The server serves one desktop window and exits when that window disconnects.
+
+## Supported hosts
+
+Linux and macOS hosts support x86_64 / aarch64; dev containers and WSL use Linux. Linux servers are static musl builds. Windows hosts are unsupported.
+
+## How it is installed
+
+The client resolves a complete distribution in this order: `THOUGHTWORKS_SERVER_BINARY`; a verified local cache at `server/<version>/<os>-<arch>/`; the installed app's `server/<os>-<arch>/thoughtworks-server.gz` and extension archive; then this repository's matching release. If none is available it reports an error. An invalid explicit override or a corrupt bundled archive is an error, rather than a reason to silently choose another server.
+
+Release assets are `thoughtworks-server-<os>-<arch>.gz` and `thoughtworks-server-<os>-<arch>-duckdb-extensions.tar.gz`, each with a `.sha256` sidecar. Both are verified before extraction. The cache records and rechecks hashes of the extracted binary and extensions. Release installers bundle both Linux musl architectures compressed; macOS host distributions are downloaded on demand. A valid cache or bundled distribution works offline.
+
+SSH, WSL and containers transfer the binary and `duckdb/extensions/v2.0.1/<platform>/` together, then publish a complete build directory atomically. The build hash includes extensions. The server loads extensions from beside its executable with DuckDB network installation disabled. Running builds are retained so another connection cannot remove their extension files.
+
+The handshake checks RPC protocol 2 and the matching product version for servers advertising store/Wiki support. Legacy servers supplied explicitly can connect with protocol 2; missing `capabilities.store` / `capabilities.wiki` bits disable persistent UI state / Wiki. These requests never silently operate on the desktop's local database.
+
+## Files on the host
+
+| Path                                                   | Contents                                                                                     |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| `~/.thoughtworks/server/<version>/<build>/thoughtworks-server` | The installed server binaries, one folder per version and build.                             |
+| `~/.thoughtworks/server/<version>/<build>/duckdb/extensions/` | The matching offline DuckDB extensions, transferred with the executable. |
+| `~/.thoughtworks/config/`                                  | The host's settings, including custom language definitions in `languages/`.                  |
+| `~/.thoughtworks/data/`                                    | Tools ThoughtWorks installs on the host (language servers, debuggers, JDKs), caches and indexes. |
+
+To free space, delete old version/build folders under `~/.thoughtworks/server/` after their sessions close. Keep `config/` and `data/`: they contain persistent configuration and Wiki databases as well as installed tools.
+
+## Environment
+
+The server reads your login shell's environment when it starts, because an SSH command otherwise gets a minimal one.
+So `PATH` and other variables from your shell profile apply to terminals, runs and language servers. After changing
+them, use **File › Reload Environment** in the remote window instead of reconnecting.
+
+| Variable               | Effect                                                                                                                                                                                         |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `THOUGHTWORKS_SERVER_HOME` | Use this folder instead of `~/.thoughtworks` for `config/` and `data/`. It must be set in the environment the server process starts with. The installed binaries stay under `~/.thoughtworks/server/`. |
+| `THOUGHTWORKS_LOG`         | Log filter for the server's log on stderr, for example `debug` or `ide_lsp=debug`. Default: `info`.                                                                                            |
+| `THOUGHTWORKS_DUCKDB_EXT_DIR` | Optional remote override for the extension root containing `v2.0.1/<platform>/`; otherwise the server uses the sibling `duckdb/extensions/` directory. |
+
+## Offline installation
+
+Build this workspace’s Rust server for the target platform, then set the override before launching the desktop:
+
+```sh
+cargo build --release -p ide-host --bin thoughtworks-server
+THOUGHTWORKS_SERVER_BINARY=/absolute/path/to/thoughtworks-server pnpm tauri dev
+```
+
+For another platform, use the corresponding cross-compiled artifact. Put its matching `fts.duckdb_extension` and `vss.duckdb_extension` under `duckdb/extensions/v2.0.1/<platform>/` beside the executable; these files are transferred with it. Linux release servers use `linux_amd64_musl` or `linux_arm64_musl`; macOS uses `osx_amd64` or `osx_arm64`. An explicit legacy binary can omit the extensions and is subject to capability degradation. Manually placing an unverified binary in the release cache is not supported; use the explicit override.
+
+## Command line
+
+The flags are meant for the desktop app, but `--version` is handy for checking an installed build.
+
+| Flag                            | Meaning                                                                                                        |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `--version`                     | Print the server version and protocol version, then exit.                                                      |
+| `--stdio`                       | Serve one desktop client over stdin / stdout. Logs go to stderr.                                               |
+| `--mcp-stdio [--project <dir>]` | Relay stdio MCP traffic to the running `openidea-server` MCP server on this host.                              |
+| `--connect <host> <port>`       | Relay one TCP connection to `<host>:<port>` over stdin / stdout. Used for port forwarding into dev containers. |
+
+```bash
+ls ~/.thoughtworks/server/*/*/thoughtworks-server
+~/.thoughtworks/server/<version>/<build>/thoughtworks-server --version
+```
+
+## Plugins
+
+The desktop's code plugins and the languages they contribute are sent to the server when the window connects, and
+the plugins run there, next to the project.

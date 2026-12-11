@@ -1,0 +1,42 @@
+[advisories]
+version = 2
+unmaintained = "workspace"
+yanked = "warn"
+ignore = [
+    # SQLx MySQL uses RSA public-key encryption; russh/ssh-key use signatures.
+    # No RSA private-key decryption is exposed to attacker-controlled ciphertext.
+    { id = "RUSTSEC-2023-0071", reason = "RSA is used for MySQL password encryption and SSH signatures, not RSA decryption" },
+]
+
+[licenses]
+allow = [
+    "MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause",
+    "BSD-3-Clause", "ISC", "Zlib", "0BSD", "CC0-1.0", "Unlicense", "MIT-0",
+    # File-level copyleft, used unmodified as dependencies.
+    "MPL-2.0",
+    "Unicode-3.0", "Unicode-DFS-2015", "CDLA-Permissive-2.0", "OpenSSL",
+    # DuckDB's bundled third_party/ska_sort (THIRD_PARTY_LICENSES.md › DuckDB).
+    "BSL-1.0",
+]
+
+# libduckdb-sys declares only MIT (DuckDB itself) but compiles the C++ sources of
+# DuckDB's third_party/ sources into the selected features. This declaration does not
+# inspect individual C++ files; see the verified archive inventory and complete
+# upstream notices in THIRD_PARTY_LICENSES.md. Dual-licensed choices: mbedtls
+# (Apache-2.0), zstd (BSD-3-Clause), pcg (MIT). Miniz also embeds Unlicense text.
+[[licenses.clarify]]
+crate = "libduckdb-sys"
+expression = "MIT AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND Zlib AND BSL-1.0 AND Unicode-DFS-2015 AND Unlicense"
+license-files = [{ path = "LICENSE", hash = 0xa301495a }]
+
+[bans]
+multiple-versions = "warn"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+# SQLx at a pinned rev: upstream's unreleased SQLite dependency ceiling fix plus the MySQL
+# `deprecate_eof` option (transact-rs/sqlx#4507), until a release carries both.
+allow-git = ["https://github.com/l0ng-ai/sqlx"]
+required-git-spec = "rev"

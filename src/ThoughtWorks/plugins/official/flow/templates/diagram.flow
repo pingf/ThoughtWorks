@@ -1,0 +1,12 @@
+{
+  "canvases": {
+    "root": {
+      "nodes": [],
+      "edges": [],
+      "lines": []
+    }
+  },
+  "stack": [
+    "root"
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "title": "Untitled Note",
+  "content": "<h2>Quick Notes</h2><p>Start writing here, or type <code>/</code> to insert headings, checklists, tables, or code blocks.</p><ul data-type=\"taskList\"><li data-type=\"taskItem\" data-checked=\"false\"><label><input type=\"checkbox\"><span></span></label><div><p>Capture key ideas</p></div></li><li data-type=\"taskItem\" data-checked=\"false\"><label><input type=\"checkbox\"><span></span></label><div><p>Organize action items</p></div></li></ul>",
+  "comments": []
+}

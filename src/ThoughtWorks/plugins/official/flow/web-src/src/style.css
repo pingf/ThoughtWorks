@@ -1,0 +1,79 @@
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--thoughtworks-bg, var(--color-base-200, #f8f9fa));
+  color: var(--thoughtworks-fg, var(--color-base-content, #1f2328));
+  font-family: var(--thoughtworks-font, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+}
+
+.flow-plugin-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.flow-plugin-stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.flow-plugin-loading {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  opacity: 0.72;
+}
+
+.flow-plugin-banner {
+  position: relative;
+  z-index: 20;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 12px;
+  font-size: 12px;
+  line-height: 1.4;
+  border-bottom: 1px solid rgba(220, 38, 38, 0.35);
+  background: rgba(220, 38, 38, 0.12);
+  color: var(--thoughtworks-fg, inherit);
+}
+
+.flow-plugin-banner-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flow-plugin-banner-close {
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+.flow-plugin-banner-close:hover {
+  opacity: 1;
+  background: rgba(128, 128, 128, 0.18);
+}

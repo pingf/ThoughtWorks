@@ -1,0 +1,31 @@
+package thoughtworks:plugin@2.0.0;
+
+/// ThoughtWorks Agent orchestration bridge (ThoughtWorks Plugin API 2.0).
+/// Requires the `agents` capability.
+interface agents {
+    use types.{error};
+
+    /// A recorded native session to continue as a fork.
+    record recorded-session {
+        /// The recorded session's id; the task's provider must be the agent that recorded it.
+        session-id: string,
+        /// Working directory where the session was recorded.
+        cwd: string,
+    }
+
+    /// A new task a plugin opens in the Agents window for user review.
+    record new-task {
+        provider: string,
+        /// Without `fork`, must be non-empty; the host rejects an empty prompt.
+        prompt: string,
+        /// Continue a recorded native session as a fork.
+        fork: option<recorded-session>,
+    }
+
+    /// Fork the recorded session `session-id` of `agent` into a new task in the invoking
+    /// window's project, returning the new task id.
+    fork-session: func(agent: string, session-id: string, cwd: string) -> result<string, error>;
+
+    /// Create an unsent task in the invoking window's project and return its id.
+    start-task: func(task: new-task) -> result<string, error>;
+}

@@ -1,0 +1,116 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.scopeTabs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: var(--space-1);
+  flex-wrap: wrap;
+}
+.scopeTab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--bg-elev);
+  color: var(--fg-secondary);
+  font: inherit;
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+.scopeTab:hover {
+  background: var(--bg-hover);
+  color: var(--fg-strong);
+}
+.scopeTabActive {
+  background: var(--bg-selected);
+  border-color: var(--border-strong);
+  color: var(--fg-strong);
+  font-weight: 600;
+}
+.scopeDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+.scopeDesc {
+  color: var(--fg-subtle);
+  font-size: var(--fs-small);
+  margin-bottom: var(--space-1);
+}
+.modes {
+  display: flex;
+  flex-direction: column;
+}
+.radioRow {
+  min-height: var(--h-field);
+}
+.hint {
+  padding-inline-start: calc(16px + var(--space-2));
+  color: var(--fg-subtle);
+  font-size: var(--fs-small);
+  line-height: 1.4;
+}
+
+/* Manual configuration, indented under its radio button. */
+.manual {
+  display: flex;
+  flex-direction: column;
+  padding-inline-start: calc(16px + var(--space-2));
+}
+.kinds {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+.field {
+  width: 100%;
+}
+.wide {
+  width: 360px;
+}
+.toggle {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+}
+.error {
+  color: var(--danger);
+}
+.ok {
+  color: var(--success, var(--fg-muted));
+}
+
+.check {
+  margin-top: 12px;
+}
+.popup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 10px 14px;
+  max-width: 480px;
+}
+.urlRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.urlRow > input {
+  flex: 1;
+  min-width: 0;
+}
+.result {
+  min-height: 1lh;
+  overflow-wrap: anywhere;
+}

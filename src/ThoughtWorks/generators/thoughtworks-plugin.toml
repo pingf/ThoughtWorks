@@ -1,0 +1,52 @@
+id = "thoughtworks-plugin"
+name = "ThoughtWorks Plugin"
+group = "ThoughtWorks Plugin"
+icon = "plugin"
+description = "A plugin package from thoughtworks-plugin new: a command plugin, a color theme, an icon theme or a language."
+
+[[requires]]
+program = "thoughtworks-plugin"
+version-args = ["--version"]
+hint = "Install the plugin tool: cargo install --path crates/ide-host --bin thoughtworks-plugin"
+
+[[requires]]
+program = "cargo"
+version-args = ["--version"]
+when = { template = "command" }
+hint = "Install Rust: https://rustup.rs"
+
+[[fields]]
+id = "template"
+label = "Template:"
+type = "choice"
+options = [
+    { value = "command", label = "Command plugin (Rust, WebAssembly)" },
+    { value = "theme", label = "Color theme" },
+    { value = "icon-theme", label = "Icon theme" },
+    { value = "language", label = "Language" },
+]
+default = "command"
+
+[[fields]]
+id = "engine"
+label = "Plugin engine:"
+type = "choice"
+options = [
+    { value = "thoughtworks", label = "ThoughtWorks 2.0 (engines.thoughtworks)" },
+    { value = "openidea", label = "OpenIDEA Compat (engines.openidea)" },
+]
+default = "thoughtworks"
+
+[[fields]]
+id = "id"
+label = "Plugin ID:"
+type = "text"
+pattern = '^[a-z0-9][a-z0-9_-]*(\.[a-z0-9][a-z0-9_-]*)*$'
+default = "{{name|kebab}}"
+hint = "Lowercase parts separated by dots, such as acme.tools."
+
+[[steps]]
+label = "Running thoughtworks-plugin new"
+program = "thoughtworks-plugin"
+cwd = "parent"
+args = ["new", "{{name}}", "--template", "{{template}}", "--engine", "{{engine}}", "--id", "{{id}}"]

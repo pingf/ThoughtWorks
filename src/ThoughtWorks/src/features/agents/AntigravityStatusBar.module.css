@@ -1,0 +1,182 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-secondary, var(--bg-island));
+  font-size: var(--fs-ui-small, 12px);
+  color: var(--fg-secondary);
+}
+
+.compact {
+  margin-top: 8px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.identity {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tier {
+  color: var(--fg-strong);
+  font-weight: 500;
+}
+
+.account {
+  color: var(--fg-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.version {
+  color: var(--fg-muted);
+}
+
+.badgeSignedOut {
+  color: var(--fg-warning, var(--fg-secondary));
+  font-weight: 500;
+}
+
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.meters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  align-items: center;
+}
+
+.meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.bar {
+  width: 44px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border-subtle);
+  overflow: hidden;
+  display: inline-block;
+}
+
+.barFill {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.barFillHigh {
+  background: var(--fg-warning, var(--accent));
+}
+
+.barFillFull {
+  background: var(--fg-error, var(--accent));
+}
+
+.error {
+  color: var(--fg-error);
+  font-size: var(--fs-ui-small, 12px);
+}
+
+.busy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fg-muted);
+}
+
+.details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px 14px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.groupTitle {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--fg-strong);
+}
+
+.bucket {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.bucketHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bucketLabel {
+  color: var(--fg-secondary);
+}
+
+.bucketPct {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--fg-strong);
+}
+
+.progressTrack {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border-subtle);
+  overflow: hidden;
+}
+
+.progressFill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--success, #5ca941);
+  transition: width 160ms ease;
+}
+
+.progressWarn {
+  background: var(--warning, #d99b26);
+}
+
+.progressLow {
+  background: var(--danger, #d94b4b);
+}
+
+.bucketReset {
+  font-size: 11px;
+  color: var(--fg-muted);
+}

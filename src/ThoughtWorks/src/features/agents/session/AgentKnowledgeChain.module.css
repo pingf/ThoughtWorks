@@ -1,0 +1,644 @@
+/* Agent Knowledge Attribution & Per-Agent Inference Chain Dialog */
+
+/* Composer toolbar trigger — mirrors ThoughtMemoryExplorer .trigger */
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: var(--h-control);
+  border: 0;
+  background: transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: var(--fs-small);
+  padding: 0 7px;
+  border-radius: var(--radius-small, 5px);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.trigger:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--fg);
+}
+
+.trigger:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.triggerActive {
+  color: var(--fg);
+}
+
+.triggerCounts {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 1px;
+}
+
+/* Semantic readable palette for Memory / Wiki / Tiers across light, dark & pastel DishUI themes.
+ * Avoids using `--accent` directly as text foreground because pastel themes (e.g. Scale Paper / Retro)
+ * assign a pale fill to `--accent` that is unreadable on light surfaces. */
+.countPill {
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  letter-spacing: 0.01em;
+}
+
+.countMemory {
+  background: color-mix(in srgb, var(--dishui-status-info-fg, var(--info, #2563eb)) 14%, transparent);
+  border-color: color-mix(in srgb, var(--dishui-status-info-fg, var(--info, #2563eb)) 30%, transparent);
+  color: color-mix(in srgb, var(--dishui-status-info-fg, var(--info, #2563eb)) 84%, var(--fg));
+}
+
+.countWiki {
+  background: color-mix(in srgb, var(--dishui-status-success-fg, var(--success, #15803d)) 14%, transparent);
+  border-color: color-mix(in srgb, var(--dishui-status-success-fg, var(--success, #15803d)) 30%, transparent);
+  color: color-mix(in srgb, var(--dishui-status-success-fg, var(--success, #15803d)) 84%, var(--fg));
+}
+
+/* Turn-level provenance strip inside AgentMessage / live UserMessage */
+.turnStrip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--dishui-status-info-fg, var(--info, #2563eb));
+  border-radius: var(--radius-small, 6px);
+  background: color-mix(
+    in srgb,
+    var(--dishui-status-info-fg, var(--info, #2563eb)) 5%,
+    var(--bg-subtle, var(--bg-elev, transparent))
+  );
+}
+
+.turnStripMemory {
+  border-color: color-mix(in srgb, var(--dishui-status-info-fg, var(--info, #2563eb)) 28%, var(--border));
+  border-left-color: var(--dishui-status-info-fg, var(--info, #2563eb));
+  background: color-mix(
+    in srgb,
+    var(--dishui-status-info-fg, var(--info, #2563eb)) 6%,
+    var(--bg-subtle, var(--bg-elev, transparent))
+  );
+}
+
+.turnStripWiki {
+  border-color: color-mix(in srgb, var(--dishui-status-success-fg, var(--success, #15803d)) 28%, var(--border));
+  border-left-color: var(--dishui-status-success-fg, var(--success, #15803d));
+  background: color-mix(
+    in srgb,
+    var(--dishui-status-success-fg, var(--success, #15803d)) 6%,
+    var(--bg-subtle, var(--bg-elev, transparent))
+  );
+}
+
+.turnStripBoth {
+  border-color: color-mix(in srgb, var(--dishui-status-info-fg, var(--info, #2563eb)) 32%, var(--border));
+  border-left-color: var(--dishui-status-info-fg, var(--info, #2563eb));
+  background: linear-gradient(
+    90deg,
+    color-mix(
+      in srgb,
+      var(--dishui-status-info-fg, var(--info, #2563eb)) 7%,
+      var(--bg-subtle, var(--bg-elev, transparent))
+    ),
+    color-mix(
+      in srgb,
+      var(--dishui-status-success-fg, var(--success, #15803d)) 6%,
+      var(--bg-subtle, var(--bg-elev, transparent))
+    )
+  );
+}
+
+.autoTag {
+  display: inline-flex;
+  align-items: center;
+  height: 15px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  background: color-mix(in srgb, var(--fg-muted) 14%, transparent);
+  color: var(--fg-muted);
+}
+
+.turnStripLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fg-muted);
+  margin-right: 2px;
+  white-space: nowrap;
+}
+
+.turnStripItems {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 220px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.chip:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-strong, var(--accent));
+}
+
+.chipMemory {
+  border-color: color-mix(in srgb, var(--dishui-status-info-fg, var(--info, #2563eb)) 30%, var(--border));
+}
+
+.chipWiki {
+  border-color: color-mix(in srgb, var(--dishui-status-success-fg, var(--success, #15803d)) 30%, var(--border));
+}
+
+.chipText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chipTier {
+  flex: none;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  line-height: 1.1;
+}
+
+.tierL1 {
+  background: color-mix(in srgb, var(--fg-muted) 14%, transparent);
+  border-color: color-mix(in srgb, var(--fg-muted) 26%, transparent);
+  color: var(--fg);
+}
+
+.tierL2 {
+  background: color-mix(in srgb, var(--dishui-status-info-fg, var(--info, #2563eb)) 15%, transparent);
+  border-color: color-mix(in srgb, var(--dishui-status-info-fg, var(--info, #2563eb)) 32%, transparent);
+  color: color-mix(in srgb, var(--dishui-status-info-fg, var(--info, #2563eb)) 84%, var(--fg));
+}
+
+.tierL3 {
+  background: color-mix(in srgb, var(--dishui-status-warning-fg, var(--warning, #b45309)) 16%, transparent);
+  border-color: color-mix(in srgb, var(--dishui-status-warning-fg, var(--warning, #b45309)) 34%, transparent);
+  color: color-mix(in srgb, var(--dishui-status-warning-fg, var(--warning, #b45309)) 84%, var(--fg));
+}
+
+.wikiBadge {
+  flex: none;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--dishui-status-success-fg, var(--success, #15803d)) 32%, transparent);
+  line-height: 1.1;
+  background: color-mix(in srgb, var(--dishui-status-success-fg, var(--success, #15803d)) 14%, transparent);
+  color: color-mix(in srgb, var(--dishui-status-success-fg, var(--success, #15803d)) 84%, var(--fg));
+}
+
+.chipOverflow {
+  border-style: dashed;
+  color: var(--fg-muted);
+}
+
+.turnInspectBtn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  margin-left: auto;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.turnInspectBtn:hover {
+  background: var(--bg-hover);
+  color: var(--fg);
+  border-color: var(--border-strong, var(--border));
+}
+
+/* Inline badges inside ProcessRun summary & ToolEntry */
+.inlineBadges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 4px;
+  flex: none;
+}
+
+.inlineBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.inlineBadgeMemory {
+  background: color-mix(in srgb, var(--dishui-status-info-fg, var(--info, #2563eb)) 13%, transparent);
+  border-color: color-mix(in srgb, var(--dishui-status-info-fg, var(--info, #2563eb)) 32%, transparent);
+  color: color-mix(in srgb, var(--dishui-status-info-fg, var(--info, #2563eb)) 84%, var(--fg));
+}
+
+.inlineBadgeMemory:hover {
+  background: color-mix(in srgb, var(--dishui-status-info-fg, var(--info, #2563eb)) 22%, transparent);
+}
+
+.inlineBadgeWiki {
+  background: color-mix(in srgb, var(--dishui-status-success-fg, var(--success, #15803d)) 13%, transparent);
+  border-color: color-mix(in srgb, var(--dishui-status-success-fg, var(--success, #15803d)) 32%, transparent);
+  color: color-mix(in srgb, var(--dishui-status-success-fg, var(--success, #15803d)) 84%, var(--fg));
+}
+
+.inlineBadgeWiki:hover {
+  background: color-mix(in srgb, var(--dishui-status-success-fg, var(--success, #15803d)) 22%, transparent);
+}
+
+/* Floating Inference Chain Dialog */
+.chainDialog :global([data-modal-body]) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  max-height: calc(100vh - 150px);
+}
+
+.dialogBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: min(72vh, 660px);
+  padding: 12px 14px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.headerBar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.headerMeta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.agentPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle, var(--bg-elev));
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fg);
+  white-space: nowrap;
+}
+
+.taskTitle {
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.intentMeta {
+  font-size: 11px;
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.headerActions {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.viewTabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-small, 6px);
+  border: 1px solid var(--border);
+  background: var(--bg-subtle, var(--bg-elev, transparent));
+}
+
+.viewTab {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 3px 9px;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.viewTab:hover {
+  color: var(--fg);
+  background: var(--bg-hover);
+}
+
+.viewTabActive {
+  background: color-mix(in srgb, var(--dishui-status-info-fg, var(--info, #2563eb)) 14%, var(--bg));
+  border-color: color-mix(in srgb, var(--dishui-status-info-fg, var(--info, #2563eb)) 36%, var(--border));
+  color: color-mix(in srgb, var(--dishui-status-info-fg, var(--info, #2563eb)) 84%, var(--fg));
+  font-weight: 600;
+}
+
+.toolKindBadge {
+  flex: none;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--fg-muted) 28%, transparent);
+  background: color-mix(in srgb, var(--fg-muted) 12%, transparent);
+  color: var(--fg);
+  line-height: 1.2;
+}
+
+.toolKindFailed {
+  border-color: color-mix(in srgb, var(--dishui-status-danger-fg, var(--danger, #dc2626)) 36%, transparent);
+  background: color-mix(in srgb, var(--dishui-status-danger-fg, var(--danger, #dc2626)) 14%, transparent);
+  color: color-mix(in srgb, var(--dishui-status-danger-fg, var(--danger, #dc2626)) 84%, var(--fg));
+}
+
+.chainCanvas {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  --et-lane-min: 176px;
+  --et-lane-max: 240px;
+}
+
+.chainCanvas > :not(.floatingCard) {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* Selected-node detail footer inside InferenceChain */
+.detailFooter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.detailTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.detailTitleGroup {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.detailTitle {
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detailMeta {
+  font-size: 11px;
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.detailActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.detailText {
+  font-size: var(--fs-small);
+  color: var(--fg-muted);
+  line-height: 1.45;
+  max-height: 68px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.detailTags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.detailTag {
+  font-size: 10.5px;
+  color: var(--fg-muted);
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle, transparent);
+}
+
+/* Floating full-text overlay card when clicking an Execution Trace or Knowledge Lineage card */
+.floatingCard {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 30;
+  width: min(620px, calc(100% - 32px));
+  max-height: min(74%, 520px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong, var(--border));
+  background: var(--bg-elev, var(--bg));
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.24), 0 2px 8px rgba(0, 0, 0, 0.12);
+  overflow: hidden;
+}
+
+.floatingCardHeader {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-subtle, var(--bg-hover)) 72%, var(--bg));
+}
+
+.floatingTitleGroup {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.floatingTitle {
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.floatingActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.floatingCloseBtn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+
+.floatingCloseBtn:hover {
+  background: var(--bg-hover);
+  border-color: var(--border);
+  color: var(--fg);
+}
+
+.floatingTags {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.floatingCardBody {
+  flex: 1 1 auto;
+  min-height: 80px;
+  overflow-y: auto;
+  padding: 12px 14px;
+  background: var(--bg);
+}
+
+.floatingMarkdown {
+  font-size: var(--fs-small);
+  line-height: 1.55;
+  color: var(--fg);
+  word-break: break-word;
+}
+
+.floatingPre {
+  margin: 0;
+  font-family: var(--font-mono, monospace);
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--fg);
+  white-space: pre-wrap;
+  word-break: break-word;
+}

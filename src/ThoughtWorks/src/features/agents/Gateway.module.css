@@ -1,0 +1,353 @@
+.body,
+.section,
+.form,
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.body {
+  height: 100%;
+  min-height: 0;
+  font-size: var(--fs-ui);
+  color: var(--fg);
+}
+.body h2 {
+  margin: 0;
+  color: var(--fg-strong);
+  font-size: var(--fs-input-large);
+  font-weight: 600;
+}
+.body h3,
+.form h3,
+.record h3 {
+  margin: 0;
+  color: var(--fg-strong);
+  font-size: var(--fs-ui);
+  font-weight: 600;
+}
+.body p,
+.form p {
+  margin: 0;
+}
+.tabs {
+  flex: none;
+}
+.content {
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: 8px;
+}
+.sectionHeading,
+.row,
+.titleLine,
+.actions,
+.probe {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.sectionHeading,
+.row {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.sectionHeading {
+  align-items: flex-start;
+}
+.titleLine,
+.actions,
+.probe {
+  flex-wrap: wrap;
+}
+.actions {
+  justify-content: flex-end;
+  flex: none;
+}
+.grow {
+  flex: 1;
+  min-width: 160px;
+}
+.hint {
+  color: var(--fg-muted);
+  font-size: var(--fs-small);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.list {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+.record {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.list > .record {
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+}
+.list > .record:last-child {
+  border-bottom: none;
+}
+.code,
+.cellStack code,
+.targets code,
+.recordDetails code {
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.code {
+  color: var(--fg-muted);
+}
+.form {
+  max-height: min(70vh, 760px);
+  overflow: auto;
+  /* IDE dialogs leave the content inset to the content (`contentPadding="none"`). */
+  padding: 16px 20px;
+}
+.fields {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.grid,
+.filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.filters {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  align-items: end;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+  font-size: var(--fs-small);
+}
+.field > input,
+.field > button,
+.field > div {
+  min-width: 0;
+  width: 100%;
+}
+.error,
+.warning {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  font-size: var(--fs-small);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.error {
+  color: var(--danger);
+}
+.warning {
+  color: var(--fg);
+}
+.warning strong {
+  color: var(--warning);
+}
+.empty {
+  padding: 32px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  text-align: center;
+  color: var(--fg-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+.loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-size: var(--fs-small);
+  color: var(--fg-muted);
+}
+.skeleton {
+  height: 48px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg-control);
+}
+.tableScroll {
+  max-width: 100%;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-small);
+}
+.table th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--fg-muted);
+  background: var(--bg-island);
+  white-space: nowrap;
+}
+.table td,
+.table th {
+  padding: 8px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.table tbody tr:last-child td {
+  border-bottom: none;
+}
+.table tbody tr:hover {
+  background: var(--bg-hover);
+}
+.table .number,
+.number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.table .number {
+  white-space: nowrap;
+}
+.price {
+  min-width: 84px;
+  width: 100%;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.modelName {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 180px;
+}
+.cellStack,
+.recordDetails {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 140px;
+  max-width: 300px;
+  overflow-wrap: anywhere;
+}
+.recordDetails {
+  padding-top: 8px;
+}
+.table summary {
+  cursor: pointer;
+  color: var(--fg-muted);
+}
+.targets {
+  margin: 0;
+  padding-left: 24px;
+  font-size: var(--fs-small);
+}
+.targets li {
+  padding: 4px 0;
+  overflow-wrap: anywhere;
+}
+.targets li > * + * {
+  margin-left: 8px;
+}
+.targetEditor {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.targetEditor li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+.targetFields {
+  flex: 1;
+  min-width: 240px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 72px;
+  gap: var(--space-2);
+}
+.ordinal {
+  width: 20px;
+  text-align: right;
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+.metrics {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.metrics > div {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  padding: 12px;
+  min-width: 0;
+}
+.metrics dt {
+  color: var(--fg-muted);
+  font-size: var(--fs-small);
+}
+.metrics dd {
+  margin: 8px 0 0;
+  text-align: right;
+  font-size: var(--fs-input-large);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.body :is(button, input, summary, [tabindex]):focus-visible,
+.form :is(button, input, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (max-width: 640px) {
+  .grid,
+  .filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .targetFields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

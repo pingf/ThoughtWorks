@@ -1,0 +1,5 @@
+allowBuilds:
+  optipng-bin: true
+  pngquant-bin: true
+  sharp: true
+  zopflipng-bin: true

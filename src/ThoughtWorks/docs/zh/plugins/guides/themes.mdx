@@ -1,0 +1,16 @@
+---
+title: "主题插件"
+description: "本地主题格式与生成 token 参考。"
+---
+
+主题插件的权威文档是仓库中的 [`docs/plugins/themes.md`](https://github.com/pingf/ThoughtWorks/blob/main/src/ThoughtWorks/docs/plugins/themes.md)。它包含清单、UI 主题、编辑器配色、token 表以及 IntelliJ 导入规则。本站不复制上游的生成表，以免与 DishUI 适配后的本地格式漂移。
+
+UI token 来自 `src/styles/tokens.css`，应用通过 `src/platform/dishuiThemes.ts` 对接 DishUI。修改 token 后运行 `pnpm gen:theme-docs` 更新同一份本地文档。
+
+创建主题的入口：
+
+```sh
+thoughtworks-plugin new my-theme --id acme.my-theme --template theme
+```
+
+数据主题无需 WASM。使用 `thoughtworks-plugin check` 检查，再链接到开发应用的插件目录。参见[插件快速开始](/zh/plugins/quickstart)、[图标主题](/zh/plugins/guides/icon-themes)和[主题与字体](/zh/guide/themes)。

@@ -1,0 +1,55 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ThoughtWorks",
+  "version": "0.2.18",
+  "identifier": "com.thoughtworks.ide",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "create": false,
+        "title": "ThoughtWorks",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 400,
+        "minHeight": 500,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "backgroundColor": "#E9EAEE",
+        "dragDropEnabled": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' asset: data: blob: http: https:; media-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src ipc: http://ipc.localhost; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; frame-src http://127.0.0.1:* thoughtworks-plugin: http://thoughtworks-plugin.localhost; frame-ancestors 'none'; base-uri 'self'; form-action 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "createUpdaterArtifacts": true,
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "resources": { "resources/duckdb/extensions/": "duckdb/extensions/", "resources/server/": "server/", "resources/plugins/": "plugins/", "../NOTICE": "NOTICE", "../THIRD_PARTY_LICENSES.md": "THIRD_PARTY_LICENSES.md" },
+    "category": "DeveloperTool",
+    "copyright": "Copyright © 2026 Dishui AI Studio · Jesse MENG (https://dishui.ai). All rights reserved.",
+    "license": "Dishui AI Proprietary License",
+    "shortDescription": "ThoughtWorks — a next-generation ADE built on OpenIDEA and DishUI with DuckDB, multi-agent collaboration, tracing, LLM Wiki, and OpenIDEA plugin compatibility",
+    "longDescription": "ThoughtWorks is a next-generation ADE (Agentic Development Environment) by Dishui AI Studio (https://dishui.ai), built on OpenIDEA and DishUI, integrating DuckDB with native multi-agent collaboration, tracing, built-in LLM Wiki, and full compatibility with the OpenIDEA plugin ecosystem. Inspired by Herdr, Zed, OpenIDEA, Obsidian, Magpie, and more. Not affiliated with JetBrains.",
+    "macOS": {
+      "entitlements": "./Entitlements.plist",
+      "minimumSystemVersion": "12.3"
+    }
+  },
+  "mainBinaryName": "thoughtworks",
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDFCOUU0MUFFOUY4NzZCNkQKUldSdGE0ZWZya0dlRzNnRFJUR2loUVdNZ1BmamxkNzFoaWNPUTBsRmI0cjhxZFRqQURybkMwakEK",
+      "endpoints": []
+    }
+  }
+}

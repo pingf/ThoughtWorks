@@ -1,0 +1,840 @@
+/**
+ * DishUI design system, shared by the whole workbench.
+ *
+ * Load order (main.tsx): dishui.css first, then global.css / tokens.css, so the IDE's own
+ * unlayered chrome rules keep winning over daisyUI's layered base and component layers.
+ *
+ * Keep data-theme as the IDE light/dark base. platform/dishuiThemes.ts reads the
+ * installed CSS palettes and applies them through data-color-theme; tokens.css
+ * bridges those colours into IDE chrome without replacing editor syntax colours.
+ */
+@import "dishui/css";
+
+/*
+ * dishui ships a few unlayered `:root` rules meant for a document-scrolling web page
+ * (root background, scrollbar colours, a scroll-lock animation and a stable scrollbar
+ * gutter). The IDE window never scrolls its root: restore the workbench's own values.
+ */
+:root,
+:root[data-theme] {
+  background-color: var(--bg-frame);
+  background-image: none;
+  color: var(--fg);
+  accent-color: var(--accent);
+  scrollbar-color: auto;
+  scrollbar-gutter: auto;
+  animation: none;
+  transition: none;
+}
+
+/* The workbench keeps data-theme="light|dark" even for named palettes, so
+ * DishUI's named-theme bridge never runs. Rebind its semantic colours to the
+ * IDE tokens at the root, where portals inherit them too. The Vite extractor
+ * guarantees self-contained --color-* palettes: named themes flow only from
+ * --color-* -> IDE tokens -> --dishui-*. The library also keeps its source
+ * light/dark palettes independent of semantic aliases. Legacy and plugin themes
+ * use their own IDE token values. */
+:root[data-theme] {
+  --dishui-surface-canvas: var(--bg-frame);
+  --dishui-surface-sidebar: var(--bg-frame);
+  --dishui-surface-page: var(--bg-island);
+  --dishui-surface-subtle: var(--bg-hover);
+  --dishui-surface-muted: var(--bg-active);
+  --dishui-surface-inverse: var(--fg-strong);
+  --dishui-surface-overlay: var(--bg-scrim);
+  --dishui-border-hairline: var(--border);
+  --dishui-border-strong: var(--border-strong);
+  --dishui-border-control: var(--border-strong);
+  --dishui-border-inverse: var(--bg-island);
+  --dishui-text-primary: var(--fg);
+  --dishui-text-secondary: var(--fg-secondary);
+  --dishui-text-tertiary: var(--fg-muted);
+  --dishui-text-placeholder: var(--fg-muted);
+  --dishui-text-disabled: var(--fg-faint);
+  --dishui-text-inverse: var(--bg-island);
+  --dishui-accent: var(--accent);
+  --dishui-accent-hover: var(--accent-hover);
+  --dishui-accent-active: color-mix(in srgb, var(--accent) 80%, var(--fg-strong));
+  --dishui-accent-fg: var(--fg-on-accent);
+  --dishui-accent-subtle-bg: var(--bg-selected);
+  /* Search matches sit on a subtle fill; use readable text, not a pale brand colour. */
+  --dishui-accent-subtle-fg: var(--fg);
+  --dishui-ring: var(--focus-ring);
+  --dishui-field-primary: var(--accent);
+  --dishui-field-secondary: var(--border-strong);
+  --dishui-field-accent: var(--accent);
+
+  /* Shared overlay/editor roles resolve here, before inheritance into body portals. */
+  --dishui-selection-bg: var(--bg-selected);
+  --dishui-selection-fg: var(--fg);
+  --dishui-hover-bg: var(--bg-hover);
+  --dishui-hover-fg: var(--fg);
+  --dishui-overlay-bg: var(--bg-popup);
+  --dishui-overlay-fg: var(--fg);
+  --dishui-overlay-border: var(--border-popup);
+  --dishui-overlay-muted: var(--fg-secondary);
+  --dishui-overlay-hover-bg: var(--bg-hover);
+  --dishui-overlay-hover-fg: var(--fg);
+  --dishui-overlay-selection-bg: var(--bg-selected);
+  --dishui-overlay-selection-fg: var(--fg);
+  --dishui-overlay-shortcut: var(--fg-secondary);
+  --dishui-overlay-shadow: var(--dishui-shadow-md);
+  --dishui-tooltip-bg: var(--bg-tooltip);
+  --dishui-tooltip-fg: var(--fg-tooltip);
+  --dishui-tooltip-border: var(--border-tooltip);
+  --dishui-tooltip-shortcut: color-mix(in srgb, var(--fg-tooltip) 80%, var(--bg-tooltip));
+
+  /* Keep input errors and tree search/error states aligned with IDE diagnostics. */
+  --dishui-status-info-solid: var(--info, var(--accent));
+  --dishui-status-info-fg: var(--info, var(--accent));
+  --dishui-status-info-bg: color-mix(in srgb, var(--info, var(--accent)) 14%, var(--bg-island));
+  --dishui-status-info-border: color-mix(in srgb, var(--info, var(--accent)) 50%, var(--bg-island));
+  --dishui-status-success-solid: var(--success);
+  --dishui-status-success-fg: var(--success);
+  --dishui-status-success-bg: color-mix(in srgb, var(--success) 14%, var(--bg-island));
+  --dishui-status-success-border: color-mix(in srgb, var(--success) 50%, var(--bg-island));
+  --dishui-status-danger-solid: var(--danger);
+  --dishui-status-danger-fg: var(--danger);
+  --dishui-status-danger-bg: color-mix(in srgb, var(--danger) 12%, var(--bg-island));
+  --dishui-status-danger-border: color-mix(in srgb, var(--danger) 55%, var(--bg-island));
+  --dishui-status-warning-solid: var(--warning);
+  --dishui-status-warning-fg: var(--warning);
+  --dishui-status-warning-bg: color-mix(in srgb, var(--warning) 22%, var(--bg-island));
+  --dishui-status-warning-border: color-mix(in srgb, var(--warning) 55%, var(--bg-island));
+}
+
+/* DishUI Scale Paper / Scale Dark (纸墨浅色 / 纸墨深色): restore DishUI's curated
+ * paper-and-ink semantic surfaces, monospace UI font, vermilion seal focus ring
+ * and crisp offset ink drop shadows across both DishUI components and IDE chrome. */
+html:root[data-color-theme="dishui-scale"] {
+  --dishui-scale-ink: #1d1b18;
+  --dishui-scale-drop: #1d1b18;
+  --font-ui: var(--font-mono);
+  --project-gradient-strength: 0%;
+  --bg-frame: #f4ebe0;
+  --bg-elev: #f6eee3;
+  --bg-backdrop: #f4ebe0;
+  --bg-hover: #f7efe4;
+  --bg-active: #efe5d8;
+  --bg-selected: #e8efd9;
+  --bg-selected-strong: #d9e7c2;
+  --accent-hover: #b2d491;
+  --focus-ring: #d0683a;
+  --focus-ring-soft: color-mix(in srgb, #d0683a 28%, transparent);
+  --border-tab-selected: #d0683a;
+  --link: #9e4520;
+  --link-hover: #7c3314;
+  --dishui-link: #9e4520;
+  --dishui-link-hover: #7c3314;
+  --border-popup: #1d1b18;
+  --border-tooltip: #1d1b18;
+  --border-button: #1d1b18;
+  --border-checkbox: #1d1b18;
+  --border-toggle: #1d1b18;
+  --shadow-popup: 3px 4px 0 #1d1b18;
+  --shadow-tooltip: 2px 3px 0 #1d1b18;
+  --shadow-dialog: 4px 5px 0 #1d1b18;
+  --shadow-balloon: 3px 4px 0 #1d1b18;
+  --dishui-surface-canvas: #f4ebe0;
+  --dishui-surface-sidebar: #f6eee3;
+  --dishui-surface-page: #f9f2e8;
+  --dishui-surface-subtle: #f7efe4;
+  --dishui-surface-muted: #efe5d8;
+  --dishui-surface-inverse: #1d1b18;
+  --dishui-border-hairline: #e6ddd0;
+  --dishui-border-strong: #ddd3c5;
+  --dishui-border-control: #c6bbac;
+  --dishui-text-primary: #1d1b18;
+  --dishui-text-secondary: #34302b;
+  --dishui-text-tertiary: #6f6961;
+  --dishui-text-placeholder: #8b847a;
+  --dishui-text-disabled: #a69d91;
+  --dishui-accent: #cfe3b2;
+  --dishui-accent-hover: #b2d491;
+  --dishui-accent-active: #7fc278;
+  --dishui-accent-fg: #1d1b18;
+  --dishui-accent-subtle-bg: #e8efd9;
+  --dishui-accent-subtle-fg: #1f3b1c;
+  --dishui-ring: #d0683a;
+  --dishui-shadow-xs: 1px 1.5px 0 #c6bbac;
+  --dishui-shadow-sm: inset 0 1px 0 rgba(255, 255, 255, 0.6), 2px 3px 0 #c6bbac;
+  --dishui-shadow-md: 3px 4px 0 #1d1b18;
+  --dishui-shadow-lg: 4px 5px 0 #1d1b18;
+}
+
+html:root[data-color-theme="dishui-scale-dark"] {
+  --dishui-scale-ink: #c6bfb7;
+  --dishui-scale-drop: #050403;
+  --font-ui: var(--font-mono);
+  --project-gradient-strength: 0%;
+  --bg-frame: #211e1a;
+  --bg-elev: #24201c;
+  --bg-backdrop: #211e1a;
+  --bg-hover: #25211c;
+  --bg-active: #2e2923;
+  --bg-selected: #2e3b22;
+  --bg-selected-strong: #394828;
+  --accent-hover: #505c38;
+  --focus-ring: #d97a4f;
+  --focus-ring-soft: color-mix(in srgb, #d97a4f 32%, transparent);
+  --border-tab-selected: #d97a4f;
+  --link: #e5936d;
+  --link-hover: #f2b091;
+  --dishui-link: #e5936d;
+  --dishui-link-hover: #f2b091;
+  --border-popup: #c6bfb7;
+  --border-tooltip: #c6bfb7;
+  --border-button: #c6bfb7;
+  --border-checkbox: #c6bfb7;
+  --border-toggle: #c6bfb7;
+  --shadow-popup: 3px 4px 0 #050403;
+  --shadow-tooltip: 2px 3px 0 #050403;
+  --shadow-dialog: 4px 5px 0 #050403;
+  --shadow-balloon: 3px 4px 0 #050403;
+  --dishui-surface-canvas: #211e1a;
+  --dishui-surface-sidebar: #24201c;
+  --dishui-surface-page: #28241f;
+  --dishui-surface-subtle: #25211c;
+  --dishui-surface-muted: #2e2923;
+  --dishui-surface-inverse: #efe6d6;
+  --dishui-border-hairline: #29251f;
+  --dishui-border-strong: #342f28;
+  --dishui-border-control: #4f473d;
+  --dishui-text-primary: #efe6d6;
+  --dishui-text-secondary: #ddd3c2;
+  --dishui-text-tertiary: #a3998b;
+  --dishui-text-placeholder: #8d7f6c;
+  --dishui-text-disabled: #675d4f;
+  --dishui-accent: #3f4c2b;
+  --dishui-accent-hover: #505c38;
+  --dishui-accent-active: #2e3b22;
+  --dishui-accent-fg: #efe6d6;
+  --dishui-accent-subtle-bg: #2e3b22;
+  --dishui-accent-subtle-fg: #bde1b7;
+  --dishui-ring: #d97a4f;
+  --dishui-shadow-xs: 1px 1.5px 0 #050403;
+  --dishui-shadow-sm: inset 0 1px 0 rgba(255, 240, 220, 0.04), 2px 3px 0 #050403;
+  --dishui-shadow-md: 3px 4px 0 #050403;
+  --dishui-shadow-lg: 4px 5px 0 #050403;
+}
+
+/* DishUI Cyber Series (Supernova Delos style: zero rounded corners, chamfered
+ * rectangles, engineering micro-grid, and neon edge lighting across IDE chrome). */
+html:root:is(
+  [data-color-theme="dishui-cyberpunk"],
+  [data-color-theme="dishui-cyber-amber"],
+  [data-color-theme="dishui-cyber-cyan"],
+  [data-color-theme="dishui-cyber-green"]
+) {
+  --font-ui: var(--font-mono);
+  --project-gradient-strength: 0%;
+  --island-radius: 0px;
+  --radius-popup: 0px;
+  --radius-popup-large: 0px;
+  --radius-dialog: 0px;
+  --radius-small: 0px;
+  --radius-row: 0px;
+  --radius-selection: 0px;
+  --radius-control: 0px;
+  --radius-combo: 0px;
+  --radius-tab: 0px;
+  --radius-toolbar-button: 0px;
+  --radius-toolbar-dropdown: 0px;
+  --radius-floating-toolbar: 0px;
+  --radius-tooltip: 0px;
+  background-color: var(--bg-frame);
+  background-image:
+    linear-gradient(to right, var(--dishui-cyber-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--dishui-cyber-grid) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+html:root[data-color-theme="dishui-cyberpunk"] {
+  --bg-frame: #090610;
+  --bg-elev: #0b0712;
+  --bg-backdrop: #090610;
+  --bg-app: #0e0917;
+  --bg-island: #0d0814;
+  --bg-popup: #09050f;
+  --bg-dialog: #0d0814;
+  --bg-tooltip: #09050f;
+  --bg-input: #090610;
+  --bg-field: #090610;
+  --bg-button: #0d0814;
+  --bg-hover: rgba(255, 42, 157, 0.12);
+  --bg-active: rgba(255, 42, 157, 0.2);
+  --bg-selected: rgba(255, 42, 157, 0.18);
+  --bg-selected-strong: rgba(255, 42, 157, 0.28);
+  --border: rgba(255, 42, 157, 0.28);
+  --border-strong: rgba(255, 42, 157, 0.58);
+  --border-popup: #ff2a9d;
+  --border-tooltip: #ff2a9d;
+  --border-button: rgba(255, 42, 157, 0.58);
+  --border-checkbox: #ff2a9d;
+  --border-toggle: #ff2a9d;
+  --border-tab-selected: #ff2a9d;
+  --focus-ring: #ff2a9d;
+  --focus-ring-soft: rgba(255, 42, 157, 0.36);
+  --shadow-popup: 0 0 16px rgba(255, 42, 157, 0.42);
+  --shadow-tooltip: 0 0 12px rgba(255, 42, 157, 0.4);
+  --shadow-dialog: 0 0 24px rgba(255, 42, 157, 0.48);
+  --shadow-balloon: 0 0 14px rgba(255, 42, 157, 0.42);
+}
+
+html:root[data-color-theme="dishui-cyber-amber"] {
+  --bg-frame: #060503;
+  --bg-elev: #080603;
+  --bg-backdrop: #060503;
+  --bg-app: #0b0804;
+  --bg-island: #0b0804;
+  --bg-popup: #070502;
+  --bg-dialog: #0b0804;
+  --bg-tooltip: #070502;
+  --bg-input: #060503;
+  --bg-field: #060503;
+  --bg-button: #0b0804;
+  --bg-hover: rgba(255, 156, 26, 0.12);
+  --bg-active: rgba(255, 156, 26, 0.2);
+  --bg-selected: rgba(255, 156, 26, 0.17);
+  --bg-selected-strong: rgba(255, 156, 26, 0.26);
+  --border: rgba(255, 156, 26, 0.28);
+  --border-strong: rgba(255, 156, 26, 0.56);
+  --border-popup: #ff9c1a;
+  --border-tooltip: #ff9c1a;
+  --border-button: rgba(255, 156, 26, 0.56);
+  --border-checkbox: #ff9c1a;
+  --border-toggle: #ff9c1a;
+  --border-tab-selected: #ff9c1a;
+  --focus-ring: #ff9c1a;
+  --focus-ring-soft: rgba(255, 156, 26, 0.36);
+  --shadow-popup: 0 0 16px rgba(255, 156, 26, 0.42);
+  --shadow-tooltip: 0 0 12px rgba(255, 156, 26, 0.38);
+  --shadow-dialog: 0 0 24px rgba(255, 156, 26, 0.46);
+  --shadow-balloon: 0 0 14px rgba(255, 156, 26, 0.4);
+}
+
+html:root[data-color-theme="dishui-cyber-cyan"] {
+  --bg-frame: #04090e;
+  --bg-elev: #060d14;
+  --bg-backdrop: #04090e;
+  --bg-app: #08121b;
+  --bg-island: #08121b;
+  --bg-popup: #050b11;
+  --bg-dialog: #08121b;
+  --bg-tooltip: #050b11;
+  --bg-input: #04090e;
+  --bg-field: #04090e;
+  --bg-button: #08121b;
+  --bg-hover: rgba(46, 232, 255, 0.11);
+  --bg-active: rgba(46, 232, 255, 0.19);
+  --bg-selected: rgba(46, 232, 255, 0.15);
+  --bg-selected-strong: rgba(46, 232, 255, 0.24);
+  --border: rgba(46, 232, 255, 0.26);
+  --border-strong: rgba(46, 232, 255, 0.52);
+  --border-popup: #2ee8ff;
+  --border-tooltip: #2ee8ff;
+  --border-button: rgba(46, 232, 255, 0.52);
+  --border-checkbox: #2ee8ff;
+  --border-toggle: #2ee8ff;
+  --border-tab-selected: #2ee8ff;
+  --focus-ring: #2ee8ff;
+  --focus-ring-soft: rgba(46, 232, 255, 0.36);
+  --shadow-popup: 0 0 16px rgba(46, 232, 255, 0.4);
+  --shadow-tooltip: 0 0 12px rgba(46, 232, 255, 0.36);
+  --shadow-dialog: 0 0 24px rgba(46, 232, 255, 0.46);
+  --shadow-balloon: 0 0 14px rgba(46, 232, 255, 0.38);
+}
+
+html:root[data-color-theme="dishui-cyber-green"] {
+  --bg-frame: #030b07;
+  --bg-elev: #05110b;
+  --bg-backdrop: #030b07;
+  --bg-app: #071710;
+  --bg-island: #071710;
+  --bg-popup: #040e09;
+  --bg-dialog: #071710;
+  --bg-tooltip: #040e09;
+  --bg-input: #030b07;
+  --bg-field: #030b07;
+  --bg-button: #071710;
+  --bg-hover: rgba(16, 245, 160, 0.11);
+  --bg-active: rgba(16, 245, 160, 0.19);
+  --bg-selected: rgba(16, 245, 160, 0.15);
+  --bg-selected-strong: rgba(16, 245, 160, 0.24);
+  --border: rgba(16, 245, 160, 0.26);
+  --border-strong: rgba(16, 245, 160, 0.52);
+  --border-popup: #10f5a0;
+  --border-tooltip: #10f5a0;
+  --border-button: rgba(16, 245, 160, 0.52);
+  --border-checkbox: #10f5a0;
+  --border-toggle: #10f5a0;
+  --border-tab-selected: #10f5a0;
+  --focus-ring: #10f5a0;
+  --focus-ring-soft: rgba(16, 245, 160, 0.36);
+  --shadow-popup: 0 0 16px rgba(16, 245, 160, 0.4);
+  --shadow-tooltip: 0 0 12px rgba(16, 245, 160, 0.36);
+  --shadow-dialog: 0 0 24px rgba(16, 245, 160, 0.46);
+  --shadow-balloon: 0 0 14px rgba(16, 245, 160, 0.38);
+}
+
+/* Curated mineral-ink syntax highlighting for DishUI Scale Paper / Scale Dark
+ * (纸墨浅色 / 纸墨深色). Higher specificity than tokens.css's generic
+ * `:root[data-color-theme^="dishui-"]` fallback so every token class has crisp,
+ * unmistakable contrast against the warm paper/ink editor background. */
+html:root[data-color-theme="dishui-scale"] {
+  --syn-keyword: #9e351b;
+  --syn-string: #246b3b;
+  --syn-number: #a3560b;
+  --syn-function: #1b4f8c;
+  --syn-type: #693687;
+  --syn-property: #0d686b;
+  --syn-comment: #787065;
+  --syn-escape: #b02a4e;
+  --syn-invalid: #bf2626;
+  --syn-markup-heading: #9e351b;
+  --syn-markup-code: #246b3b;
+}
+html:root[data-color-theme="dishui-scale-dark"] {
+  --syn-keyword: #e88565;
+  --syn-string: #8cc486;
+  --syn-number: #e6b467;
+  --syn-function: #7eb6e6;
+  --syn-type: #c99ce0;
+  --syn-property: #6bc4bd;
+  --syn-comment: #9a9083;
+  --syn-escape: #ea829a;
+  --syn-invalid: #f07171;
+  --syn-markup-heading: #e88565;
+  --syn-markup-code: #8cc486;
+}
+
+/* Button-local aliases also work in portals. Do not replace --color-primary on
+ * the root: DishUI palettes use it as the source of the IDE accent. */
+:root .btn-primary {
+  --color-primary: var(--bg-button-primary);
+  --color-primary-content: var(--fg-button-primary);
+}
+
+:root .btn-primary:not(.btn-outline, .btn-dash, .btn-soft, :disabled, [disabled], .btn-disabled) {
+  background: var(--bg-button-primary);
+  border-color: var(--bg-button-primary);
+  color: var(--fg-button-primary);
+}
+
+:root
+  .btn-primary:not(.btn-outline, .btn-dash, .btn-soft, :disabled, [disabled], .btn-disabled):is(
+    :hover,
+    :active,
+    .btn-active
+  ) {
+  background: var(--bg-button-primary-hover);
+  border-color: var(--bg-button-primary-hover);
+}
+
+/* Preserve DishUI Scale's comic 1.5px ink border, top sheen & springy push-down physics
+ * across IDE buttons, checkboxes & radios (unlayered so they win over @layer ide-controls). */
+:root:is([data-color-theme="dishui-scale"], [data-color-theme="dishui-scale-dark"])
+  .btn:not(.btn-ghost, .btn-link, .tree-node-toggle) {
+  border: 1.5px solid var(--dishui-scale-ink);
+  border-radius: 8px;
+  font-weight: 700;
+  box-shadow:
+    inset 0 1px 0 var(--dishui-scale-sheen),
+    2px 3px 0 var(--dishui-scale-drop);
+  transition:
+    transform 90ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 90ms ease,
+    background-color var(--dur-fast) var(--ease);
+}
+
+:root:is([data-color-theme="dishui-scale"], [data-color-theme="dishui-scale-dark"])
+  .btn:not(.btn-ghost, .btn-link, .tree-node-toggle, :disabled, [disabled], .btn-disabled):hover {
+  transform: translate(-0.75px, -0.75px);
+  box-shadow:
+    inset 0 1px 0 var(--dishui-scale-sheen),
+    2.75px 3.75px 0 var(--dishui-scale-drop);
+}
+
+:root:is([data-color-theme="dishui-scale"], [data-color-theme="dishui-scale-dark"])
+  .btn:not(.btn-ghost, .btn-link, .tree-node-toggle, :disabled, [disabled], .btn-disabled):active {
+  transform: translate(1.5px, 2px);
+  box-shadow: 0 0 0 var(--dishui-scale-drop);
+}
+
+:root:is([data-color-theme="dishui-scale"], [data-color-theme="dishui-scale-dark"])
+  .btn-primary:not(.btn-outline, .btn-dash, .btn-soft, :disabled, [disabled], .btn-disabled) {
+  border-color: var(--dishui-scale-ink);
+  font-weight: 800;
+}
+
+:root:is([data-color-theme="dishui-scale"], [data-color-theme="dishui-scale-dark"])
+  .btn-secondary:not(.btn-square, .btn-circle, .btn-link, .tree-node-toggle) {
+  background-color: var(--dishui-scale-sheet);
+  border: 1.5px solid var(--dishui-scale-ink);
+  box-shadow:
+    inset 0 1px 0 var(--dishui-scale-sheen),
+    2px 3px 0 var(--dishui-scale-drop);
+}
+
+:root:is([data-color-theme="dishui-scale"], [data-color-theme="dishui-scale-dark"]) .checkbox {
+  border: 1.5px solid var(--dishui-scale-ink);
+  border-radius: 4px;
+  background-color: var(--dishui-scale-sheet);
+  box-shadow: 1px 1.5px 0 var(--dishui-scale-drop);
+}
+
+:root:is([data-color-theme="dishui-scale"], [data-color-theme="dishui-scale-dark"]) input[type="radio"] {
+  box-shadow:
+    inset 0 0 0 1.5px var(--dishui-scale-ink),
+    1px 1.5px 0 var(--dishui-scale-drop);
+}
+
+/* Keep DishUI host Select wrappers vertically centered alongside buttons & badges in Scale themes:
+ * the breathing margin belongs on the outer `.dishui-host-select-framed` flex item, not on the
+ * inner `height: 100%` `.dishui-select-trigger` which would otherwise shift downward inside its box. */
+:root:is([data-color-theme="dishui-scale"], [data-color-theme="dishui-scale-dark"])
+  .dishui-host-select
+  > .dishui-select-trigger {
+  margin-block: 0;
+}
+:root:is([data-color-theme="dishui-scale"], [data-color-theme="dishui-scale-dark"])
+  .dishui-host-select-framed:not(:has(> .dishui-select-trigger[aria-disabled="true"])) {
+  margin-block: 3.5px 6px;
+}
+
+/*
+ * Text buttons (`dishui/host` Button, dialog footers) and checkboxes in the IDE's
+ * control style (OpenIDEA Button / Checkbox: IntelliJ new UI). daisyUI's rules for
+ * them live in `@layer utilities.daisyui...` and assume daisyUI's own `--border`
+ * width, which the IDE's colour token of that name replaces, so they render
+ * without frames. This layer comes after DishUI's layers and wins over them;
+ * unlayered CSS (DishUI component rules such as ButtonMenu's, a feature's own
+ * `className`) still wins over it. global.css keeps its unlayered resets off these
+ * elements for the same reason. Icon-only buttons (square, circle, tree toggles)
+ * keep the flat IDE reset.
+ */
+@layer ide-controls {
+  /* daisyUI uses this as a width when calculating badge padding; the IDE's
+   * inherited --border is a colour. Scope the width to badges only. */
+  .badge {
+    --border: 1px;
+  }
+
+  .btn:not(.btn-square, .btn-circle, .btn-link, .tree-node-toggle) {
+    --icon-color: currentColor;
+    height: var(--h-button, 28px);
+    min-width: 72px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background-image: none;
+    box-shadow: none;
+    font-size: var(--fs-ui);
+    font-weight: 400;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: default;
+    transform: none;
+    transition:
+      background-color var(--dur-fast) var(--ease),
+      color var(--dur-fast) var(--ease),
+      box-shadow var(--dur-fast) var(--ease);
+  }
+  .btn-xs:not(.btn-square, .btn-circle, .btn-link, .tree-node-toggle) {
+    height: var(--h-control, 24px);
+    min-width: 0;
+    padding: 0 10px;
+  }
+
+  .btn-secondary:not(.btn-square, .btn-circle, .btn-link, .tree-node-toggle) {
+    background-color: var(--bg-button);
+    color: var(--fg-strong);
+    box-shadow: inset 0 0 0 1px var(--border-button);
+  }
+  .btn-secondary:not(
+      .btn-square,
+      .btn-circle,
+      .btn-link,
+      .tree-node-toggle,
+      :disabled,
+      [disabled],
+      .btn-disabled
+    ):hover {
+    background-color: color-mix(in srgb, var(--bg-button) 94%, var(--fg-strong));
+  }
+
+  .btn-ghost:not(.btn-square, .btn-circle, .btn-link, .tree-node-toggle) {
+    min-width: 0;
+    padding: 0 8px;
+    background-color: transparent;
+    color: var(--fg-secondary);
+  }
+  .btn-ghost:not(.btn-square, .btn-circle, .btn-link, .tree-node-toggle, :disabled, [disabled], .btn-disabled):is(
+      :hover,
+      .btn-active
+    ) {
+    background-color: var(--bg-toolbar-hover);
+    color: var(--fg-strong);
+  }
+  .btn-ghost:not(.btn-square, .btn-circle, .btn-link, .tree-node-toggle, :disabled, [disabled], .btn-disabled):active {
+    background-color: var(--bg-toolbar-pressed);
+  }
+
+  /* Destructive actions use DishUI's AA-safe danger fill, not the diagnostic red. */
+  .btn-destructive:not(.btn-square, .btn-circle, .btn-link, .tree-node-toggle) {
+    background-color: var(--dishui-danger-action);
+    color: var(--dishui-danger-action-fg);
+  }
+  .btn-destructive:not(
+      .btn-square,
+      .btn-circle,
+      .btn-link,
+      .tree-node-toggle,
+      :disabled,
+      [disabled],
+      .btn-disabled
+    ):hover {
+    background-color: var(--dishui-danger-action-hover);
+  }
+
+  /* Disabled: faint label in a hairline frame. Pointer events stay on so a `title`
+   * can still explain why the action is unavailable. */
+  .btn:not(.btn-square, .btn-circle, .btn-link, .tree-node-toggle):is(:disabled, [disabled], .btn-disabled) {
+    background-color: transparent;
+    color: var(--fg-faint);
+    box-shadow: inset 0 0 0 1px var(--border);
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .btn-ghost:not(.btn-square, .btn-circle, .btn-link, .tree-node-toggle):is(:disabled, [disabled], .btn-disabled) {
+    box-shadow: none;
+  }
+
+  /* 16px box, 1px inset frame, primary fill when on; the check mark (`::before`) is
+   * painted in `currentColor`. Same drawing as the radio buttons in global.css. */
+  .checkbox {
+    width: 16px;
+    height: 16px;
+    border: 0;
+    border-radius: 3px;
+    background-color: var(--bg-checkbox, var(--bg-button));
+    background-image: none;
+    box-shadow: inset 0 0 0 1px var(--border-checkbox, var(--control-off));
+    color: var(--fg-button-primary);
+    cursor: default;
+    transition:
+      background-color var(--dur-fast) var(--ease),
+      box-shadow var(--dur-fast) var(--ease);
+  }
+  .checkbox:is(:checked, :indeterminate, [aria-checked="mixed"]) {
+    background-color: var(--bg-button-primary);
+    box-shadow: none;
+  }
+  .checkbox:disabled {
+    background-color: transparent;
+    box-shadow: inset 0 0 0 1px var(--border);
+    color: var(--fg-faint);
+    opacity: 1;
+  }
+  .checkbox:disabled:is(:checked, :indeterminate, [aria-checked="mixed"]) {
+    background-color: var(--border);
+  }
+
+  /* Switches (`dishui/host` Toggle): daisyUI sizes the track and rounds it with
+   * `--border` as a width, so give it one locally (nothing inside reads the IDE
+   * colour). Colours are the IDE's switch tokens: a filled track with a grey knob
+   * when off, the "on" green with a light knob when on. */
+  .toggle {
+    --border: 1px;
+    cursor: default;
+  }
+  @media not (forced-colors: active) {
+    .toggle {
+      color: var(--bg-toggle-knob, var(--control-off));
+      border-color: var(--border-toggle, var(--control-off));
+      background-color: var(--bg-toggle-off, transparent);
+      box-shadow: none;
+    }
+    .toggle:is(:checked, [aria-checked="true"]) {
+      color: var(--fg-toggle-on, var(--fg-on-accent));
+      border-color: var(--bg-toggle-on, var(--success));
+      background-color: var(--bg-toggle-on, var(--success));
+    }
+    .toggle:disabled {
+      color: var(--fg-faint);
+      border-color: var(--fg-faint);
+      background-color: transparent;
+      opacity: 1;
+    }
+    .toggle:disabled:is(:checked, [aria-checked="true"]) {
+      border-color: var(--border-strong);
+      background-color: var(--border-strong);
+      color: var(--bg-island);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .btn,
+    .checkbox,
+    .toggle {
+      transition: none;
+    }
+  }
+}
+
+/* Unlayered: global.css's focus rule (inset ring) would otherwise win. On a filled
+ * button an inset accent ring disappears into the fill, so draw it outside. */
+.btn:not(.btn-square, .btn-circle, .btn-link, .tree-node-toggle):focus-visible,
+.checkbox:focus-visible,
+.toggle:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+@media (forced-colors: active) {
+  .btn:not(.btn-square, .btn-circle, .btn-link, .tree-node-toggle, .btn-ghost),
+  .checkbox {
+    border: 1px solid ButtonText;
+  }
+}
+
+/* Supernova Cyber IDE controls (unlayered so they win over @layer ide-controls):
+ * 45° chamfered buttons & popups, sharp rectangular inputs with neon bloom, zero radius. */
+:root:is(
+  [data-color-theme="dishui-cyberpunk"],
+  [data-color-theme="dishui-cyber-amber"],
+  [data-color-theme="dishui-cyber-cyan"],
+  [data-color-theme="dishui-cyber-green"]
+)
+  .btn:not(.btn-ghost, .btn-link, .tree-node-toggle) {
+  --dishui-cyber-chamfer-size: 6px;
+  --dishui-cyber-chamfer-bw: 1px;
+  --dishui-cyber-chamfer-bc: var(--dishui-border-strong);
+  border: 1px solid var(--dishui-cyber-chamfer-bc);
+  border-radius: 0;
+  box-shadow: inset 0 1px 0 var(--dishui-cyber-glow-soft);
+  clip-path: polygon(
+    0 0,
+    calc(100% - var(--dishui-cyber-chamfer-size)) 0,
+    100% var(--dishui-cyber-chamfer-size),
+    100% 100%,
+    var(--dishui-cyber-chamfer-size) 100%,
+    0 calc(100% - var(--dishui-cyber-chamfer-size))
+  );
+  background-image:
+    linear-gradient(
+      225deg,
+      var(--dishui-cyber-chamfer-bc) calc(var(--dishui-cyber-chamfer-size) * 0.70710678 + var(--dishui-cyber-chamfer-bw) - 0.15px),
+      transparent calc(var(--dishui-cyber-chamfer-size) * 0.70710678 + var(--dishui-cyber-chamfer-bw) + 0.35px)
+    ),
+    linear-gradient(
+      45deg,
+      var(--dishui-cyber-chamfer-bc) calc(var(--dishui-cyber-chamfer-size) * 0.70710678 + var(--dishui-cyber-chamfer-bw) - 0.15px),
+      transparent calc(var(--dishui-cyber-chamfer-size) * 0.70710678 + var(--dishui-cyber-chamfer-bw) + 0.35px)
+    );
+  background-position: top right, bottom left;
+  background-size:
+    calc(var(--dishui-cyber-chamfer-size) + var(--dishui-cyber-chamfer-bw) * 2 + 2px)
+    calc(var(--dishui-cyber-chamfer-size) + var(--dishui-cyber-chamfer-bw) * 2 + 2px);
+  background-repeat: no-repeat;
+  background-origin: border-box, border-box;
+  background-clip: padding-box, padding-box;
+}
+
+:root:is(
+  [data-color-theme="dishui-cyberpunk"],
+  [data-color-theme="dishui-cyber-amber"],
+  [data-color-theme="dishui-cyber-cyan"],
+  [data-color-theme="dishui-cyber-green"]
+)
+  .btn:is(.btn-xs, .btn-square, .btn-circle):not(.btn-ghost, .btn-link, .tree-node-toggle) {
+  --dishui-cyber-chamfer-size: 4px;
+}
+
+:root:is(
+  [data-color-theme="dishui-cyberpunk"],
+  [data-color-theme="dishui-cyber-amber"],
+  [data-color-theme="dishui-cyber-cyan"],
+  [data-color-theme="dishui-cyber-green"]
+)
+  .btn-primary:not(.btn-outline, .btn-dash, .btn-soft, :disabled, [disabled], .btn-disabled) {
+  --dishui-cyber-chamfer-bc: var(--dishui-cyber-line);
+  background-color: var(--dishui-cyber-line);
+  border-color: var(--dishui-cyber-line);
+  color: var(--fg-button-primary);
+  font-weight: 700;
+  filter: drop-shadow(0 0 8px var(--dishui-cyber-glow));
+}
+
+:root:is(
+  [data-color-theme="dishui-cyberpunk"],
+  [data-color-theme="dishui-cyber-amber"],
+  [data-color-theme="dishui-cyber-cyan"],
+  [data-color-theme="dishui-cyber-green"]
+)
+  .btn-secondary:not(.btn-square, .btn-circle, .btn-link, .tree-node-toggle) {
+  background-color: var(--dishui-cyber-panel);
+  --dishui-cyber-chamfer-bc: var(--dishui-border-strong);
+  border-color: var(--dishui-border-strong);
+  box-shadow: inset 0 1px 0 var(--dishui-cyber-glow-soft);
+}
+
+:root:is(
+  [data-color-theme="dishui-cyberpunk"],
+  [data-color-theme="dishui-cyber-amber"],
+  [data-color-theme="dishui-cyber-cyan"],
+  [data-color-theme="dishui-cyber-green"]
+)
+  .btn:not(.btn-ghost, .btn-link, .tree-node-toggle, :disabled, [disabled], .btn-disabled):hover {
+  --dishui-cyber-chamfer-bc: var(--dishui-cyber-line);
+  border-color: var(--dishui-cyber-line);
+  filter: drop-shadow(0 0 9px var(--dishui-cyber-glow));
+}
+
+:root:is(
+  [data-color-theme="dishui-cyberpunk"],
+  [data-color-theme="dishui-cyber-amber"],
+  [data-color-theme="dishui-cyber-cyan"],
+  [data-color-theme="dishui-cyber-green"]
+)
+  :is(.checkbox, input[type="radio"]) {
+  border-radius: 0;
+  box-shadow:
+    inset 0 0 0 1px var(--dishui-cyber-line),
+    0 0 6px var(--dishui-cyber-glow-soft);
+}
+
+:root:is(
+  [data-color-theme="dishui-cyberpunk"],
+  [data-color-theme="dishui-cyber-amber"],
+  [data-color-theme="dishui-cyber-cyan"],
+  [data-color-theme="dishui-cyber-green"]
+)
+  :is(input:not([type="checkbox"], [type="radio"]), textarea, select):focus {
+  border-color: var(--dishui-cyber-line);
+  box-shadow:
+    0 0 12px var(--dishui-cyber-glow),
+    inset 0 0 6px var(--dishui-cyber-glow-soft);
+}
+
+/* Source previews follow the active editor colour scheme and font (#8344, #8192). */
+.dishui-source-preview {
+  background: var(--bg-editor, var(--bg-app));
+  color: var(--fg-editor, var(--fg));
+  font-family: var(--openidea-editor-font, var(--font-mono));
+  font-weight: var(--fw-code);
+  font-size: var(--openidea-editor-font-size, var(--fs-code));
+  line-height: var(--openidea-editor-line-height, var(--lh-code));
+}
+.dishui-source-preview-gutter {
+  color: var(--fg-line-number, var(--fg-gutter));
+  background: var(--bg-editor-gutter, var(--bg-editor, var(--bg-app)));
+}
+.dishui-source-preview-line[data-current] .dishui-source-preview-gutter {
+  color: var(--fg-line-number-current, var(--fg-muted));
+  background: var(--bg-current-line);
+}
+.dishui-source-preview-match {
+  background: var(--accent-soft);
+  color: inherit;
+}

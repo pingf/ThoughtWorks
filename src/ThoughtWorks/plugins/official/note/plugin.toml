@@ -1,0 +1,37 @@
+id = "thoughtworks.note"
+name = "Note"
+version = "0.1.0"
+icon = "icons/note.svg"
+icon-dark = "icons/note_dark.svg"
+description = "Create and edit rich-text notes (.note) with DishUI RichTextEditor. Supports slash commands, formatting toolbar, checklists, tables, code blocks, comments, Focus mode, Markdown/HTML export, and IDE theme sync."
+authors = ["ThoughtWorks contributors"]
+license = "Apache-2.0"
+change-notes = "0.1.0 — initial release: edit .note files with DishUI RichTextEditor, bidirectional JSON sync, inline comments, Focus/Zen mode, word count & reading time, Markdown/HTML export, IDE theme synchronization, file icons, and New › Note template."
+categories = ["tools"]
+engines.thoughtworks = "^1.2"
+
+[capabilities]
+optional = ["clipboard"]
+
+[[contributes.customEditors]]
+id = "editor"
+title = "Note"
+patterns = ["*.note"]
+priority = "default"
+layout = "preview"
+web = "web/index.html"
+
+[[contributes.languages]]
+path = "languages/note.toml"
+
+[[contributes.fileIcons]]
+id = "note"
+patterns = ["*.note"]
+icon = "icons/note.svg"
+iconDark = "icons/note_dark.svg"
+
+[[contributes.fileTemplates]]
+id = "note"
+name = "Note"
+extension = "note"
+path = "templates/untitled.note"

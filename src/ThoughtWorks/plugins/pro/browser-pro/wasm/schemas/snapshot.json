@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "properties": {
+    "xpath": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Optional XPath 1.0 expression to scope DOM extraction to a subtree or matching nodes."
+    },
+    "selector": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Optional universal locator (XPath, CSS, text=..., role=..., id=..., testid=...) to scope extraction to a subtree or list matching rendered DOM elements."
+    },
+    "interactiveOnly": {
+      "type": "boolean",
+      "description": "Only return interactive controls (links, buttons, inputs, selects, tabs)."
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 500,
+      "description": "Maximum number of rendered DOM nodes to return (default 200)."
+    },
+    "mode": {
+      "type": "string",
+      "enum": ["dom", "ax"],
+      "description": "Extraction mode: 'dom' (default, structured text DOM with XPath + CSS selectors & attributes, no screenshot) or 'ax' (accessibility tree)."
+    }
+  },
+  "additionalProperties": false
+}

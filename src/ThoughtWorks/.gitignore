@@ -1,0 +1,55 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+# Plugin components are checked in (plugins/build.sh --check keeps them current).
+!crates/ide-plugin/tests/fixtures/*/dist
+*.local
+
+# Editor directories and files
+.vscode
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Rust
+target/
+!/crates/ide-ssh/src/target/
+# Tauri generated schemas
+/src-tauri/gen/schemas
+*.tsbuildinfo
+test-results/
+playwright-report/
+
+# Local AI agent files. Shared skills live in .agents/skills; .claude/skills links to them.
+CLAUDE.local.md
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/pr
+!.claude/skills/verify
+!.claude/skills/issue-fix
+!.claude/skills/eval
+
+# Local reference screenshots
+pycharm-screenshots/
+dist-phone
+
+# DuckDB extensions fetched by scripts/duckdb/fetch-extensions.ts (bundled as app resources).
+/src-tauri/resources/duckdb/
+# Own remote server distributions assembled by the release workflow.
+/src-tauri/resources/server/
+# Bundled official plugins staged by scripts/tauri.ts.
+/src-tauri/resources/plugins/

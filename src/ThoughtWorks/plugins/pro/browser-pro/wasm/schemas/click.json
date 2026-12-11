@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "properties": {
+    "xpath": {
+      "type": "string",
+      "minLength": 1,
+      "description": "XPath 1.0 expression of the element to click (preferred for precise targeting without snapshot/screenshot)."
+    },
+    "selector": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Universal locator: XPath (//..., xpath=...), CSS selector, text=..., text==..., role=button[name=\"...\"], id=..., name=..., testid=..., placeholder=..., aria=..., or :has-text(\"...\")."
+    },
+    "preferXpath": {
+      "type": "boolean",
+      "description": "When both xpath and selector are supplied, try xpath first (default true when xpath is set)."
+    },
+    "ref": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Element reference (e.g. e1) from the latest snapshot."
+    },
+    "index": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "0-based match index when the locator matches multiple elements (default 0)."
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,27 @@
+---
+title: "Install and update"
+description: "Build ThoughtWorks from source, prepare platform prerequisites, and understand release availability."
+---
+
+ThoughtWorks derives from OpenIDEA and uses React, DishUI and Rust services. The supported entry point for this checkout is the workspace build described in [Development setup](/en/contribute/setup). The application lives in `src/ThoughtWorks` in the [source repository](https://github.com/pingf/ThoughtWorks).
+
+## Build from source
+
+Install Rust 1.96, Node 22.18 or newer, pnpm and the [Tauri platform prerequisites](https://v2.tauri.app/start/prerequisites/). From the application directory:
+
+```sh
+pnpm install
+pnpm tauri dev
+```
+
+DishUI currently uses `link:../../references_can_update/dishui`. Keep the workspace layout and provide the updated library build. A standalone application checkout is not yet a reproducible release build. Maintainers publish DishUI manually before explicitly switching to a pinned registry version.
+
+## Platforms
+
+macOS uses system WebKit; Windows needs WebView2; Linux needs WebKitGTK 4.1 and the system libraries listed by Tauri. Packaging, signing, notarization and native platform acceptance belong to release preparation. This page does not claim verified ThoughtWorks installers are available.
+
+## Updates
+
+The Tauri updater currently has empty `endpoints`. Update-source controls do not establish a release service for this fork. `THOUGHTWORKS_UPDATE_MIRROR_ENDPOINT` lets maintainers configure their own mirror. OpenIDEA GitHub/CNB packages belong to the upstream product and are not ThoughtWorks updates.
+
+Source users update their workspace and rebuild. Before publishing, follow [release preparation](https://github.com/pingf/ThoughtWorks/blob/main/src/ThoughtWorks/docs/release-preparation.md), including version consistency, plugin API snapshots and real WASM rebuilds.

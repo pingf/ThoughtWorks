@@ -1,0 +1,9 @@
+{
+  "name": "thoughtworks-plugin-browser-pro-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node ../../../../node_modules/typescript/bin/tsc -p tsconfig.json && node ../../../../node_modules/vite/bin/vite.js build",
+    "test": "node ../../../../node_modules/vitest/vitest.mjs run"
+  }
+}

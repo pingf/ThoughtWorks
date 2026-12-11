@@ -1,0 +1,6 @@
+id = "note"
+name = "Note"
+extensions = ["note"]
+indent = { tab-size = 2, insert-spaces = true }
+ui-mode = "JSON"
+tree-sitter = "json"

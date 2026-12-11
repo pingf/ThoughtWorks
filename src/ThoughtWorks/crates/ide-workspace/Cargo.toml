@@ -1,0 +1,36 @@
+[package]
+name = "ide-workspace"
+description = "Project model: open documents, settings layering, recent projects, session state, local history"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+dunce.workspace = true
+ide-core.workspace = true
+ide-store.workspace = true
+ide-ssh.workspace = true
+ide-text.workspace = true
+ide-vfs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+specta.workspace = true
+toml.workspace = true
+toml_edit.workspace = true
+semver = "1.0.28"
+parking_lot.workspace = true
+blake3.workspace = true
+tracing.workspace = true
+tempfile.workspace = true
+globset.workspace = true
+uuid.workspace = true
+zip.workspace = true
+encoding_rs.workspace = true
+quick-xml = "0.42"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
+
+[dev-dependencies]
+tempfile.workspace = true
+ide-ssh = { workspace = true, features = ["testing"] }

@@ -1,0 +1,11 @@
+id = "envision.nova-http-server"
+name = "Nova HTTP Server"
+version = "0.1.2"
+icon = "icons/nova.svg"
+icon-dark = "icons/nova_dark.svg"
+description = "Envision partner plugin enabling Nova HTTP Server (esc-agent-os) protocol support in ThoughtWorks IDE. Not bundled or installed by default; install and enable it manually to add and manage long-lived Nova HTTP Server custom agents (/api/v1/runs + SSE, A2UI v1.0/v0.9/v0.8 interactive approval.request & interaction.request schema rendering, per-agent HTTP/SOCKS5 proxy configuration, Always Allow local-execution, and Bearer token authentication) in Settings › Agents."
+authors = ["Envision"]
+license = "Apache-2.0"
+change-notes = "0.1.1 — explicit A2UI protocol modes (v1.0/v0.9/v0.8) with SSE approval.request & interaction.request schema validation/rendering, plus independent per-agent proxy configuration for Nova HTTP Server agents."
+categories = ["tools"]
+engines.thoughtworks = "^1.2"

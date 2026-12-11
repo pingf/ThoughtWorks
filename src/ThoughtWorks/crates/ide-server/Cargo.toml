@@ -1,0 +1,30 @@
+[package]
+name = "ide-server"
+description = "Headless ThoughtWorks backend server (`thoughtworks-server`)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "thoughtworks-server"
+path = "src/main.rs"
+
+[dependencies]
+dirs.workspace = true
+ide-core.workspace = true
+ide-dap.workspace = true
+ide-host.workspace = true
+ide-host-mcp.workspace = true
+ide-language.workspace = true
+ide-mcp.workspace = true
+ide-sdk.workspace = true
+ide-store.workspace = true
+ide-syntax.workspace = true
+ide-tools = { path = "../ide-tools" }
+ide-workspace.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+ide-pair.workspace = true

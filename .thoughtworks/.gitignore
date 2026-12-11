@@ -1,0 +1,8 @@
+# Per-user IDE state
+/shelf/
+/changelists.json
+/workspace.json
+/project.duckdb
+/project.duckdb.*
+/legacy/
+/project.duckdb.wal

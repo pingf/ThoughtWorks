@@ -1,0 +1,206 @@
+.popover {
+  position: fixed;
+  z-index: 1200;
+  min-width: 244px;
+  max-width: 310px;
+  max-height: calc(100vh - 64px);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-menu, 10px);
+  border: 1px solid var(--border-popup, var(--border));
+  background: var(--bg-popup, var(--bg-elev));
+  color: var(--fg);
+  box-shadow: var(--shadow-popup, 0 12px 32px rgba(0, 0, 0, 0.18));
+  overflow: hidden;
+  user-select: none;
+}
+
+.hint {
+  flex: none;
+  padding: 6px 12px 5px;
+  font-size: 11px;
+  color: var(--fg-muted);
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-elev) 80%, transparent);
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 3px 4px 5px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  transition: background-color 110ms ease, border-color 110ms ease, box-shadow 110ms ease;
+}
+
+.group + .group {
+  margin-top: 2px;
+  border-top-left-radius: 7px;
+  border-top-right-radius: 7px;
+}
+
+.groupDropActive {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+.groupHeader {
+  padding: 3px 8px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fg-muted);
+  letter-spacing: 0.01em;
+}
+
+.groupDropActive .groupHeader {
+  color: var(--accent);
+}
+
+.item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--fs-chrome, 13px);
+  text-align: left;
+  cursor: grab;
+  transition: background-color 100ms ease, border-color 100ms ease, opacity 100ms ease;
+}
+
+.item:hover {
+  background: var(--bg-hover, rgba(128, 128, 128, 0.1));
+}
+
+.itemChecked {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+  color: var(--fg-strong);
+  font-weight: 500;
+}
+
+.itemDragging {
+  opacity: 0.42;
+  cursor: grabbing;
+}
+
+.check {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fg-strong);
+}
+
+.itemIcon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fg-muted);
+}
+
+.itemChecked .itemIcon {
+  color: var(--fg-strong);
+}
+
+.label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shortcut {
+  flex: none;
+  font-size: 11px;
+  color: var(--fg-muted);
+}
+
+.grip {
+  flex: none;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--fg-muted);
+  opacity: 0.35;
+  letter-spacing: -1px;
+}
+
+.item:hover .grip {
+  opacity: 0.85;
+}
+
+.empty {
+  padding: 4px 8px 4px 30px;
+  font-size: 12px;
+  color: var(--fg-muted);
+  opacity: 0.65;
+  font-style: italic;
+}
+
+.footer {
+  flex: none;
+  border-top: 1px solid var(--border);
+  padding: 5px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.footerBtn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--fs-chrome, 13px);
+  text-align: left;
+  cursor: pointer;
+}
+
+.footerBtn:hover {
+  background: var(--bg-hover, rgba(128, 128, 128, 0.1));
+}
+
+.dragGhost {
+  position: fixed;
+  z-index: 1400;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--accent);
+  background: var(--bg-popup, var(--bg-elev));
+  color: var(--fg-strong);
+  font-size: 12px;
+  font-weight: 500;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+  transform: translate(10px, -50%);
+}

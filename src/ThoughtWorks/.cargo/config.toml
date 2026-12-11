@@ -1,0 +1,5 @@
+# Match Tauri's bundle.macOS.minimumSystemVersion (12.3 ships native Safari 15.4+ WebKit,
+# so DYLD_FRAMEWORK_PATH re-exec and allow-dyld-environment-variables are unnecessary).
+# An explicitly exported MACOSX_DEPLOYMENT_TARGET still wins.
+[env]
+MACOSX_DEPLOYMENT_TARGET = "12.3"

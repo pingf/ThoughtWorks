@@ -1,0 +1,41 @@
+{
+  "type": "object",
+  "properties": {
+    "xpath": {
+      "type": "string",
+      "minLength": 1,
+      "description": "XPath 1.0 expression (e.g. //button[normalize-space()='Login'], //*[@id='search'])."
+    },
+    "selector": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Universal locator: XPath (//..., xpath=...), CSS selector, text=..., text==..., role=button[name=\"...\"], id=..., name=..., testid=..., placeholder=..., aria=..., or :has-text(\"...\")."
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Match elements by visible text or accessible name."
+    },
+    "role": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Match elements by semantic/ARIA role (e.g. button, link, textbox, searchbox, checkbox, combobox, heading)."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Optional accessible name filter when querying by role."
+    },
+    "visibleOnly": {
+      "type": "boolean",
+      "description": "Only return visible elements (default true)."
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "description": "Maximum matching elements to return (default 20)."
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,9 @@
+package openidea:plugin@1.23.0;
+
+/// Request to an approved native sidecar in the invoking window (API 1.19).
+interface sidecar {
+    use types.{error};
+
+    /// `params` and the returned result are JSON text. Media is delivered separately to the web view.
+    call: func(id: string, method: string, params: string) -> result<string, error>;
+}

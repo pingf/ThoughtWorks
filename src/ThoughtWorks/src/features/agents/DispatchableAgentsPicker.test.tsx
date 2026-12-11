@@ -1,0 +1,149 @@
+import { useState } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import type { AgentConfigOption, ThoughtDispatchPolicy } from "@/bindings";
+import { DispatchableAgentsPicker } from "./DispatchableAgentsPicker";
+import { useAgents } from "./store";
+
+const CLAUDE_MODELS: AgentConfigOption = {
+  id: "model",
+  name: "Model",
+  description: null,
+  category: "model",
+  current: "claude-sonnet-4-6",
+  values: [
+    { value: "claude-sonnet-4-6", name: "Claude Sonnet 4.6", description: null, usageMultiplier: null },
+    { value: "claude-opus-4-6", name: "Claude Opus 4.6", description: null, usageMultiplier: null },
+  ],
+  via: "option",
+};
+
+const CODEX_MODELS: AgentConfigOption = {
+  id: "model",
+  name: "Model",
+  description: null,
+  category: "model",
+  current: "gpt-5.3-codex",
+  values: [
+    { value: "gpt-5.3-codex", name: "GPT-5.3 Codex", description: null, usageMultiplier: null },
+    { value: "o4-mini", name: "o4-mini", description: null, usageMultiplier: null },
+  ],
+  via: "option",
+};
+
+const PROVIDERS = [
+  { id: "thought-agent", name: "ThoughtWorker", installed: true },
+  { id: "claude", name: "Claude Code", installed: true, config: [CLAUDE_MODELS] },
+  { id: "codex", name: "Codex", installed: true },
+];
+
+function Harness({
+  initial,
+  onRefreshModels,
+}: {
+  initial?: ThoughtDispatchPolicy | null;
+  onRefreshModels?: (providerId: string, force: boolean) => void;
+}) {
+  const [policy, setPolicy] = useState<ThoughtDispatchPolicy | null>(initial ?? null);
+  return (
+    <div>
+      <DispatchableAgentsPicker
+        policy={policy}
+        onChange={setPolicy}
+        providers={PROVIDERS}
+        onRefreshModels={onRefreshModels}
+      />
+      <pre data-testid="policy-json">{JSON.stringify(policy)}</pre>
+    </div>
+  );
+}
+
+describe("DispatchableAgentsPicker", () => {
+  beforeEach(() => {
+    useAgents.setState({ modelCatalogs: new Map(), modelRequests: new Set() });
+  });
+
+  it("lists dispatchable worker agents (excluding thought-agent) and updates policy & return contract", () => {
+    const refresh = vi.fn();
+    render(<Harness onRefreshModels={refresh} />);
+
+    const trigger = screen.getByTestId("dispatchable-agents-trigger");
+    expect(trigger.textContent).toContain("2");
+
+    fireEvent.click(trigger);
+
+    expect(screen.getByText("Claude Code")).toBeTruthy();
+    expect(screen.getByText("Codex")).toBeTruthy();
+    expect(screen.queryByText("ThoughtWorker")).toBeNull();
+    // Codex had no models cached yet, so opening the popup triggers dynamic discovery for it only.
+    expect(refresh).toHaveBeenCalledWith("codex", false);
+    expect(refresh).not.toHaveBeenCalledWith("claude", false);
+
+    // Toggle off Codex
+    const codexToggle = screen.getByLabelText("Allow dispatching Codex");
+    fireEvent.click(codexToggle);
+
+    // Enable plan approval gate
+    const approvalToggle = screen.getByLabelText("Approve plan dataflow graph before execution");
+    fireEvent.click(approvalToggle);
+
+    // Set required fields on default return contract
+    const fieldsInput = screen.getByLabelText("Required Fields / Sections");
+    fireEvent.change(fieldsInput, { target: { value: "status, summary" } });
+
+    const parsed = JSON.parse(screen.getByTestId("policy-json").textContent ?? "null") as ThoughtDispatchPolicy;
+    expect(parsed.requirePlanApproval).toBe(true);
+    expect(parsed.defaultReturnContract?.requiredFields).toEqual(["status", "summary"]);
+    expect(parsed.agents?.find((a) => a.providerId === "claude")?.enabled).toBe(true);
+    expect(parsed.agents?.find((a) => a.providerId === "codex")?.enabled).toBe(false);
+    expect(trigger.textContent).toContain("1/2");
+  });
+
+  it("displays dynamic per-agent model lists, persists chosen model, and supports manual refresh", () => {
+    useAgents.setState({
+      modelCatalogs: new Map([
+        [
+          "codex",
+          {
+            provider: "codex",
+            config: [CODEX_MODELS],
+            thoughtLevels: {},
+            commands: [],
+            refreshing: false,
+            refreshedAtMs: null,
+            retryAtMs: null,
+            error: null,
+          },
+        ],
+      ]),
+    });
+    const refresh = vi.fn();
+    render(<Harness onRefreshModels={refresh} />);
+
+    fireEvent.click(screen.getByTestId("dispatchable-agents-trigger"));
+
+    // Select a Claude-specific model
+    const claudeModelSelect = screen.getByRole("combobox", { name: "Model for Claude Code" });
+    fireEvent.click(claudeModelSelect);
+    fireEvent.click(screen.getByRole("option", { name: /Claude Opus 4\.6/ }));
+
+    // Select a Codex-specific model from dynamically fetched modelCatalogs
+    const codexModelSelect = screen.getByRole("combobox", { name: "Model for Codex" });
+    fireEvent.click(codexModelSelect);
+    fireEvent.click(screen.getByRole("option", { name: /o4-mini/ }));
+
+    let parsed = JSON.parse(screen.getByTestId("policy-json").textContent ?? "null") as ThoughtDispatchPolicy;
+    expect(parsed.agents?.find((a) => a.providerId === "claude")?.model).toBe("claude-opus-4-6");
+    expect(parsed.agents?.find((a) => a.providerId === "codex")?.model).toBe("o4-mini");
+
+    // Manual refresh forces a live catalog reload for that provider
+    fireEvent.click(screen.getByRole("button", { name: "Refresh models for Codex" }));
+    expect(refresh).toHaveBeenCalledWith("codex", true);
+
+    // Switching back to Agent Default clears model override to null
+    fireEvent.click(claudeModelSelect);
+    fireEvent.click(screen.getByRole("option", { name: /Agent Default/ }));
+    parsed = JSON.parse(screen.getByTestId("policy-json").textContent ?? "null") as ThoughtDispatchPolicy;
+    expect(parsed.agents?.find((a) => a.providerId === "claude")?.model).toBeNull();
+  });
+});

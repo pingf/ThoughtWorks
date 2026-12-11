@@ -1,0 +1,16 @@
+import { chromium } from "@playwright/test";
+const browser = await chromium.launch({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" });
+const page = await browser.newPage({ viewport: { width: 1400, height: 860 } });
+await page.addInitScript(() => Object.defineProperty(Navigator.prototype, "platform", { get: () => "MacIntel" }));
+const logs = []; page.on("console", (m) => { if (m.type() !== "debug") logs.push(m.type() + ": " + m.text().slice(0, 200)); }); page.on("pageerror", (e) => logs.push("PAGEERROR " + e.message));
+await page.goto(process.argv[2]);
+await page.getByRole("treeitem", { name: /acme-api/ }).waitFor();
+await page.getByRole("treeitem", { name: "build.gradle.kts", exact: true }).dblclick();
+await page.locator(".cm-content").first().waitFor();
+await page.locator(".cm-line").nth(7).click();
+await page.keyboard.press("Control+Alt+h");
+await page.waitForTimeout(1500);
+await page.screenshot({ path: process.argv[3] });
+console.log(await page.evaluate(() => { const s = [...document.querySelectorAll("section[aria-label]")].map(e => e.getAttribute("aria-label")); const h = document.querySelector('section[aria-label="Hierarchy"]'); return JSON.stringify({ sections: s, hierarchy: h?.innerText.slice(0, 400) }); }));
+console.log(logs.join("\n"));
+await browser.close();

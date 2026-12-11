@@ -1,0 +1,8 @@
+/* Host stacking only: DishUI portals coexist with editor and tool-window layers. */
+:root:root {
+  --dishui-z-overlay: var(--z-dialog);
+  --dishui-z-modal: var(--z-dialog);
+  --dishui-z-popover: var(--z-popup);
+  --dishui-z-toast: var(--z-toast);
+  --dishui-z-tooltip: var(--z-tooltip);
+}

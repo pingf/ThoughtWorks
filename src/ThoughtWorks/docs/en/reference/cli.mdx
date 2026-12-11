@@ -1,0 +1,78 @@
+---
+title: "Command line"
+description: "Install the thoughtworks shell command and use it to open projects, files at a line, and diffs from a terminal."
+---
+
+The `thoughtworks` command opens folders and files in ThoughtWorks from a terminal. It starts the app if it isn't running, hands over the request and returns.
+
+## Install the command
+
+| OS                | Menu                                      |
+| ----------------- | ----------------------------------------- |
+| macOS             | **ThoughtWorks › Install 'thoughtworks' Command** |
+| Windows and Linux | **Tools › Install 'thoughtworks' Command**    |
+
+The action is also available in Find Action. Open a new terminal afterwards.
+
+<Tabs>
+  <Tab title="macOS">
+    Move ThoughtWorks to Applications first: the command is a link to the launcher inside the app bundle. It goes into `~/.local/bin` when that directory is on `PATH`; otherwise into `/usr/local/bin`, which may ask for an administrator password.
+  </Tab>
+  <Tab title="Windows">
+    Installation creates `thoughtworks.cmd` in `%LOCALAPPDATA%\ThoughtWorks\bin` and adds that directory to your user `PATH`. It works for installed and portable copies and doesn't need administrator rights.
+  </Tab>
+  <Tab title="Linux">
+    Installation creates `~/.local/bin/thoughtworks`. If that directory isn't on `PATH`, or another `thoughtworks` comes first, the notification asks you to put it at the beginning of `PATH`:
+
+    - Bash and Zsh: add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile.
+    - Fish: run `fish_add_path --prepend ~/.local/bin`.
+
+    For an AppImage, the command starts the AppImage file itself, so keep it in a permanent location.
+
+  </Tab>
+</Tabs>
+
+**Uninstall 'thoughtworks' Command** in the same menu removes only ThoughtWorks's own launcher (and on Windows its `PATH` entry). A command of the same name that belongs to another application is never overwritten or removed. After moving a portable copy or an AppImage, install the command again.
+
+## Usage
+
+```text
+thoughtworks [options] [[--line <n>] [--column <n>] path[:line[:column]] ...]
+thoughtworks diff <left> <right>
+```
+
+```sh
+thoughtworks .                              # open the current folder as a project
+thoughtworks src/main.rs README.md          # open files
+thoughtworks --line 12 --column 5 src/main.rs
+thoughtworks src/main.rs:12:5               # same, as path:line:column
+thoughtworks diff before.txt after.txt      # compare two files
+thoughtworks                                # bring ThoughtWorks to the front
+```
+
+- Folders open as projects. Files open in the window of the project that contains them, or on their own when no open project does.
+- Lines and columns start at 1. `--line` and `--column` apply to the next path.
+- `path:line` and `path:line:column` are read as a position only when no file with that exact name exists.
+- Relative paths resolve against the current directory.
+- Use `--` before a file name that starts with `-`, or before a file named `diff`.
+
+## Options
+
+<ParamField path="--line <n>">Put the caret on line `n` of the next file.</ParamField>
+
+<ParamField path="--column <n>">Put the caret in column `n` of that line.</ParamField>
+
+<ParamField path="-h, --help">Print the usage.</ParamField>
+
+<ParamField path="-v, --version">Print the version, for example `ThoughtWorks 0.1.40`.</ParamField>
+
+## Exit status
+
+The command exits with `0` once ThoughtWorks has accepted the request, and with `1` on an unknown option, a missing file, or when the app can't be reached or doesn't start within 30 seconds. Errors are printed as `thoughtworks: <message>`.
+
+The GUI executable and the operating system's file associations keep working without the command.
+
+## Other command-line tools
+
+- `thoughtworks-server` runs ThoughtWorks's backend on a remote machine for remote development. See [thoughtworks-server](/en/guide/remote/server).
+- `thoughtworks-plugin` creates, builds and packages plugins. See the [plugin quickstart](/en/plugins/quickstart).

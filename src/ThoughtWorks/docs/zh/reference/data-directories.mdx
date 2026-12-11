@@ -1,0 +1,117 @@
+---
+title: "数据目录与日志"
+description: "ThoughtWorks 把设置、用户数据、缓存、下载的工具和日志放在哪里，以及如何把可重建的数据移到其他磁盘。"
+---
+
+ThoughtWorks 的应用 id 是 `com.thoughtworks.ide`，下面所有目录都以它命名。
+
+## 目录位置
+
+|                    | macOS                                            | Windows                                | Linux                                  |
+| ------------------ | ------------------------------------------------ | -------------------------------------- | -------------------------------------- |
+| 配置               | `~/Library/Application Support/com.thoughtworks.ide` | `%APPDATA%\com.thoughtworks.ide`           | `~/.config/com.thoughtworks.ide`           |
+| 用户数据           | `~/Library/Application Support/com.thoughtworks.ide` | `%APPDATA%\com.thoughtworks.ide`           | `~/.local/share/com.thoughtworks.ide`      |
+| 本地数据（可重建） | `~/Library/Application Support/com.thoughtworks.ide` | `%LOCALAPPDATA%\com.thoughtworks.ide`      | `~/.local/share/com.thoughtworks.ide`      |
+| 日志               | `~/Library/Logs/com.thoughtworks.ide`                | `%LOCALAPPDATA%\com.thoughtworks.ide\logs` | `~/.local/share/com.thoughtworks.ide/logs` |
+
+在 macOS 和 Linux 上，其中几项是同一个文件夹。**关于 ThoughtWorks** 对话框会显示配置目录，并提供 **打开配置目录**。
+
+### 配置
+
+- `thoughtworks.duckdb`：应用数据库，保存全局设置、全局数据源、自定义 agent、你添加或覆盖的语言定义，以及模型网关用量。参见[设置保存在哪里](#设置保存在哪里)。
+- `recent.json`、`recent-groups.json`：最近打开的项目及其分组。
+
+### 用户数据
+
+- `plugins/`：已安装的插件。
+- `scratches/`：临时文件。
+- `history/`：所有项目的本地历史记录。
+- `project-trust.json`：受信任的项目和位置。
+
+### 本地数据
+
+这里的内容都可以重新下载或重建，所以在 ThoughtWorks 关闭时删除是安全的：
+
+- `tools/`：ThoughtWorks 安装的语言服务器、调试适配器、格式化工具和 JDK。
+- `language-server-runtimes/`：运行语言服务器所用的运行时。
+- `index/`：每个项目的符号索引。
+- `cache/`：构建工具（Maven、Gradle）的同步结果和其他缓存。
+- `lsp/`：语言服务器的工作区，例如 Java 服务器的导入数据。
+- `notebook-runtime/`、`server/`：Notebook 运行时和远程开发服务器的下载。
+- `agents/tools/`、`agents/registry.json`：智能体工具和智能体注册表。
+
+想在 IDE 内清理缓存，使用 **文件 › 清除缓存…**。符号索引和语法缓存总会重建；还可以勾选 **清除文件系统缓存和本地历史记录**、**清除语言服务器工作区（Java 导入数据和索引）** 和 **清除构建工具缓存（Maven / Gradle 同步结果）**。选择 **清除并重启** 后，这些缓存会在下次启动、打开任何项目之前删除。
+
+## 项目文件夹
+
+每个项目在根目录的 `.thoughtworks/` 中保存自己的文件：
+
+- `project.duckdb`：项目数据库，保存选中 **此项目** 时保存的设置、运行配置（共享的 `run` 和仅用于此工作区的 `run.local`）以及项目数据源。不提交到版本库。
+- `project.export.json`：**文件 › 导出项目配置** 写入的团队配置，适合提交到版本库。参见[与团队共享设置](/zh/guide/settings#与团队共享设置)。
+- `data-source-folders.toml`：随项目保存的数据库数据源文件夹。
+- `workspace.json`：工作区包含的项目。
+- `.gitignore`：ThoughtWorks 会自动在其中加入 `/project.duckdb`、`/project.duckdb.wal` 和 `/legacy/`。
+
+## 设置保存在哪里
+
+设置保存在两个内嵌的 DuckDB 数据库中，按层合并（参见[设置项](/zh/reference/settings#文件与层级)）：
+
+| 数据库                                    | 内容                                                                                                   |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `<配置>/thoughtworks.duckdb`              | 全局设置；全局数据源；`agent` 文档（自定义 agent 和从 ACP 注册表安装的 agent）；用户的 `language` 文档；网关用量。 |
+| `<项目>/.thoughtworks/project.duckdb`     | 项目设置；运行配置；项目数据源。                                                                       |
+
+请在设置窗口中修改设置；配置键名（`editor.fontSize` 等）与设置项页面中列出的一致。每次修改都会记录为一个修订版本。密码从不保存在这里，而是留在操作系统凭据存储中。ThoughtWorks 自带的内置 `languages/*.toml` 语言定义不受影响。
+
+### 从早期版本迁移
+
+早期版本使用 TOML 和 JSON 文件。ThoughtWorks 第一次读取每个文件时，会导入一次，并把它移到旁边的 `legacy/` 文件夹中（重名时加编号后缀）：
+
+- `<配置>/settings.toml` 和 `<项目>/.thoughtworks/settings.toml`
+- `<项目>/.thoughtworks/run.toml` 和 `run.local.toml`
+- `data-sources.toml`（项目级和全局）
+- `<配置>/agents/<id>.toml`
+- `<配置>/languages/*.toml`（你自己的语言定义）
+
+原先保存在 `<数据>/ide-gateway/usage/*.json` 的模型网关用量也会被导入，该文件夹会被移到 `<数据>/legacy/ide-gateway-usage`。
+
+无法解析的文件不会被导入：它留在原处并被忽略，[日志](#日志)中会写入警告。修正后重启即可导入。
+
+## 移动本地数据
+
+本地数据可能很大（JDK、语言服务器、索引）。想把它放到其他磁盘，在启动 ThoughtWorks 前把 `THOUGHTWORKS_LOCAL_DATA_DIR` 设为一个绝对路径。IDE 随后会使用 `<THOUGHTWORKS_LOCAL_DATA_DIR>/com.thoughtworks.ide`，不存在时自动创建。
+
+在 Windows 上，例如：
+
+```bat
+setx THOUGHTWORKS_LOCAL_DATA_DIR "E:\ThoughtWorks"
+```
+
+在 macOS 和 Linux 上，需要在启动 ThoughtWorks 的环境中设置这个变量。
+
+- 如果路径是相对路径或不可写，ThoughtWorks 会显示错误并退出，而不会退回默认位置。
+- 配置、用户数据和日志的位置不变，除非也移动它们（见下文）。即使变量设置有误，日志仍会写入，方便排查原因。
+- 已有数据不会自动迁移。可以让 ThoughtWorks 重新下载和重建；也可以先退出 ThoughtWorks，只移动 `tools/`、`language-server-runtimes/`、`index/`、`cache/`、`lsp/`、`notebook-runtime/`、`server/`、`logs/`、`agents/tools/`、`agents/registry.json` 以及顶层的 `java-usages-*.jar` / `java-usages-*.tmp` 文件，并保持相对路径不变。其他内容请留在原处。
+
+## 移动配置、用户数据或日志
+
+其他几个目录各有一个变量，设置方法和 `OPENIDEA_LOCAL_DATA_DIR` 相同：设为绝对路径，OpenIDEA 启动时读取。IDE 随后会使用 `<路径>/ai.dishui.thoughtworks`，不存在时自动创建。
+
+| 变量                  | 移动的目录 |
+| --------------------- | ---------- |
+| `OPENIDEA_CONFIG_DIR` | 配置       |
+| `OPENIDEA_DATA_DIR`   | 用户数据   |
+| `OPENIDEA_LOG_DIR`    | 日志       |
+
+- 只设置想移动的那几个，其余仍在默认位置。几个变量指向同一路径也可以。
+- 如果配置或用户数据的路径是相对路径或不可用，OpenIDEA 会显示错误并退出，而不会退回默认位置；日志路径有误只会不写日志文件。
+- 已有文件不会自动迁移。想保留设置、插件和历史记录，先退出 OpenIDEA，把原文件夹里的内容复制到新位置。
+
+## 日志
+
+ThoughtWorks 每天写一个日志文件 `thoughtworks.<日期>.log`，保留最近 7 个。程序崩溃（panic）的信息也会写入当前日志。
+
+- 用 **帮助 › 在访达中显示日志**（macOS）、**帮助 › 在资源管理器中显示日志**（Windows）或 **帮助 › 在文件管理器中显示日志**（Linux）打开日志目录。**关于 ThoughtWorks** 对话框中也有同样的链接。
+- 需要更详细的日志时，启动 ThoughtWorks 前设置环境变量 `RUST_LOG`，例如 `RUST_LOG=debug`。默认级别为 `info`，应用自身输出 debug 级别日志。
+
+[报告问题](/zh/reference/troubleshooting)时请附上日志。

@@ -1,0 +1,30 @@
+{
+  "duckdb": "v2.0.1",
+  "note": "DuckDB extensions shipped with the app (plans/4.md §7.3). sha256 of the gzip download and of its uncompressed extension. On a DuckDB upgrade, independently review and replace both hashes for every platform, then run fetch-extensions.ts --all and the native extension_smoke gates. The fetch script never updates this trust lock.",
+  "extensions": {
+    "fts": {
+      "source": "https://extensions.duckdb.org",
+      "platforms": {
+        "osx_arm64": { "gz": "31c7a75e4c20bb41806c59bd544d20c5233f5f72867974157241288238947029", "file": "961acaea0d9f493286ae55233514826ad78536a98576cdf424b7b3720260a6f9" },
+        "osx_amd64": { "gz": "930c0b46d8764d46edf31febbe79d13b1c0a67eeb8e402bf6136e441ae561958", "file": "fd8802a36b8b1bf559ee1ecc16c22c0080dcd4b9a0151a0626e9a37007e0cfc5" },
+        "linux_amd64": { "gz": "50978aea0a8ef2599cefc87fed1cb65920362430a6cad0070d24946103605b3c", "file": "0e6521159130132a231abf69543cd0844bb6ff1e7299c8c8315719faa48c0cf6" },
+        "linux_arm64": { "gz": "37a7e9f977f58848aa91ec0d72f07b6f9db8eb8ea7892e7f9027f989a0603710", "file": "b6eb0bfe8c76368c911425cdd23c27b38b058f61fbe483fd653799644969263a" },
+        "linux_amd64_musl": { "gz": "89c5e8792a14fe52596533b8aae56f5072eab0130b54ac2e1d9ee0813f2f6b05", "file": "d1c03f6247e0f7e2f10ad9405b1c6debfba1cfb329fb1ee3aeb91bdc7d48646a" },
+        "linux_arm64_musl": { "gz": "64f036c3f046782201abafee2c18373f313330fbd72cce82a3a36d89b76c8579", "file": "a04999d9cd40f50fa0ef1b58c4c7c7773288d5a8fae3b65709c1c1577c5b1b2b" },
+        "windows_amd64": { "gz": "b25483393c06b6b3f32f9749c1006ee162d7f37d58ab8ee82a772df7b614ede5", "file": "dc76f1faa153d6179ca033b9c5369cdce187ce5005cf3984e524d4a8131d970f" }
+      }
+    },
+    "vss": {
+      "source": "https://extensions.duckdb.org",
+      "platforms": {
+        "osx_arm64": { "gz": "c482eea18e4ec5e3b7cc9c23bdbbcebf1169439745a98e1c6c7e1adf3a306450", "file": "45a499af0a3078ed7dd30778683ff561691a130ad532b63862886f928a903a67" },
+        "osx_amd64": { "gz": "830ab165455e37ed54d27a0f901cc8b7d1592751268eccc52b4e0081dbfc8e30", "file": "38cfb535dbf86ec17539539f15c433394912e522c30deec9be09ead10f35acf6" },
+        "linux_amd64": { "gz": "26ef35a7d52f4be1f4c4fdbde84f890b0da896e5318a871e14e546225c478c36", "file": "8d2e738483e6191355e6c2e626b87cece0174eda8dec360ced5870603cb9cd6f" },
+        "linux_arm64": { "gz": "de3a6fa74c4aec79dc482efc4a4bf64b3fa40b617fc9af52c2f58d650bfd373b", "file": "fdae459579c43ba8838a80aef4d1aecd712ced5792c27a9c0ae2edbbe6e502e8" },
+        "linux_amd64_musl": { "gz": "17b9ad0629f5efe9913976e10c64c425ff3b8083a25b9837e9883039b007cc3c", "file": "68820304f1a80c7959ae3ce9ec693d76f816226c218c090a0d30d728ef9e8a8f" },
+        "linux_arm64_musl": { "gz": "0d06a14bf76c2d4575635dfca53229186aa88be21a378e0f0c2ef36d26432cab", "file": "cf552189a87c8dae08ef517c7b43471ecdd566a5d0e0787e9319265993c72752" },
+        "windows_amd64": { "gz": "97097659e5fd576df81fd67acc932e7089d75bc91268ceaab6cc12126e06e71b", "file": "297914b11cdd3c89bd82a9e71640b641e1308a9cb763953341d1c8b1db919832" }
+      }
+    }
+  }
+}

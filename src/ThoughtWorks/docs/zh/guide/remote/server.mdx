@@ -1,0 +1,82 @@
+---
+title: "thoughtworks-server"
+description: "运行在远程主机上的 IDE 后端：桌面端如何安装和启动它、它的文件放在哪里，以及如何离线安装。"
+---
+
+<Note>
+桌面端与远程服务使用相同的 ThoughtWorks 产品版本。服务仅从[本仓库 release](https://github.com/pingf/ThoughtWorks/releases) 下载，不再下载上游服务。
+</Note>
+
+`thoughtworks-server` 是不带界面的 ThoughtWorks 后端。在远程窗口中，它运行在项目所在的地方（SSH 主机、WSL 发行版或开发容器），
+承担桌面端在本地时要做的工作：文件系统、索引、语言服务器、终端、运行、调试、构建工具和 Git。桌面窗口只负责显示界面，并把命令发给它。
+
+你不需要手动启动它。打开远程项目时（[SSH](/zh/guide/remote/ssh)、[容器](/zh/guide/remote/containers)），桌面端会按需在主机上安装服务端，
+通过 SSH 连接（或 `wsl.exe` / `docker exec`）以 `thoughtworks-server --stdio` 启动，并经由标准输入输出与它通信。一个服务端进程只服务一个桌面窗口，
+窗口断开后即退出。
+
+## 支持的主机
+
+支持 Linux 和 macOS 的 x86_64 / aarch64 主机；开发容器和 WSL 使用 Linux。Linux 服务使用静态 musl 构建，不支持 Windows 主机。
+
+## 安装过程
+
+按顺序解析完整分发包：`THOUGHTWORKS_SERVER_BINARY`；本地数据目录 `server/<version>/<os>-<arch>/` 的已验证缓存；安装包内 `server/<os>-<arch>/thoughtworks-server.gz` 及扩展归档；本仓库同版本 release；均不可用则明确报错。显式覆盖路径无效或内置归档校验失败时直接报错。
+
+发布文件为 `thoughtworks-server-<os>-<arch>.gz` 和 `thoughtworks-server-<os>-<arch>-duckdb-extensions.tar.gz`，各有 `.sha256` 文件，解压前都必须验证。缓存记录并重新核验解压后二进制和扩展的哈希。桌面安装包内置两个 Linux musl 架构的压缩资源，macOS 主机服务按需下载；完整缓存或内置资源可离线使用。
+
+SSH、WSL、容器都把二进制与 `duckdb/extensions/v2.0.1/<platform>/` 一起传输，原子发布完整构建目录；构建哈希包含扩展。服务从可执行文件旁加载扩展，禁止 DuckDB 自动联网安装。旧构建保留，避免其他连接删除运行中服务需要的扩展。
+
+握手检查 RPC 协议 2；声明 store/Wiki 能力的服务还必须匹配产品版本。显式指定的旧服务缺少 `capabilities.store` / `capabilities.wiki` 时，分别禁用持久 UI 状态 / Wiki，不会把请求静默写到桌面本地数据库。
+
+## 主机上的文件
+
+| 路径                                                   | 内容                                                                 |
+| ------------------------------------------------------ | -------------------------------------------------------------------- |
+| `~/.thoughtworks/server/<version>/<build>/thoughtworks-server` | 已安装的服务端，每个版本、每个构建一个文件夹。                       |
+| `~/.thoughtworks/server/<version>/<build>/duckdb/extensions/` | 与二进制一起传输的匹配版本离线扩展。 |
+| `~/.thoughtworks/config/`                                  | 主机端的设置，包括 `languages/` 中的自定义语言定义。                 |
+| `~/.thoughtworks/data/`                                    | ThoughtWorks 在主机上安装的工具（语言服务器、调试器、JDK）、缓存和索引。 |
+
+释放空间时，只在对应会话关闭后删除 `~/.thoughtworks/server/` 下的旧版本或旧构建。请保留 `config/` 和 `data/`，其中还包含配置和 Wiki 数据库。
+
+## 环境
+
+SSH 执行的命令默认只有很精简的环境，所以服务端启动时会读取你的登录 shell 环境。shell 配置文件中的 `PATH` 等变量因此会作用于终端、运行和语言服务器。
+修改之后，在远程窗口中使用**文件 › 重新加载环境**即可，无需重新连接。
+
+| 变量                   | 作用                                                                                                                                      |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `THOUGHTWORKS_SERVER_HOME` | 用该文件夹代替 `~/.thoughtworks` 存放 `config/` 和 `data/`。必须出现在服务端进程启动时的环境中。已安装的二进制仍在 `~/.thoughtworks/server/` 下。 |
+| `THOUGHTWORKS_LOG`         | 服务端输出到 stderr 的日志过滤级别，例如 `debug` 或 `ide_lsp=debug`。默认 `info`。                                                        |
+| `THOUGHTWORKS_DUCKDB_EXT_DIR` | 远程扩展根目录覆盖，内含 `v2.0.1/<platform>/`；默认使用可执行文件旁的 `duckdb/extensions/`。 |
+
+## 离线安装
+
+在目标平台构建当前工作区的 Rust 服务，然后在启动桌面应用前设置覆盖路径：
+
+```sh
+cargo build --release -p ide-host --bin thoughtworks-server
+THOUGHTWORKS_SERVER_BINARY=/absolute/path/to/thoughtworks-server pnpm tauri dev
+```
+
+跨平台时使用目标平台对应的产物，并把 `fts.duckdb_extension`、`vss.duckdb_extension` 放在二进制旁的 `duckdb/extensions/v2.0.1/<platform>/`，客户端会一起上传。Linux release 使用 `linux_amd64_musl` / `linux_arm64_musl`，macOS 使用 `osx_amd64` / `osx_arm64`。显式旧服务可不带扩展，按握手能力降级。不要手工向发布缓存塞入未校验的二进制，请使用显式覆盖。
+
+## 命令行
+
+这些参数是给桌面端用的，不过 `--version` 可以用来检查已安装的构建。
+
+| 参数                            | 含义                                                                             |
+| ------------------------------- | -------------------------------------------------------------------------------- |
+| `--version`                     | 输出服务端版本和协议版本后退出。                                                 |
+| `--stdio`                       | 通过标准输入输出服务一个桌面客户端，日志写到 stderr。                            |
+| `--mcp-stdio [--project <dir>]` | 将标准输入输出上的 MCP 消息转发给当前主机正在运行的 `openidea-server` MCP 服务。 |
+| `--connect <host> <port>`       | 通过标准输入输出中转一个到 `<host>:<port>` 的 TCP 连接，用于开发容器的端口转发。 |
+
+```bash
+ls ~/.thoughtworks/server/*/*/thoughtworks-server
+~/.thoughtworks/server/<version>/<build>/thoughtworks-server --version
+```
+
+## 插件
+
+窗口连接时，桌面端的代码插件及其贡献的语言会发送到服务端，插件在服务端运行，紧挨着项目。

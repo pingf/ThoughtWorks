@@ -1,0 +1,9 @@
+{
+  "agent_servers": {
+    "nova": {
+      "command": "/Users/dameng/repo/github/pupu/ThoughtWorks/src/agent/esc/nova-plugin/bin/nova-acp",
+      "args": [],
+      "env": {}
+    }
+  }
+}

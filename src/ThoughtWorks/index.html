@@ -1,0 +1,23 @@
+<!doctype html>
+<!-- No macOS inline predictive text in editors, terminals or fields; WebKit's pending
+     candidate requests also crashed a closing window (#9348). -->
+<html lang="en" data-theme="light" writingsuggestions="false">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ThoughtWorks</title>
+    <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+    <script src="/boot.js"></script>
+    <link rel="stylesheet" href="/splash.css" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <div id="splash" class="splash" data-tauri-drag-region>
+      <img class="splash-logo" src="/logo.svg" width="56" height="56" alt="" draggable="false" />
+      <!-- System UI font: available immediately, so no late web-font swap while the splash shows. -->
+      <div class="splash-text">Loading Thoughts...</div>
+      <div class="splash-bar" role="progressbar" aria-label="Loading"><i></i></div>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

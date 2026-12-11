@@ -1,0 +1,60 @@
+/* Host asset adaptation: monochrome palette, raster data-URI clipping, and bundled light/dark SVG variants. */
+.image {
+  border-radius: var(--radius-small);
+  overflow: hidden;
+}
+
+.mono {
+  color: var(--icon-color, currentColor);
+}
+.light {
+  display: none;
+}
+:global(:root[data-theme="light"]) .light {
+  display: inline;
+}
+:global(:root[data-theme="light"]) .dark {
+  display: none;
+}
+
+.symbol {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-ui);
+  line-height: 1;
+  color: var(--fg-subtle);
+}
+
+/* Plugin icon themes (iconAppearance.ts) apply to every DishUI-rendered icon. */
+:global(:root[data-oi-icon-filter]) :global(.dishui-svg-icon) {
+  filter: var(--oi-icon-filter);
+}
+
+:global(:root[data-oi-icon-opacity]) :global(.dishui-svg-icon) {
+  opacity: var(--oi-icon-opacity);
+}
+
+:global(.dishui-svg-icon) [data-themed="true"][fill] {
+  fill: var(--oi-icon-accent, var(--accent));
+}
+
+:global(.dishui-svg-icon) [data-themed="true"][stroke] {
+  stroke: var(--oi-icon-accent, var(--accent));
+}
+
+:global(:root[data-oi-accent]) :global(.dishui-svg-icon) [data-tint="true"][fill] {
+  fill: var(--oi-icon-accent);
+}
+
+:global(:root[data-oi-accent]) :global(.dishui-svg-icon) [data-tint="true"][stroke] {
+  stroke: var(--oi-icon-accent);
+}
+
+:global(:root[data-oi-tree-icon-size]) :global([role="tree"]) :global(.dishui-svg-icon) {
+  width: var(--oi-tree-icon-size);
+  height: var(--oi-tree-icon-size);
+}

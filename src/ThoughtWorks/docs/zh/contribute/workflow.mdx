@@ -1,0 +1,24 @@
+---
+title: "贡献流程"
+description: "针对 ThoughtWorks 工作区提交可审查的改动。"
+---
+
+在 [ThoughtWorks](https://github.com/pingf/ThoughtWorks)中描述具体问题、当前结果与验收标准。遵循工作区根目录的 `AGENTS.md` 和 `plans/3.md`；`references/openidea` 是只读参考，产品改动放在 `src/ThoughtWorks`。
+
+## 改动边界
+
+保留 Rust 服务、Salvo 模型网关与 DishUI UI。复用现有模式，避免在应用里重建组件库。DishUI 能力变更先进入工作区库，维护者手动发布后再切换线上依赖。保留与上游插件兼容的 WIT、Cargo 包名及签名协议。
+
+## Pull request
+
+说明具体问题、用户可见行为变化、受影响范围，以及实际运行过的验证命令和结果。不要把上游 CI、性能数据或已有集成报告当作本次验证。只改文案时不要求额外截图；交互改动应提供对应运行证据。
+
+## 验证
+
+根据范围选择检查，见[单元与 E2E 测试](/zh/contribute/testing/unit-e2e)、[Smoke 测试](/zh/contribute/testing/smoke)和[性能测试](/zh/contribute/testing/perf)。涉及 IPC 时重新生成绑定；涉及插件时真实构建 WASM 后更新指纹。不能只改指纹使检查通过。
+
+应用子目录的 `.github/workflows` 保留流程定义，不意味着它们会作为父仓库根目录的 GitHub Actions 自动执行。文档站配置不表示已经部署。
+
+## 发布
+
+见[发布准备](https://github.com/pingf/ThoughtWorks/blob/main/src/ThoughtWorks/docs/release-preparation.md)。版本、签名、冻结 API、真实插件构建和依赖可复现性须在发布前明确。没有由本文建立的公开 ThoughtWorks 下载、更新镜像或社区插件登记服务。

@@ -1,0 +1,24 @@
+Dishui AI Proprietary License
+
+Copyright © 2026 Dishui AI Studio · Jesse MENG. All rights reserved.
+
+This software and its associated documentation files ("ThoughtWorks") are the
+proprietary and confidential property of Dishui AI Studio and Jesse MENG.
+
+Unless explicitly authorized in writing by Dishui AI Studio, you may not:
+  1. Copy, modify, adapt, translate, or create derivative works of the software;
+  2. Redistribute, sublicense, rent, lease, sell, or otherwise transfer the
+     software or any rights therein to any third party;
+  3. Reverse engineer, decompile, or disassemble the software, except to the
+     extent expressly permitted by applicable law.
+
+Third-party open-source components bundled with this software remain subject to
+their respective licenses and notices; see NOTICE and THIRD_PARTY_LICENSES.md
+for details.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL DISHUI
+AI STUDIO OR THE AUTHORS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.

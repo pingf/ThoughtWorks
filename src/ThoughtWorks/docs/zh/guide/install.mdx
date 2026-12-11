@@ -1,0 +1,27 @@
+---
+title: "安装与更新"
+description: "ThoughtWorks 的源码构建、平台依赖与发布边界。"
+---
+
+ThoughtWorks 基于 OpenIDEA，使用 React、DishUI 和 Rust 服务。当前支持的是[开发环境](/zh/contribute/setup)中的工作区构建流程。[源码仓库](https://github.com/pingf/ThoughtWorks)中的应用位于 `src/ThoughtWorks`。
+
+## 从源码构建
+
+需要 Rust 1.96、Node 22.18 或更新版本、pnpm 及 [Tauri 平台依赖](https://v2.tauri.app/start/prerequisites/)。在应用目录运行：
+
+```sh
+pnpm install
+pnpm tauri dev
+```
+
+DishUI 当前依赖 `link:../../references_can_update/dishui`，必须保留工作区布局并准备更新后的库构建。独立检出应用子目录尚不能复现发布构建。DishUI 由维护者手动发布，之后再明确切换到固定的线上版本。
+
+## 平台
+
+macOS 使用系统 WebKit；Windows 需要 WebView2；Linux 需要 WebKitGTK 4.1 及 Tauri 列出的系统库。打包、签名、公证与原生多平台验收属于发布流程，本文不宣称已有经过验证的 ThoughtWorks 安装包。
+
+## 更新
+
+当前 Tauri updater 的 `endpoints` 为空。界面中的更新源选择不代表本分支已经提供更新服务；`THOUGHTWORKS_UPDATE_MIRROR_ENDPOINT` 仅用于维护者配置自己的镜像。OpenIDEA 的 GitHub/CNB 安装包属于上游产品，不是 ThoughtWorks 更新。
+
+源码用户应更新自己的工作区并重新构建。正式发布前须完成[发布准备](https://github.com/pingf/ThoughtWorks/blob/main/src/ThoughtWorks/docs/release-preparation.md)，包括版本一致性、插件 API 快照和真实 WASM 重建。

@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "properties": {
+    "xpath": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Optional XPath 1.0 expression of an element to scroll into view or scroll inside."
+    },
+    "selector": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Optional universal locator (XPath, CSS, text=..., role=..., id=..., testid=...) to scroll into view or scroll inside."
+    },
+    "preferXpath": {
+      "type": "boolean",
+      "description": "When both xpath and selector are supplied, try xpath first (default true when xpath is set)."
+    },
+    "ref": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Optional element reference from the latest snapshot."
+    },
+    "index": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "0-based match index when the locator matches multiple elements (default 0)."
+    },
+    "x": {
+      "type": "number"
+    },
+    "y": {
+      "type": "number"
+    }
+  },
+  "additionalProperties": false
+}

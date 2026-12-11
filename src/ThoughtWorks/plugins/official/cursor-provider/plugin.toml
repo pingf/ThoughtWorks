@@ -1,0 +1,11 @@
+id = "thoughtworks.cursor-provider"
+name = "Cursor Provider"
+version = "0.1.0"
+icon = "icons/cursor.svg"
+icon-dark = "icons/cursor_dark.svg"
+description = "Official plugin enabling Cursor Provider in Model Gateway. Sign in with a Cursor account and bind it as a Gateway provider for OpenAI/Anthropic routing. Only one Cursor provider can be bound at a time; unbind it before binding another account."
+authors = ["ThoughtWorks contributors"]
+license = "Apache-2.0"
+change-notes = "0.1.0 — initial release: official plugin enabling single-account Cursor Provider binding in Model Gateway with browser OAuth login, API key support, model discovery, and OpenAI/Anthropic routing."
+categories = ["ai"]
+engines.thoughtworks = "^1.2"

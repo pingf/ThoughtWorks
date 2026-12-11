@@ -1,0 +1,38 @@
+{
+  "name": "@thoughtworks/ide-api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Typed frontend → backend API layer (OpenIDEA-compatible commands, events, channels) over pluggable transports: Tauri IPC, HTTP+WebSocket, in-memory.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./tauri-core": "./src/tauri-core.ts",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --test --experimental-strip-types --disable-warning=ExperimentalWarning \"test/**/*.test.ts\"",
+    "commands:json": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/dump-commands.ts"
+  },
+  "peerDependencies": {
+    "@tauri-apps/api": "^2.12.4"
+  },
+  "peerDependenciesMeta": {
+    "@tauri-apps/api": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@tauri-apps/api": "^2.12.4",
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}

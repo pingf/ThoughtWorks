@@ -1,0 +1,16 @@
+id = "esc.envision-nova"
+name = "Envision Nova"
+version = "0.1.0"
+description = "External native plugin for Envision Nova (esc-agent-os), directly invoking /api/v1/runs + SSE, Always Allow (/api/v1/local-execution), and ThoughtWorks Gateway without ACP."
+authors = ["ThoughtWorks contributors"]
+license = "Proprietary"
+categories = ["tools"]
+engines.thoughtworks = "^1.2"
+
+[[contributes.agents]]
+id = "envision-nova"
+name = "Envision Nova"
+driver = "nova"
+command = "bin/nova"
+args = []
+loginHint = "Set NOVA_TOKEN (user JWT) in Settings › Agents › Envision Nova (Environment)."

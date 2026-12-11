@@ -1,0 +1,287 @@
+# ESC Agent OS — macOS desktop configuration (the only macOS config)
+#
+# Same hosted endpoints as config.windows.example.toml; only the local parts
+# differ (data directory, runtimes, notes). Keep the two in step.
+#
+# Search and long-term memory are services of the hosted Agent OS, not of this
+# process. Do not put Tavily or Hindsight keys here, and do not start a second
+# local "gateway" binary. Local test order:
+#
+#   1. Hosted Agent OS is already up (UAT/prod cluster, or `cargo run -p esc-cli
+#      -- serve --config config.toml` from config.example.toml).
+#   2. Start this desktop build against that Agent OS:
+#
+#        cargo run -p esc-cli --no-default-features --features desktop -- serve --config config.macos.example.toml
+#
+# This process binds loopback. It serves health/ready, chat/completions, the
+# /api/v1/runs family, tenant config, the soul file, cron jobs, read-only session
+# files, the agent / tenant-agent catalog (proxied to hosted) and the desktop-link
+# and local-execution switches. It does not serve web-search, memory, sessions,
+# skills, or file writes — those stay on the hosted Agent OS. Full list:
+# docs/desktop/01-windows-desktop.md ("UI 怎么调"); macOS specifics in
+# docs/desktop/05-macos-desktop.md.
+#
+# No secrets. The caller's JWT (in memory only) authorises inference, search,
+# and memory calls. Environment overrides after this file is read:
+#
+#   ESC_INFRA_URL          -> [session.remote].base_url
+#   ESC_SEARCH_GATEWAY_URL -> [web_search.gateway].base_url
+#   ESC_MEMORY_GATEWAY_URL -> [hindsight.gateway].base_url
+#   ESC_AGENTS_URL         -> [agents.remote].base_url
+#   ESC_DATA_DIR           -> [isolation].base_dir
+
+[server]
+# Loopback only. Binding 0.0.0.0 would expose a process that authenticates with
+# the signed-in user's own token.
+host = "127.0.0.1"
+port = 8888
+# Required by the config schema; desktop starts no gRPC listener.
+grpc_port = 50051
+public_url = "http://127.0.0.1:8888"
+
+[log]
+# debug so the desktop sidecar stdout shows request decisions. Hosted Linux
+# stays at info.
+level = "debug"
+tenant_log_enabled = true
+
+[inference]
+# UAT AI Gateway. No api_key: every upstream call uses the request JWT.
+endpoint = "https://esc-agentic-uat.envisioncn.com/ai-gateway/v3"
+model = "gpt-6.1-sol"
+max_tokens = 64000
+temperature = 0.7
+timeout_secs = 1200
+supports_function_tool_choice = true
+supports_thinking_control = false
+
+[[inference.fallbacks]]
+endpoint = "https://esc-agentic-uat.envisioncn.com/ai-gateway/v3"
+model = "gpt-6.1-terra"
+max_tokens = 64000
+temperature = 0.7
+timeout_secs = 600
+supports_function_tool_choice = true
+supports_thinking_control = false
+
+[[inference.auxiliary]]
+endpoint = "https://esc-agentic-uat.envisioncn.com/ai-gateway/v3"
+model = "gpt-6.1-sol"
+max_tokens = 64000
+temperature = 0.7
+timeout_secs = 600
+supports_function_tool_choice = true
+supports_thinking_control = false
+difficulty = ["easy", "medium"]
+
+[hindsight.gateway]
+# Hosted Agent OS public URL (ingress /agent-os → pod /api/v1/memory/*).
+base_url = "https://esc-agentic-uat.envisioncn.com/agent-os"
+timeout_secs = 120
+
+[session]
+# Same models as UAT: gpt-6.1-sol (main and auxiliary) has a 1M context window.
+# Models reached only through tools (image generation, speech, vision) are not
+# governed here.
+max_context_tokens = 1000000
+# The largest [inference] max_tokens above: a gateway that counts input +
+# max_tokens against the window must not refuse what passes the local gate.
+reserved_for_response = 64000
+# Compact once (old tool results to disk, old tool rounds dropped, history
+# trimmed) when the estimated input passes 800K tokens. Only a request still over
+# the hard limit (max_context_tokens - reserved_for_response) after that is refused.
+# Also sets how much tool schema one plan step may carry (a quarter of this).
+compact_threshold_tokens = 800000
+# Sessions live in hosted esc-infra, which applies min(this, its own cap). Keep
+# it at the hosted value: a smaller number here refuses every new desktop
+# conversation for a user who already has more sessions online.
+max_sessions_per_tenant = 2000
+
+# Same contract as the Python Session SDK (`esc_agent_sdk.session`): JWT to
+# hosted esc-infra `/v1/sessions`. Ingress /agent-os/infra → pod :9800.
+# Override: ESC_INFRA_URL
+[session.remote]
+base_url = "https://esc-agentic-uat.envisioncn.com/agent-os/infra"
+timeout_secs = 30
+
+[web_search.gateway]
+# Same hosted Agent OS: POST /api/v1/web-search, JWT, cluster Tavily key.
+base_url = "https://esc-agentic-uat.envisioncn.com/agent-os"
+timeout_secs = 30
+
+# Hosted Agent OS agent registry. The planner reads a local copy refreshed
+# from GET /api/v1/agents; delegate_to_agent POSTs /api/v1/agents/{id}/chat.
+# Empty base_url leaves the desktop with no remote agents. Override: ESC_AGENTS_URL
+#
+# exclude is the denylist of hosted agent ids this desktop must not call.
+# Empty links every agent the hosted list returns. Listed ids are omitted from
+# the local registry and from this process's GET /api/v1/agents, and every call
+# to one from this machine is refused as "disabled on this desktop" — including
+# a delegation from a tenant agent whose definition lists it (the definition
+# itself is left as the user configured it). Hosted is unaffected.
+#
+# ppta-agent is excluded because PPT Studio lives on hosted. Desktop PPT
+# authoring stays local: it prefers an installed presentation skill such as
+# ppt-master, and uses builtin tools only when no such skill is installed.
+# It never force-dispatches that Agent.
+# exclude = ["cms-agent"]
+#
+# Agent chats have no total deadline here: hosted fails the call when the agent
+# sends nothing for 1800s, and [executor] / [runner] below still bound the turn.
+[agents.remote]
+base_url = "https://esc-agentic-uat.envisioncn.com/agent-os"
+exclude = ["ppta-agent"]
+
+# Tenant agents use the same hosted Agent OS. Definitions stay there:
+# /api/v1/tenant-agent/{list,create,{name}/get,patch,delete,...} on this process
+# are forwarded to it. Running one does not leave this machine: a turn that
+# names an agent (#name [agent], agent_id, or the router picking one) assembles
+# the replica here, with local files and local tools. Empty base_url above
+# turns tenant agents off on this desktop.
+
+# Agentic Skill Market. Pulls the signed-in user's own and favourited skills
+# into {base_dir}/{tenant}/skills right after sign-in, and again once they are
+# older than sync_interval_secs. Creating a tenant agent that binds a skill
+# the hosted side does not have yet pulls there first; a skill still missing
+# after it is refused. A bound turn whose skill is still
+# missing waits for one more pull before failing with skill_missing. JWT only,
+# no key.
+# manage_skill writes on this machine are pushed to the market, as on hosted.
+# Empty api_url turns sync off. Override: ESC_SKILL_MARKET_URL
+[skill_market]
+api_url = "https://esc-agentic-uat.envisioncn.com/skill-market-api/v1"
+sync_interval_secs = 300
+
+# Spark (ESC Studio). A tenant agent bound to a Spark app calls the app with
+# http_request and the user's own JWT, straight from this machine — Studio must be
+# reachable from it (UAT resolves to a 10.x address: office network or VPN).
+# Older agents carry the app's integration manual in their prompt; newer ones read
+# it when needed with read_spark_api_manual. Studio serves manuals only to a
+# platform key, which stays in the cluster: leave api_key empty and the manual is
+# fetched through [agents.remote].base_url (GET /api/v1/spark/apps/{id}/api-manual),
+# which checks the app is in the user's own listing first.
+# Overrides: ESC_SPARK_API_URL, ESC_SPARK_API_KEY.
+[spark]
+api_url = "https://esc-studio-uat.envisioncn.com"
+api_key = ""
+
+# llm-wiki-svc. A tenant agent with knowledge bases mounted gets
+# search_knowledge_base, searching as the signed-in user (the agent's owner).
+# Through the gateway, so the /api prefix is required. HTTPS only: the JWT goes
+# with every search. Empty api_url leaves mounted libraries out of every turn.
+[knowledge_base]
+api_url = "https://esc-agentic-uat.envisioncn.com/llm-wiki-svc/api"
+timeout_secs = 60
+
+[isolation]
+# base_dir (and ESC_DATA_DIR), when relative, is under
+# ~/Library/Application Support/esc-agent-os — not beside the executable, which
+# inside a signed .app is read-only. default_skills_source ships with the app and
+# is relative to the folder holding the esc-agent-os executable.
+base_dir = ".esc-data"
+default_skills_source = "default-skills"
+
+# No concurrency caps on the desktop: it serves one user on their own machine.
+# The desktop build ignores the cap settings ([isolation.sandbox]
+# max_concurrent_executions_*, [runner] max_concurrent_*, [inference.options]
+# max_inflight_*, [executor] max_parallel_dag_tasks_global), so they are not
+# set here.
+
+[auth]
+jwt_public_key = "jwt_public.pem"
+
+# macOS notes:
+#   execute_terminal runs /bin/bash -c (override with ESC_BASH_PATH). PATH is the
+#   tenant's pip scripts, the Python below, Homebrew, then the system.
+#   execute_code uses ESC_PYTHON, else ~/Library/Application Support/esc-agent-os/python/.venv
+#   installed by desktop/setup-python-macos.sh, else the user's own python3 (PATH,
+#   Homebrew, python.org, pyenv, conda), else the Command Line Tools' python3.
+#   Never /usr/bin/python3.
+#   execute_code with language = "javascript" (and node/npm/npx in the terminal) uses
+#   ESC_NODE, else ~/Library/Application Support/esc-agent-os/node/<current>/bin/node
+#   installed by desktop/setup-node-macos.sh, else the user's own Node (PATH,
+#   Homebrew, Volta, nvm). npm always runs with the tenant's own prefix and npmrc.
+#   execute_powershell is Windows only.
+#   UID/cgroup isolation is Linux-only. Do not set require_isolation here.
+#   Starting as root (sudo) is refused.
+
+# Desktop relay (docs/desktop/02-desktop-link.md). On for the desktop build: the link is
+# dialled at start-up as soon as the desktop UI has made one signed-in request,
+# and re-dialled after every drop. A web user signed in as the same account can
+# then run turns on this machine; every local execution tool still waits for
+# that user's approval in the web UI.
+# Turn off here, with ESC_DESKTOP_LINK_ENABLED=0, or at runtime with
+# PUT /api/v1/desktop-link {"enabled": false} (remembered across restarts).
+# device_name only applies the first time this device registers; rename it
+# afterwards with PATCH /api/v1/desktops/{device_id} on hosted.
+# device_id is derived from this Mac's hardware UUID (IOPlatformUUID), so
+# reinstalling the app or starting it
+# from another folder keeps the same registration. It is never made up: set a
+# fixed UUID if none of those can be read, or to run two instances for one
+# account on one machine.
+# Overrides: ESC_DESKTOP_LINK_URL, ESC_DESKTOP_LINK_ENABLED.
+[desktop_link]
+enabled = true
+url = "wss://esc-agentic-uat.envisioncn.com/agent-os/api/v1/desktop/ws"
+device_name = ""
+device_id = ""
+# No max_concurrent_runs: the desktop accepts as many relayed runs as hosted
+# sends (at most 4 per desktop, decided on hosted).
+approval_timeout_secs = 600
+require_approval_tools = ["execute_terminal", "execute_code", "manage_cronjob", "manage_skill", "mcp:*"]
+# Files runs produce — in the session's generate/ folder, or wherever the user
+# asked them saved (~/Desktop, /Volumes/…) — are uploaded to the hosted copy of the
+# session, so they can be downloaded when the session is opened on the web
+# (needs a hosted build that accepts uploads). The originals stay put. Covers
+# runs started here (uploaded in the background, queued across restarts and
+# lost connectivity) and runs relayed from hosted (whose final event waits up
+# to upload_wait_timeout_secs, never past hosted's run deadline; files still
+# pending then continue in the background). Works with enabled = false too.
+#
+# Not every file is uploaded. Programs (exe, dll, msi, ... and any file whose
+# content is a Windows executable, whatever its name) and .reg files are never
+# sent. The check does not yet know macOS programs (Mach-O, .app, .pkg, .dmg):
+# those are uploaded like any other file. A script (ps1, bat, cmd, vbs, js, py, sh, ...) is read first and is not
+# sent when it registry-writes, injects into a process, reads credentials, or
+# does a high-risk operation (format a disk, turn off the antivirus, create a
+# service, delete a drive or profile, download-and-run). Such a file shows as
+# "skipped" with the reason, and is not retried. Everything else goes up. There
+# is no setting to turn this off.
+upload_artifacts = true
+upload_wait_timeout_secs = 600
+
+# Local runs ask before a shell command or a script (execute_code) that works
+# outside the session workspace, and before reading an image outside it
+# (vision_analyze). The prompt names the DIRECTORY (or the local program being
+# talked to, or why the directory cannot be told), and only the dangerous lines
+# if there are any; it never shows the code. Allowing a directory or a program is
+# remembered per user in {base_dir}/{tenant_id}/local-grants.json, with no
+# expiry; GET/DELETE /api/v1/local-grants lists and revokes. The deterministic
+# rules (system directories read-only, credential stores, high-risk commands)
+# are still written for Windows and mostly do not match macOS commands and
+# paths; see docs/desktop/05-macos-desktop.md before giving this to users.
+# A command whose text stays inside the workspace runs
+# without asking; that check is a convenience, not a security boundary.
+# Turning those prompts off is per user, not a shared setting: the choice is
+# {base_dir}/{tenant_id}/local-execution.json, written by
+# PUT /api/v1/local-execution. Nothing saved means the prompts stay on.
+# Danger rules still block either way.
+
+# Plan Mode wall clock per sub-task. Code default is 300s; long local work
+# such as packaging an executable needs the longer value. This setting applies
+# on the desktop (only max_parallel_dag_tasks_global is ignored).
+[executor]
+task_timeout_secs = 1800
+
+# max_tool_rounds applies to every turn this desktop runs, relayed ones too.
+# run_timeout_secs only bounds runs started on this desktop: a run relayed from
+# the web is timed by hosted's own [runner].run_timeout_secs, which stops it here.
+[runner]
+max_tool_rounds = 60
+run_timeout_secs = 2400
+
+[vision]
+models = ["gpt-6.1-terra", "qwen-vl-max"]
+timeout_secs = 120
+max_file_size_mb = 20
+

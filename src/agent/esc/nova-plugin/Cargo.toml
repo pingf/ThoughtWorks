@@ -1,0 +1,16 @@
+[package]
+name = "nova-acp"
+version = "0.1.0"
+edition = "2024"
+description = "External ACP v1 stdio wrapper plugin for Nova (esc-agent-os) local /api/v1/runs + SSE API"
+
+[[bin]]
+name = "nova-acp"
+path = "src/main.rs"
+
+[dependencies]
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "charset", "gzip"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std", "io-util", "sync", "time", "process"] }
+uuid = { version = "1", features = ["v4"] }

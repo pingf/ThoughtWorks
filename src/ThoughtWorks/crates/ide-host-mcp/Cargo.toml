@@ -1,0 +1,55 @@
+[package]
+name = "ide-host-mcp"
+description = "Built-in IDE MCP tool implementations and ToolRegistry for ThoughtWorks"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+dunce.workspace = true
+futures.workspace = true
+globset.workspace = true
+grep-matcher.workspace = true
+grep-regex.workspace = true
+grep-searcher.workspace = true
+ide-agent.workspace = true
+ide-analysis.workspace = true
+ide-build.workspace = true
+ide-core.workspace = true
+ide-dap.workspace = true
+ide-db.workspace = true
+ide-docker = { path = "../ide-docker" }
+ide-host.workspace = true
+ide-http.workspace = true
+ide-index.workspace = true
+ide-language.workspace = true
+ide-lsp.workspace = true
+ide-mcp.workspace = true
+ide-plugin.workspace = true
+ide-remote.workspace = true
+ide-run.workspace = true
+ide-search.workspace = true
+ide-store.workspace = true
+ide-syntax.workspace = true
+ide-text.workspace = true
+ide-vcs.workspace = true
+ide-vfs.workspace = true
+ide-workspace.workspace = true
+ignore.workspace = true
+lsp-types.workspace = true
+parking_lot.workspace = true
+regex-lite = "0.1"
+regex-syntax.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+url = "2"
+
+[dev-dependencies]
+ide-jsonrpc.workspace = true
+ide-ssh = { workspace = true, features = ["testing"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "io-util", "test-util"] }
+toml.workspace = true

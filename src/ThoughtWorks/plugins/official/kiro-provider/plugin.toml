@@ -1,0 +1,10 @@
+id = "thoughtworks.kiro-provider"
+name = "Kiro Provider"
+version = "0.1.0"
+icon = "icons/kiro.svg"
+description = "Official plugin enabling Kiro Provider in Model Gateway. Sign in with Kiro (Builder ID, IAM Identity Center, Google, or GitHub) and bind it as a Gateway provider for OpenAI/Anthropic routing. Only one Kiro provider can be bound at a time; unbind it before binding another account."
+authors = ["ThoughtWorks contributors"]
+license = "Apache-2.0"
+change-notes = "0.1.0 — initial release: official plugin enabling single-account Kiro Provider binding in Model Gateway with Kiro CLI authentication, live model discovery, and OpenAI/Anthropic routing."
+categories = ["ai"]
+engines.thoughtworks = "^1.2"

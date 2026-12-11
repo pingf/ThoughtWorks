@@ -1,0 +1,38 @@
+id = "thoughtworks.flow"
+name = "Flow"
+version = "0.1.0"
+icon = "icons/flow.svg"
+icon-dark = "icons/flow_dark.svg"
+description = "Create and edit DishUI Flowchart diagrams (.flow, .flow.json). The diagram is stored as JSON text in the file, so the text editor follows, Undo and Save are shared, and the IDE theme applies."
+authors = ["ThoughtWorks contributors"]
+license = "Apache-2.0"
+change-notes = "0.1.0 — initial release: edit .flow and .flow.json diagrams with DishUI Flow (Editor / Split / Flowchart layouts), bidirectional JSON text sync, auto-save on blur, PNG export via IDE save dialog, IDE theme synchronization, file icons, and New › Flow Diagram template."
+categories = ["tools"]
+engines.thoughtworks = "^1.2"
+
+[capabilities]
+# Copy and paste through Flow's menus (keyboard shortcuts work without it).
+optional = ["clipboard"]
+
+[[contributes.customEditors]]
+id = "canvas"
+title = "Flowchart"
+patterns = ["*.flow", "*.flow.json"]
+priority = "default"
+layout = "preview"
+web = "web/index.html"
+
+[[contributes.languages]]
+path = "languages/flow.toml"
+
+[[contributes.fileIcons]]
+id = "flow"
+patterns = ["*.flow", "*.flow.json"]
+icon = "icons/flow.svg"
+iconDark = "icons/flow_dark.svg"
+
+[[contributes.fileTemplates]]
+id = "diagram"
+name = "Flow Diagram"
+extension = "flow"
+path = "templates/diagram.flow"

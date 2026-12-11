@@ -1,0 +1,142 @@
+id = "thoughtworks.browser-pro"
+name = "Browser Pro"
+version = "0.1.2"
+description = "An agent browser with a live view and manual takeover."
+authors = ["ThoughtWorks contributors"]
+license = "Proprietary"
+categories = ["ai", "tools"]
+engines.thoughtworks = "^2.0"
+wasm = "dist/plugin.wasm"
+activation = ["on-view:browser"]
+
+[[contributes.views]]
+id = "browser"
+title = "Browser Pro"
+icon = "globe"
+location = "center-top"
+web = "web/index.html"
+sidecar = "agent"
+
+[[contributes.sidecars]]
+id = "agent"
+program.aarch64-apple-darwin = "bin/aarch64-apple-darwin/tw-browser-agent"
+program.x86_64-apple-darwin = "bin/x86_64-apple-darwin/tw-browser-agent"
+program.x86_64-unknown-linux-gnu = "bin/x86_64-unknown-linux-gnu/tw-browser-agent"
+program.x86_64-pc-windows-msvc = "bin/x86_64-pc-windows-msvc/tw-browser-agent.exe"
+args = []
+
+[contributes.settings]
+title = "Browser Pro"
+schema = "wasm/schemas/settings.json"
+
+[[contributes.mcpTools]]
+name = "navigate"
+description = "Open an HTTP or HTTPS URL in the current tab."
+inputSchema = "wasm/schemas/navigate.json"
+handler = "sidecar:agent"
+readOnly = false
+destructive = false
+
+[[contributes.mcpTools]]
+name = "locate"
+description = "Query DOM elements precisely by XPath (//..., xpath=...), CSS selector, text=..., role=..., id=..., name=..., testid=..., placeholder=..., aria=..., or :has-text(...). Returns compact matches with ready-to-use xpath and CSS selectors—prefer this over full snapshot or screenshot."
+inputSchema = "wasm/schemas/locate.json"
+handler = "sidecar:agent"
+readOnly = true
+destructive = false
+
+[[contributes.mcpTools]]
+name = "snapshot"
+description = "Extract structured rendered DOM text with ready-to-use XPath and CSS selectors, attributes (href, src, value), viewport status, and element references (no screenshot). Prefer `locate` or direct xpath/selector when you already know what to target."
+inputSchema = "wasm/schemas/snapshot.json"
+handler = "sidecar:agent"
+readOnly = true
+destructive = false
+
+[[contributes.mcpTools]]
+name = "click"
+description = "Move to and click an element matched directly by XPath (`xpath`), universal `selector` (XPath //..., CSS, text=..., role=..., id=..., testid=..., aria=..., :has-text(...)), or snapshot `ref`—no prior snapshot or screenshot required."
+inputSchema = "wasm/schemas/click.json"
+handler = "sidecar:agent"
+readOnly = false
+destructive = false
+
+[[contributes.mcpTools]]
+name = "hover"
+description = "Move the cursor to hover over an element matched by XPath (`xpath`), universal `selector` (XPath/CSS/text=/role=), snapshot `ref`, or viewport coordinates."
+inputSchema = "wasm/schemas/hover.json"
+handler = "sidecar:agent"
+readOnly = false
+destructive = false
+
+[[contributes.mcpTools]]
+name = "fill"
+description = "Enter text or select an option in an element matched directly by XPath (`xpath`), universal `selector` (XPath/CSS/placeholder=/label=/name=/role=), or snapshot `ref`."
+inputSchema = "wasm/schemas/fill.json"
+handler = "sidecar:agent"
+readOnly = false
+destructive = false
+
+[[contributes.mcpTools]]
+name = "press"
+description = "Press a key in the current browser tab."
+inputSchema = "wasm/schemas/press.json"
+handler = "sidecar:agent"
+readOnly = false
+destructive = false
+
+[[contributes.mcpTools]]
+name = "scroll"
+description = "Scroll the current page by offsets, or scroll an element matched by XPath (`xpath`), universal `selector`, or snapshot `ref` into view."
+inputSchema = "wasm/schemas/scroll.json"
+handler = "sidecar:agent"
+readOnly = false
+destructive = false
+
+[[contributes.mcpTools]]
+name = "screenshot"
+description = "Capture a visual screenshot of the current browser tab. Reserve strictly for visual layout verification; NEVER use screenshot to find elements—use `locate`, `xpath`/`selector`, or `snapshot` instead."
+inputSchema = "wasm/schemas/empty.json"
+handler = "sidecar:agent"
+readOnly = true
+destructive = false
+
+[[contributes.mcpTools]]
+name = "evaluate"
+description = "Evaluate JavaScript in the current browser tab."
+inputSchema = "wasm/schemas/evaluate.json"
+handler = "sidecar:agent"
+readOnly = false
+destructive = true
+
+[[contributes.mcpTools]]
+name = "tabs"
+description = "List or manage browser tabs."
+inputSchema = "wasm/schemas/tabs.json"
+handler = "sidecar:agent"
+readOnly = false
+destructive = false
+
+[[contributes.mcpTools]]
+name = "wait_for"
+description = "Wait until an element matched by XPath (`xpath`) or universal `selector` appears, and/or matching `text` appears in the current tab."
+inputSchema = "wasm/schemas/wait_for.json"
+handler = "sidecar:agent"
+readOnly = true
+destructive = false
+
+[[contributes.mcpTools]]
+name = "resume"
+description = "Allow agent browsing again after the user explicitly asks to continue."
+inputSchema = "wasm/schemas/empty.json"
+handler = "sidecar:agent"
+readOnly = false
+destructive = false
+
+[[contributes.mcpTools]]
+name = "status"
+description = "Read the current browser session and lock state."
+inputSchema = "wasm/schemas/empty.json"
+handler = "sidecar:agent"
+readOnly = true
+destructive = false

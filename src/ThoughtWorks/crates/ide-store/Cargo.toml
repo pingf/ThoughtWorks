@@ -1,0 +1,28 @@
+[package]
+name = "ide-store"
+description = "Embedded DuckDB 2.x store: settings and configuration, app state, the LLM Wiki knowledge base with hybrid search, and its link graph"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+duckdb.workspace = true
+ide-core.workspace = true
+parking_lot.workspace = true
+rayon.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+specta.workspace = true
+specta-typescript.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+toml.workspace = true
+uuid.workspace = true
+blake3.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[[bench]]
+name = "store"
+harness = false

@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "properties": {
+    "xpath": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Optional XPath 1.0 expression to wait until a matching visible element appears (optionally containing `text`)."
+    },
+    "selector": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Optional universal locator (XPath, CSS, text=..., role=..., id=..., testid=...) to wait until visible."
+    },
+    "index": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "0-based match index when waiting on a locator (default 0)."
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Text to wait for in the page body (or inside the matched element when xpath/selector is also provided)."
+    },
+    "timeoutMs": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Maximum wait duration in milliseconds (default 10000)."
+    }
+  },
+  "additionalProperties": false
+}

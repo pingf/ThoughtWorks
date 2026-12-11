@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "properties": {
+    "browserPro.browser": {
+      "type": "string",
+      "title": "Browser source",
+      "description": "Use bundled Chrome, system Chrome, or an absolute path to Chrome.",
+      "default": "bundled"
+    }
+  }
+}

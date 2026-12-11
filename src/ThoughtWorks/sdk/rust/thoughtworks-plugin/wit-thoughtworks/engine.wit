@@ -1,0 +1,13 @@
+package thoughtworks:plugin@2.0.0;
+
+/// ThoughtWorks engine introspection (ThoughtWorks Plugin API 2.0).
+interface engine {
+    use types.{engine-info};
+
+    /// Returns the ThoughtWorks plugin engine version and OpenIDEA compatibility level.
+    info: func() -> engine-info;
+
+    /// Reports whether the named capability (for example `"agents"` or `"sidecar:agent"`)
+    /// is currently granted to this plugin instance.
+    has-capability: func(capability: string) -> bool;
+}

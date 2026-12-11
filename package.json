@@ -1,0 +1,28 @@
+{
+  "name": "ThoughtWorks",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "pnpm --dir src/ThoughtWorks test",
+    "dev": "pnpm --dir src/ThoughtWorks tauri dev",
+    "build": "pnpm --dir src/ThoughtWorks build",
+    "release": "pnpm --dir src/ThoughtWorks release",
+    "release:quick": "pnpm --dir src/ThoughtWorks release:quick",
+    "release:arm64": "pnpm --dir src/ThoughtWorks release:arm64",
+    "release:arm64:quick": "pnpm --dir src/ThoughtWorks release:arm64:quick",
+    "release:universal": "pnpm --dir src/ThoughtWorks release:universal",
+    "release:patch": "pnpm --dir src/ThoughtWorks release:patch",
+    "release:quick:patch": "pnpm --dir src/ThoughtWorks release:quick:patch",
+    "release:notarize": "pnpm --dir src/ThoughtWorks release:notarize",
+    "release:dry": "pnpm --dir src/ThoughtWorks release:dry",
+    "release:prepare": "pnpm --dir src/ThoughtWorks release:prepare",
+    "plugin:pack:dist": "pnpm --dir src/ThoughtWorks plugin:pack:dist",
+    "pro-studio:dev": "pnpm --dir src/pro-studio tauri dev",
+    "pro-studio:build": "pnpm --dir src/pro-studio tauri build",
+    "pro-studio:web": "pnpm --dir src/pro-studio dev"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC"
+}

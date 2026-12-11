@@ -1,0 +1,16 @@
+---
+title: "Theme plugins"
+description: "The local theme format and generated token reference."
+---
+
+The authoritative theme guide is [`docs/plugins/themes.md`](https://github.com/pingf/ThoughtWorks/blob/main/src/ThoughtWorks/docs/plugins/themes.md) in this repository. It covers manifests, UI themes, editor schemes, the token table and IntelliJ imports. This site does not duplicate upstream's generated table, which could diverge from the local DishUI integration.
+
+UI tokens come from `src/styles/tokens.css`; `src/platform/dishuiThemes.ts` connects them to DishUI. After changing tokens, run `pnpm gen:theme-docs` to update that same local document.
+
+Start a theme with:
+
+```sh
+thoughtworks-plugin new my-theme --id acme.my-theme --template theme
+```
+
+Data-only themes need no WASM. Validate with `thoughtworks-plugin check`, then link the folder to the development application's plugin directory. See [Plugin quickstart](/en/plugins/quickstart), [Icon themes](/en/plugins/guides/icon-themes) and [Themes and fonts](/en/guide/themes).

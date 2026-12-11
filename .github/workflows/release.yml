@@ -1,0 +1,645 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to release (e.g. v0.1.0); must already exist"
+        required: true
+  # nightly.yml: a nightly is a prerelease whose notes start at the previous nightly, without the
+  # plugin index, the CNB mirror or the Homebrew cask.
+  workflow_call:
+    inputs:
+      tag: { type: string, required: true }
+      nightly: { type: boolean, default: false }
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  TAG: ${{ inputs.tag || github.ref_name }}
+  # Matches Tauri's bundle.macOS.minimumSystemVersion; DuckDB's C++ is built against it too.
+  MACOSX_DEPLOYMENT_TARGET: "12.3"
+  # sccache caches rustc and, through cc-rs, DuckDB's C++ objects in the GitHub Actions cache.
+  SCCACHE_GHA_ENABLED: "true"
+  COMMUNITY_PLUGINS_INDEX: https://github.com/l0ng-ai/openidea-plugins/releases/download/index/index.json
+
+# The jobs that read a signing key or token, here and in the workflows called below, run in
+# the `release` environment, which holds those secrets.
+jobs:
+  # Creates (or reuses) one draft release that every platform build uploads into.
+  create-release:
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/ThoughtWorks
+    outputs:
+      release_id: ${{ steps.release.outputs.id }}
+      official_plugin_keys: ${{ steps.plugin-keys.outputs.keys }}
+      duckdb: ${{ steps.duckdb.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ env.TAG }}", persist-credentials: false }
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          manifest-path: src/ThoughtWorks/Cargo.toml
+      - name: Tag matches app version
+        run: |
+          app="v$(jq -r .version src-tauri/tauri.conf.json)"
+          if [ "$app" != "$TAG" ]; then
+            echo "::error::tag $TAG does not match tauri.conf.json version $app"
+            exit 1
+          fi
+      - name: Server version matches release
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const fs = await import('node:fs');
+            const manifest = fs.readFileSync('src/ThoughtWorks/Cargo.toml', 'utf8');
+            const version = manifest.match(/\[workspace\.package\]\s*\nversion\s*=\s*"([^"]+)"/)?.[1];
+            if (`v${version}` !== process.env.TAG) core.setFailed(`workspace server version ${version} does not match ${process.env.TAG}`);
+      # Development may carry a newer API; a release tag must freeze it before any uploads.
+      # github-script v8 uses Node 24, which can import this dependency-free TypeScript module.
+      - name: Plugin API snapshot matches wit/
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const { pathToFileURL } = await import("node:url");
+            const appDir = `${process.env.GITHUB_WORKSPACE}/src/ThoughtWorks`;
+            const script = pathToFileURL(`${appDir}/scripts/release-prepare.ts`);
+            const { checkReleaseSnapshot } = await import(script.href);
+            checkReleaseSnapshot(appDir);
+      # The official plugins' public key (from PLUGIN_SIGNING_KEY, the seed
+      # `thoughtworks-plugin keygen` writes), built into the app: their packages
+      # must carry its signature whatever the marketplace index lists. Without
+      # the secret the app takes the index's word, as development builds do.
+      - id: plugin-keys
+        env:
+          SIGNING_KEY: ${{ secrets.PLUGIN_SIGNING_KEY }}
+        run: |
+          if [ -n "$SIGNING_KEY" ]; then
+            seed="$(printf %s "$SIGNING_KEY" | base64 -d | od -An -tx1 | tr -d ' \n')"
+            key="$(printf '302e020100300506032b657004220420%s' "$seed" | xxd -r -p |
+              openssl pkey -inform DER -pubout -outform DER | tail -c 32 | base64)"
+            echo "keys=$key" >> "$GITHUB_OUTPUT"
+          fi
+      # Keys the Rust caches: a DuckDB bump rebuilds all of its C++.
+      - id: duckdb
+        run: echo "version=$(sed -n '/^name = "libduckdb-sys"$/{n;s/^version = "\(.*\)"$/\1/p;}' Cargo.lock)" >> "$GITHUB_OUTPUT"
+      - id: release
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          NIGHTLY: ${{ inputs.nightly == true }}
+        with:
+          script: |
+            const tag = process.env.TAG;
+            const { owner, repo } = context.repo;
+            const releases = await github.paginate(github.rest.repos.listReleases, { owner, repo });
+            const existing = releases.find((r) => r.tag_name === tag);
+            if (existing) {
+              if (!existing.draft) core.setFailed(`release ${tag} is already published`);
+              core.setOutput("id", existing.id);
+              return;
+            }
+            // Prereleases are skipped: the notes span stable release to stable release. A
+            // nightly's span from the newest published release, nightly or stable (not the
+            // rolling `nightly` release, which only holds the channel's manifest).
+            const nightly = process.env.NIGHTLY === "true";
+            const previous = releases.find(
+              (r) => !r.draft && r.tag_name !== "nightly" && (nightly || !r.prerelease),
+            );
+            const { data: notes } = await github.rest.repos.generateReleaseNotes({
+              owner, repo, tag_name: tag, previous_tag_name: previous?.tag_name,
+            });
+            const { data } = await github.rest.repos.createRelease({
+              owner, repo, tag_name: tag, name: `ThoughtWorks ${tag}`,
+              draft: true, prerelease: tag.includes("-"), body: notes.body,
+            });
+            core.setOutput("id", data.id);
+      - name: Upload redistribution notices
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$TAG" NOTICE THIRD_PARTY_LICENSES.md --clobber
+
+  build:
+    needs: [create-release, server]
+    permissions:
+      contents: write
+    name: Build (${{ matrix.name }})
+    timeout-minutes: 90
+    env:
+      THOUGHTWORKS_OFFICIAL_PLUGIN_KEYS: ${{ needs.create-release.outputs.official_plugin_keys }}
+      RUSTC_WRAPPER: sccache
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS arm64
+            os: macos-latest
+            target: aarch64-apple-darwin
+          - name: macOS x64
+            os: macos-latest
+            target: x86_64-apple-darwin
+          - name: Linux x64
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+          - name: Windows x64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: src/ThoughtWorks
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: "${{ env.TAG }}" }
+      - name: Short Windows build path
+        if: runner.os == 'Windows'
+        shell: bash
+        run: echo 'CARGO_TARGET_DIR=C:/tw-target' >> "$GITHUB_ENV"
+      - name: Enable x64 execution on Apple Silicon
+        if: runner.os == 'macOS' && matrix.target == 'x86_64-apple-darwin'
+        run: if [ "$(uname -m)" = arm64 ]; then softwareupdate --install-rosetta --agree-to-license; fi
+      - uses: pnpm/action-setup@v5
+        with: { version: 11 }
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: src/ThoughtWorks/pnpm-lock.yaml
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: "${{ matrix.target }}" }
+      - uses: mozilla-actions/sccache-action@v0.0.9
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: "${{ matrix.target }}-libduckdb-sys-${{ needs.create-release.outputs.duckdb }}"
+          workspaces: "src/ThoughtWorks -> ${{ runner.os == 'Windows' && 'C:/tw-target' || 'target' }}"
+      - name: Linux deps
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
+      - run: pnpm install --frozen-lockfile
+      # The installer bundles this target's DuckDB extensions (bundle.resources): `pnpm tauri build
+      # --target` fetches exactly those (scripts/tauri.ts), into the cache below on a miss.
+      - uses: actions/cache@v4
+        with:
+          path: src/ThoughtWorks/src-tauri/resources/duckdb
+          key: duckdb-ext-${{ matrix.target }}-${{ hashFiles('src/ThoughtWorks/scripts/duckdb/extensions.lock.json') }}
+      - name: Require signed offline target extensions
+        shell: bash
+        run: |
+          case '${{ matrix.target }}' in
+            aarch64-apple-darwin) platform=osx_arm64 ;;
+            x86_64-apple-darwin) platform=osx_amd64 ;;
+            x86_64-unknown-linux-gnu) platform=linux_amd64 ;;
+            x86_64-pc-windows-msvc) platform=windows_amd64 ;;
+          esac
+          node scripts/duckdb/fetch-extensions.ts --platform "$platform"
+          cargo run --locked --release -p ide-store --example extension_smoke --target '${{ matrix.target }}' -- src-tauri/resources/duckdb/extensions
+      # Both musl architectures are usable offline; macOS servers remain available on demand.
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: server-linux-*
+          path: src/ThoughtWorks/src-tauri/resources
+          merge-multiple: true
+      - name: Require bundled remote distributions
+        shell: bash
+        run: |
+          for arch in x86_64 aarch64; do
+            for asset in thoughtworks-server.gz duckdb-extensions.tar.gz; do
+              test -s "src-tauri/resources/server/linux-$arch/$asset"
+              test -s "src-tauri/resources/server/linux-$arch/$asset.sha256"
+            done
+          done
+      # Signing is optional: only secrets that are set get exported, so forks and
+      # unconfigured repos produce unsigned builds instead of failing.
+      - name: Signing env
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID \
+                   APPLE_PASSWORD APPLE_TEAM_ID TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD; do
+            [ -n "${!v}" ] && { echo "$v<<__EOF__"; echo "${!v}"; echo "__EOF__"; } >> "$GITHUB_ENV"
+          done
+          true
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: src/ThoughtWorks
+          releaseId: ${{ needs.create-release.outputs.release_id }}
+          tagName: ${{ env.TAG }}
+          # Through scripts/tauri.ts, which fetches this target's DuckDB extensions first.
+          tauriScript: pnpm tauri
+          args: --target ${{ matrix.target }}
+          # The parallel builds would race on one latest.json; `updater-manifest` writes it once.
+          uploadUpdaterJson: false
+      # tauri-action notarizes the .app but not the DMG around it; notarize and
+      # staple the DMG too, then replace the uploaded asset.
+      - name: Notarize DMG
+        if: runner.os == 'macOS' && env.APPLE_ID != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for dmg in target/${{ matrix.target }}/release/bundle/dmg/*.dmg; do
+            xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" \
+              --team-id "$APPLE_TEAM_ID" --wait
+            xcrun stapler staple "$dmg"
+            gh release upload "$TAG" "$dmg" --clobber
+          done
+      - name: Portable zip
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $target = "${{ matrix.target }}"
+          $arch = if ($target -like "x86_64*") { "x64" } else { "arm64" }
+          $version = $env:TAG -replace '^v', ''
+          $asset = "ThoughtWorks_${version}_windows_${arch}_portable.zip"
+          $targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { "target" }
+          $dir = "$targetDir/$target/release"
+          $stage = "$env:RUNNER_TEMP/thoughtworks-portable-$arch"
+          New-Item -ItemType Directory -Path "$stage/duckdb" -Force | Out-Null
+          Copy-Item "$dir/thoughtworks.exe", "NOTICE", "THIRD_PARTY_LICENSES.md" $stage
+          Copy-Item "src-tauri/resources/duckdb/extensions" "$stage/duckdb/extensions" -Recurse
+          Copy-Item "src-tauri/resources/server" "$stage/server" -Recurse
+          if (Test-Path "$dir/WebView2Loader.dll") { Copy-Item "$dir/WebView2Loader.dll" $stage }
+          Compress-Archive -Path "$stage/*" -DestinationPath $asset -Force
+          $hash = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLower()
+          "$hash  $asset" | Out-File -Encoding ascii "$asset.sha256"
+          gh release upload $env:TAG $asset "$asset.sha256" --clobber
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($env:TAURI_SIGNING_PRIVATE_KEY) {
+            pnpm exec tauri signer sign --app-version $version $asset
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            gh release upload $env:TAG "$asset.sig" --clobber
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Artifact sizes
+        shell: bash
+        run: |
+          {
+            echo "### ${{ matrix.name }} bundles"
+            echo '| Bundle | Size |'
+            echo '| --- | ---: |'
+            find "${CARGO_TARGET_DIR:-target}/${{ matrix.target }}/release/bundle" -maxdepth 2 -type f \
+              \( -name '*.dmg' -o -name '*.app.tar.gz' -o -name '*.AppImage' -o -name '*.deb' \
+                 -o -name '*.rpm' -o -name '*.msi' -o -name '*.exe' \) |
+              while read -r f; do
+                echo "| $(basename "$f") | $(du -h "$f" | cut -f1) ($(wc -c < "$f" | tr -d ' ') bytes) |"
+              done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The remote development server, per host platform it can run on. The desktop
+  # app downloads the one for the host (ide-tools `server`) and installs it over SSH,
+  # with the DuckDB extensions for that platform (plans/4.md §7.3: `server/<os>-<arch>/`).
+  # Linux uses zig's musl C/C++ toolchain with static libc++. Its dynamic musl loader
+  # and recursively resolved shared libraries ship beside the ELF for signed extension LOAD.
+  server:
+    permissions:
+      contents: write
+    timeout-minutes: 90
+    needs: create-release
+    name: Server (${{ matrix.os }}-${{ matrix.arch }})
+    env:
+      RUSTC_WRAPPER: sccache
+      # Signed extension LOAD requires dynamic musl; the loader and dependency closure ship with the server.
+      RUSTFLAGS: ${{ matrix.os == 'linux' && '-C target-feature=-crt-static' || '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-22.04, target: x86_64-unknown-linux-musl, os: linux, arch: x86_64, duckdb: linux_amd64_musl }
+          - { runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, os: linux, arch: aarch64, duckdb: linux_arm64_musl }
+          - { runner: macos-latest, target: aarch64-apple-darwin, os: macos, arch: aarch64, duckdb: osx_arm64 }
+          - { runner: macos-latest, target: x86_64-apple-darwin, os: macos, arch: x86_64, duckdb: osx_amd64 }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        working-directory: src/ThoughtWorks
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: "${{ env.TAG }}" }
+      - name: Enable x64 execution on Apple Silicon
+        if: runner.os == 'macOS' && matrix.target == 'x86_64-apple-darwin'
+        run: if [ "$(uname -m)" = arm64 ]; then softwareupdate --install-rosetta --agree-to-license; fi
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - uses: actions/cache@v4
+        with:
+          path: src/ThoughtWorks/src-tauri/resources/duckdb
+          key: duckdb-ext-${{ matrix.duckdb }}-${{ hashFiles('src/ThoughtWorks/scripts/duckdb/extensions.lock.json') }}
+      - run: node scripts/duckdb/fetch-extensions.ts --platform ${{ matrix.duckdb }}
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: "${{ matrix.target }}" }
+      - uses: mozilla-actions/sccache-action@v0.0.9
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: "server-${{ matrix.target }}-libduckdb-sys-${{ needs.create-release.outputs.duckdb }}"
+          workspaces: src/ThoughtWorks
+      - uses: mlugg/setup-zig@v2
+        if: runner.os == 'Linux'
+        with: { version: 0.14.1 }
+      - uses: taiki-e/install-action@v2
+        if: runner.os == 'Linux'
+        with: { tool: cargo-zigbuild }
+      - name: Build
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            # cc-rs emits rustc's explicit static link kind for Zig's libc++.
+            export "CXXSTDLIB_${TARGET//-/_}=static=c++"
+            cargo zigbuild --release --locked -p ide-server --bin thoughtworks-server --target "$TARGET"
+          else
+            cargo build --release --locked -p ide-server --bin thoughtworks-server --target "$TARGET"
+          fi
+        env:
+          TARGET: ${{ matrix.target }}
+      - name: Require signed offline server extensions
+        env:
+          TARGET: ${{ matrix.target }}
+          ARCH: ${{ matrix.arch }}
+          DUCKDB_PLATFORM: ${{ matrix.duckdb }}
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            export "CXXSTDLIB_${TARGET//-/_}=static=c++"
+            cargo zigbuild --release --locked -p ide-store --example extension_smoke --target "$TARGET"
+            version=$(node -p "JSON.parse(require('fs').readFileSync('scripts/duckdb/extensions.lock.json')).duckdb")
+            package="$RUNNER_TEMP/musl-package"
+            node scripts/duckdb/package-musl.ts "target/$TARGET/release/thoughtworks-server" \
+              "src-tauri/resources/duckdb/extensions/$version/$DUCKDB_PLATFORM" "$package" "$ARCH"
+            docker run --rm --network none --volume "$PWD:/work:ro" --volume "$package/runtime:/runtime:ro" \
+              --entrypoint "/runtime/ld-musl-$ARCH.so.1" alpine:3.22 --library-path /runtime \
+              "/work/target/$TARGET/release/examples/extension_smoke" /work/src-tauri/resources/duckdb/extensions
+          else
+            cargo build --release --locked -p ide-store --example extension_smoke --target "$TARGET"
+            "target/$TARGET/release/examples/extension_smoke" src-tauri/resources/duckdb/extensions
+          fi
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ASSET: thoughtworks-server-${{ matrix.os }}-${{ matrix.arch }}.gz
+          EXT_ASSET: thoughtworks-server-${{ matrix.os }}-${{ matrix.arch }}-duckdb-extensions.tar.gz
+        run: |
+          bin=target/${{ matrix.target }}/release/thoughtworks-server
+          if [ "$RUNNER_OS" = Linux ]; then bin="$RUNNER_TEMP/musl-package/thoughtworks-server"; fi
+          gzip -9 -n -c "$bin" > "$ASSET"
+          # The extensions go with the server, laid out as server/<os>-<arch>/duckdb/extensions/<version>/<platform>/.
+          version="$(jq -r .duckdb scripts/duckdb/extensions.lock.json)"
+          dir="server/${{ matrix.os }}-${{ matrix.arch }}/duckdb/extensions/$version/${{ matrix.duckdb }}"
+          mkdir -p "$RUNNER_TEMP/pkg/$dir"
+          cp src-tauri/resources/duckdb/extensions/"$version"/${{ matrix.duckdb }}/*.duckdb_extension "$RUNNER_TEMP/pkg/$dir/"
+          if [ "$RUNNER_OS" = Linux ]; then
+            package="$RUNNER_TEMP/pkg/server/${{ matrix.os }}-${{ matrix.arch }}"
+            cp "$RUNNER_TEMP/musl-package/thoughtworks-server.bin" "$package/"
+            cp -R "$RUNNER_TEMP/musl-package/runtime" "$package/"
+          fi
+          tar -C "$RUNNER_TEMP/pkg" -czf "$EXT_ASSET" server
+          sum() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi > "$1.sha256"; }
+          sum "$ASSET"
+          sum "$EXT_ASSET"
+          bundle="$RUNNER_TEMP/bundled-server/server/${{ matrix.os }}-${{ matrix.arch }}"
+          mkdir -p "$bundle"
+          cp "$ASSET" "$bundle/thoughtworks-server.gz"
+          cp "$ASSET.sha256" "$bundle/thoughtworks-server.gz.sha256"
+          cp "$EXT_ASSET" "$bundle/duckdb-extensions.tar.gz"
+          cp "$EXT_ASSET.sha256" "$bundle/duckdb-extensions.tar.gz.sha256"
+          size() { wc -c < "$1" | tr -d ' '; }
+          {
+            echo "### Server ${{ matrix.os }}-${{ matrix.arch }}"
+            echo "| File | Bytes |"
+            echo "| --- | ---: |"
+            echo "| thoughtworks-server | $(size "$bin") |"
+            echo "| $ASSET | $(size "$ASSET") |"
+            for f in "$RUNNER_TEMP/pkg/$dir"/*.duckdb_extension; do echo "| $(basename "$f") | $(size "$f") |"; done
+            echo "| $EXT_ASSET | $(size "$EXT_ASSET") |"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          gh release upload "$TAG" "$ASSET" "$ASSET.sha256" "$EXT_ASSET" "$EXT_ASSET.sha256" --clobber
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server-${{ matrix.os }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/bundled-server/
+          if-no-files-found: error
+          compression-level: 0
+
+  # The official plugins, signed, and the marketplace index released apps read
+  # (releases/latest/download/plugins-index.json). They are not in the
+  # installers: users install them from Settings › Plugins. Without the
+  # signing key (secret PLUGIN_SIGNING_KEY: the file `thoughtworks-plugin keygen`
+  # writes) nothing is published and the release goes on. The index also lists
+  # the community plugins of the registry (COMMUNITY_PLUGINS_INDEX; refreshed
+  # between releases by plugins-index.yml), and the release carries the
+  # thoughtworks-plugin tool for Linux x64, which that workflow and the registry's
+  # checks run.
+  plugins:
+    permissions:
+      contents: write
+    needs: create-release
+    name: Plugin index
+    environment: release
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: src/ThoughtWorks
+    env:
+      NIGHTLY: ${{ inputs.nightly == true }}
+    steps:
+      - id: key
+        working-directory: .
+        env:
+          HAS_SIGNING_KEY: ${{ secrets.PLUGIN_SIGNING_KEY != '' }}
+        run: |
+          if [ "$NIGHTLY" = true ]; then
+            echo "a nightly does not publish the plugin index"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          elif [ "$HAS_SIGNING_KEY" != true ]; then
+            echo "::warning::PLUGIN_SIGNING_KEY is not set: the plugin index is not published"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.key.outputs.skip != 'true'
+        with: { ref: "${{ env.TAG }}", persist-credentials: false }
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        if: steps.key.outputs.skip != 'true'
+        with: { targets: wasm32-wasip2 }
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: steps.key.outputs.skip != 'true'
+        with:
+          key: release-plugins
+          workspaces: src/ThoughtWorks
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.key.outputs.skip != 'true'
+        with: { version: 11 }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.key.outputs.skip != 'true'
+        with: { node-version: 22 }
+      # Builds the web pages; fails when a checked-in component isn't built from these sources.
+      - name: Build
+        if: steps.key.outputs.skip != 'true'
+        run: |
+          plugins/build.sh --check
+          cargo build --release --locked -p ide-host --bin thoughtworks-plugin
+      - name: Pack, index and upload
+        if: steps.key.outputs.skip != 'true'
+        shell: bash
+        env:
+          SIGNING_KEY: ${{ secrets.PLUGIN_SIGNING_KEY }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          tool="$PWD/target/release/thoughtworks-plugin"
+          key="$RUNNER_TEMP/thoughtworks.key"
+          out="$RUNNER_TEMP/market"
+          (umask 077 && printf '%s' "$SIGNING_KEY" > "$key")
+          trap 'rm -f "$key"' EXIT
+          mkdir -p "$out"
+          for dir in plugins/official/*/; do
+            id="$(sed -n 's/^id *= *"\(.*\)".*/\1/p' "$dir/plugin.toml" | head -1)"
+            version="$(sed -n 's/^version *= *"\(.*\)".*/\1/p' "$dir/plugin.toml" | head -1)"
+            "$tool" pack "$dir" --key "$key" --publisher thoughtworks --out "$out/$id-$version.oiplugin"
+          done
+          # The published index's revocations, earlier keys and community plugins carry over.
+          curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/plugins-index.json" \
+            -o "$out/plugins-index.json" || rm -f "$out/plugins-index.json"
+          # Downloads point at this release: older versions kept for older IDEs stay where they were published.
+          "$tool" index "$out" --publisher thoughtworks --name ThoughtWorks --key "$key" --out "$out/plugins-index.json" \
+            --download-base "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          "$tool" merge "$out/plugins-index.json" "$COMMUNITY_PLUGINS_INDEX" --keep thoughtworks ||
+            echo "::warning::the community plugins were not refreshed"
+          gzip -9 -c "$tool" > "$out/thoughtworks-plugin-linux-x86_64.gz"
+          gh release upload "$TAG" "$out"/*.oiplugin "$out/plugins-index.json" \
+            "$out/thoughtworks-plugin-linux-x86_64.gz" --clobber
+
+  # The updater manifest (latest.json), built once from the signed bundles every build uploaded.
+  # Fails when a platform is missing, so a release never ships a manifest without it.
+  updater-manifest:
+    permissions:
+      contents: write
+    needs: [create-release, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v8
+        env:
+          RELEASE_ID: ${{ needs.create-release.outputs.release_id }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const release_id = Number(process.env.RELEASE_ID);
+            const tag = process.env.TAG;
+            const assets = await github.paginate(github.rest.repos.listReleaseAssets, { owner, repo, release_id });
+            const sigs = assets.filter((a) => a.name.endsWith(".sig"));
+            if (sigs.length === 0) {
+              core.notice("no signed bundles (TAURI_SIGNING_PRIVATE_KEY unset): skipping latest.json");
+              return;
+            }
+            // Bundle suffix → updater platform keys, as tauri-action names them.
+            const kinds = [
+              [/_amd64\.AppImage$/, ["linux-x86_64", "linux-x86_64-appimage"]],
+              [/_amd64\.deb$/, ["linux-x86_64-deb"]],
+              [/\.x86_64\.rpm$/, ["linux-x86_64-rpm"]],
+              [/_aarch64\.app\.tar\.gz$/, ["darwin-aarch64", "darwin-aarch64-app"]],
+              [/_x64\.app\.tar\.gz$/, ["darwin-x86_64", "darwin-x86_64-app"]],
+              [/_x64_en-US\.msi$/, ["windows-x86_64", "windows-x86_64-msi"]],
+              [/_x64-setup\.exe$/, ["windows-x86_64-nsis"]],
+              [/_windows_x64_portable\.zip$/, ["windows-x86_64-portable"]],
+            ];
+            const platforms = {};
+            for (const sig of sigs) {
+              const bundle = sig.name.slice(0, -".sig".length);
+              const kind = kinds.find(([re]) => re.test(bundle));
+              if (!kind) continue;
+              const { data } = await github.rest.repos.getReleaseAsset({
+                owner, repo, asset_id: sig.id, headers: { accept: "application/octet-stream" },
+              });
+              const signature = Buffer.from(data).toString("utf8").trim();
+              const url = `https://github.com/${owner}/${repo}/releases/download/${tag}/${encodeURIComponent(bundle)}`;
+              for (const key of kind[1]) platforms[key] = { signature, url };
+            }
+            const missing = kinds.flatMap(([, keys]) => keys).filter((k) => !platforms[k]);
+            if (missing.length) {
+              core.setFailed(`latest.json would miss ${missing.join(", ")}`);
+              return;
+            }
+            const { data: release } = await github.rest.repos.getRelease({ owner, repo, release_id });
+            const kept = [];
+            let skip = 0;
+            for (const line of String(release.body ?? "").split(/\r?\n/)) {
+              const heading = /^(#{1,6})\s+(.*)$/.exec(line);
+              if (heading) {
+                const level = heading[1].length;
+                if (!skip && level <= 3 && /^download$/i.test(heading[2].trim())) {
+                  skip = level;
+                  continue;
+                }
+                if (skip && level <= skip) skip = 0;
+              }
+              if (!skip) kept.push(line);
+            }
+            const notes = kept.join("\n").trim();
+            const manifest = { version: tag.replace(/^v/, ""), notes, pub_date: new Date().toISOString(), platforms };
+            const old = assets.find((a) => a.name === "latest.json");
+            if (old) await github.rest.repos.deleteReleaseAsset({ owner, repo, asset_id: old.id });
+            await github.rest.repos.uploadReleaseAsset({
+              owner, repo, release_id, name: "latest.json",
+              data: JSON.stringify(manifest, null, 2),
+              headers: { "content-type": "application/json" },
+            });
+            core.info(`latest.json: ${Object.keys(platforms).sort().join(", ")}`);
+
+  publish:
+    permissions:
+      contents: write
+    needs: [create-release, build, server, plugins, updater-manifest]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          RELEASE_ID: ${{ needs.create-release.outputs.release_id }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const release_id = Number(process.env.RELEASE_ID);
+            const assets = await github.paginate(github.rest.repos.listReleaseAssets, { owner, repo, release_id });
+            const required = ['linux-x86_64', 'linux-aarch64', 'macos-x86_64', 'macos-aarch64']
+              .flatMap(p => [`thoughtworks-server-${p}.gz`, `thoughtworks-server-${p}-duckdb-extensions.tar.gz`])
+              .flatMap(name => [name, `${name}.sha256`]);
+            for (const name of required) {
+              if (!assets.some(a => a.name === name && a.size > 0)) throw new Error(`missing remote distribution asset ${name}`);
+            }
+            const releases = await github.paginate(github.rest.repos.listReleases, { owner, repo });
+            const previous = releases.find(r => !r.draft && !r.prerelease && r.id !== release_id);
+            const before = previous ? await github.paginate(github.rest.repos.listReleaseAssets, { owner, repo, release_id: previous.id }) : [];
+            const normalized = (name, tag) => name.replaceAll(tag.replace(/^v/, ''), '<version>');
+            const rows = [['Artifact', 'Bytes', 'Change from previous release']];
+            for (const asset of assets.filter(a => !/\.(sig|sha256)$/.test(a.name))) {
+              const old = before.find(a => normalized(a.name, previous.tag_name) === normalized(asset.name, process.env.TAG));
+              const delta = old ? asset.size - old.size : null;
+              rows.push([asset.name, String(asset.size), delta === null ? 'no baseline' : `${delta >= 0 ? '+' : ''}${delta}`]);
+              if (delta !== null && delta > 40 * 1024 * 1024 && !asset.name.startsWith('thoughtworks-server-'))
+                core.warning(`${asset.name} grew by ${delta} bytes (desktop increment budget: 40 MiB; includes newly bundled servers)`);
+            }
+            const bundled = assets.filter(a => /^thoughtworks-server-linux-(x86_64|aarch64)(-duckdb-extensions\.tar)?\.gz$/.test(a.name));
+            const bytes = bundled.reduce((sum, a) => sum + a.size, 0);
+            if (bytes > 70 * 1024 * 1024) core.warning(`bundled musl servers/extensions total ${bytes} bytes exceeds 70 MiB budget`);
+            await core.summary.addHeading('Release sizes').addTable(rows).write();
+            await github.rest.repos.updateRelease({
+              ...context.repo, release_id: Number(process.env.RELEASE_ID), draft: false,
+            });

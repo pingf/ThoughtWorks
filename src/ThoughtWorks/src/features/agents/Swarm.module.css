@@ -1,0 +1,1475 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  background: var(--bg-app);
+  font-size: var(--agent-fs-ui, var(--fs-ui));
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-height: var(--h-toolwindow-header);
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--fg-strong);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.badge {
+  flex: none;
+  padding: 1px var(--space-1-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--bg-counter);
+  color: var(--fg);
+  font-size: var(--fs-small);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.badgeDone {
+  border-color: color-mix(in srgb, var(--success) 45%, var(--border-strong));
+  background: var(--bg-feedback-success);
+  color: color-mix(in srgb, var(--success) 46%, var(--fg-strong));
+}
+
+.badgeLive {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border-strong));
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg-app));
+  color: color-mix(in srgb, var(--accent) 38%, var(--fg-strong));
+}
+
+.summary,
+.waiting {
+  margin: 0;
+  padding: var(--space-1-5) var(--space-3);
+  color: var(--fg-muted);
+  font-size: var(--fs-small);
+}
+
+.muted {
+  color: var(--fg-muted);
+}
+
+/* The board */
+.board {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.boardBar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+}
+
+.posts {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-2);
+  overflow-y: auto;
+  list-style: none;
+}
+
+.post {
+  padding: var(--space-1-5) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.systemPost .postText {
+  color: var(--fg-muted);
+}
+
+.postHead {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1-5);
+  min-width: 0;
+  font-size: var(--fs-small);
+}
+
+.seq {
+  color: var(--fg-subtle);
+  font-family: var(--font-mono);
+}
+
+.author {
+  font-weight: 600;
+  color: var(--fg-strong);
+}
+
+.time {
+  flex: none;
+  color: var(--fg-subtle);
+}
+
+.label {
+  padding: 1px var(--space-1-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--bg-counter);
+  color: var(--fg);
+  font-weight: 500;
+}
+
+.label_done,
+.label_approved {
+  border-color: color-mix(in srgb, var(--success) 45%, var(--border-strong));
+  background: var(--bg-feedback-success);
+  color: color-mix(in srgb, var(--success) 46%, var(--fg-strong));
+}
+
+.label_error {
+  border-color: color-mix(in srgb, var(--danger) 48%, var(--border-strong));
+  background: var(--bg-feedback-error);
+  color: color-mix(in srgb, var(--danger) 48%, var(--fg-strong));
+}
+
+.label_blocked,
+.label_silent,
+.label_stall,
+.label_warning {
+  border-color: color-mix(in srgb, var(--warning) 48%, var(--border-strong));
+  background: var(--bg-feedback-warning);
+  color: color-mix(in srgb, var(--warning) 42%, var(--fg-strong));
+}
+
+.label_report {
+  border-color: color-mix(in srgb, var(--info, var(--accent)) 45%, var(--border-strong));
+  background: color-mix(in srgb, var(--info, var(--accent)) 16%, var(--bg-app));
+  color: color-mix(in srgb, var(--info, var(--accent)) 40%, var(--fg-strong));
+}
+
+.validationBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px var(--space-1-5);
+  border: 1px solid color-mix(in srgb, var(--warning) 48%, var(--border-strong));
+  border-radius: var(--radius-small);
+  background: var(--bg-feedback-warning);
+  color: color-mix(in srgb, var(--warning) 42%, var(--fg-strong));
+  font-size: var(--fs-tiny, var(--fs-small));
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.validationBadgeFail {
+  border-color: color-mix(in srgb, var(--danger) 48%, var(--border-strong));
+  background: var(--bg-feedback-error);
+  color: color-mix(in srgb, var(--danger) 48%, var(--fg-strong));
+}
+
+.validationBox {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1-5);
+  margin: var(--space-1-5) 0 var(--space-1) calc(24px + var(--space-1-5));
+  padding: var(--space-1-5) var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--warning) 48%, var(--border));
+  border-radius: var(--radius-small);
+  background: color-mix(in srgb, var(--warning) 10%, var(--bg-app));
+  color: var(--warning);
+  font-size: var(--fs-small);
+}
+
+.validationBoxFail {
+  border-color: color-mix(in srgb, var(--danger) 50%, var(--border));
+  background: color-mix(in srgb, var(--danger) 10%, var(--bg-app));
+  color: var(--danger);
+}
+
+.validationBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+
+.postText {
+  margin-top: var(--space-0-5);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ref {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ref:hover {
+  text-decoration: underline;
+}
+
+/* Members */
+.members {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-1) var(--space-2) var(--space-2);
+  overflow-y: auto;
+}
+
+.groupHead {
+  margin: var(--space-2) var(--space-1) var(--space-1);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--fg-secondary);
+}
+
+.memberRows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.memberRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  border-radius: var(--radius-row);
+}
+
+.memberRow:hover {
+  background: var(--bg-tree-hover);
+}
+
+.memberMain {
+  display: grid;
+  flex: 1;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-1-5);
+  min-width: 0;
+  padding: var(--space-1) var(--space-1);
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.memberMain:disabled {
+  cursor: default;
+}
+
+.memberName {
+  font-weight: 600;
+}
+
+.memberFacts,
+.memberOwns,
+.memberError {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-small);
+}
+
+.memberFacts {
+  color: var(--fg-muted);
+}
+
+.memberOwns,
+.memberError {
+  grid-column: 2 / -1;
+}
+
+.memberOwns {
+  color: var(--fg-subtle);
+}
+
+.memberError {
+  color: var(--danger);
+}
+
+/* A member's conversation: where it belongs. */
+.memberBanner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-1) var(--space-3);
+  border-bottom: 1px solid var(--border);
+  color: var(--fg-secondary);
+  font-size: var(--fs-small);
+}
+
+.memberBanner strong {
+  color: var(--fg-strong);
+}
+
+/* A message from the swarm in a member's conversation. */
+.notice {
+  align-self: stretch;
+  margin: var(--space-1) 0;
+  padding: var(--space-1-5) var(--space-3);
+  border-left: 2px solid var(--accent-soft);
+  color: var(--fg-secondary);
+  font-size: var(--agent-fs-small, var(--fs-small));
+}
+
+.noticeHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-bottom: var(--space-0-5);
+  color: var(--fg-muted);
+  font-weight: 600;
+}
+
+.noticeText {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tabBody:not([hidden]),
+.graph {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.boardBar,
+.graphBar,
+.graphOptions {
+  flex-wrap: wrap;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.search {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.unread {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+  color: color-mix(in srgb, var(--accent) 42%, var(--fg-strong));
+  font-size: var(--fs-small);
+  font-weight: 500;
+}
+.unread::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: var(--accent-soft);
+}
+
+.selectedPost {
+  background: var(--bg-tree-hover);
+}
+.memberReport {
+  grid-column: 2 / -1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-secondary);
+}
+.memberName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.memberMain {
+  grid-template-columns: auto fit-content(48%) minmax(0, 1fr);
+}
+.disclosure {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+}
+.graph {
+  container-type: inline-size;
+}
+.graphBar,
+.graphOptions,
+.graphPost {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.graphOptions {
+  gap: var(--space-3);
+  border-bottom: none;
+}
+.pacingSelect {
+  height: var(--h-control);
+}
+.timeline {
+  flex: 1 1 8rem;
+}
+.graphCanvas {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.graphCanvas svg {
+  flex: none;
+  margin: auto;
+}
+.edge {
+  stroke: var(--fg-muted);
+  fill: none;
+}
+.arrow {
+  fill: var(--fg-muted);
+}
+.graphCanvas text {
+  text-anchor: middle;
+  font-size: var(--fs-small);
+  fill: var(--fg);
+}
+.graphCanvas .edgeCount {
+  dominant-baseline: central;
+  paint-order: stroke fill;
+  stroke: var(--bg-app);
+  stroke-width: 5px;
+  fill: var(--fg-secondary);
+}
+.node rect,
+.currentNode rect {
+  fill: var(--bg-app);
+  stroke: var(--border-strong);
+}
+.currentNode rect {
+  fill: var(--accent-soft);
+  stroke: var(--accent);
+}
+.graphPost {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: none;
+  border-top: 1px solid var(--border);
+  background: var(--bg-app);
+  color: var(--fg-secondary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.graphPost:hover,
+.disclosure:hover {
+  background: var(--bg-tree-hover);
+}
+.graphPost > :last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container (max-width: 400px) {
+  .graphBar {
+    display: grid;
+    grid-template-columns: auto auto auto 1fr auto auto;
+    gap: var(--space-1);
+  }
+  .timeline {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .timeline input {
+    width: 100%;
+  }
+  .playbackSpeed {
+    grid-column: 5;
+  }
+}
+
+.panel {
+  background: var(--bg-editor);
+  container-type: inline-size;
+}
+.header,
+.summary,
+.waiting,
+.navigation,
+.tabBody,
+.graph,
+.overview {
+  box-sizing: border-box;
+  width: min(100%, 62rem);
+  margin-inline: auto;
+}
+.header {
+  min-height: calc(var(--h-toolwindow-header) + var(--space-2));
+}
+.badgeLive {
+  border-color: transparent;
+  background: none;
+  color: var(--fg-secondary);
+}
+.badgeLive::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--success);
+  margin-inline-end: var(--space-1);
+  vertical-align: middle;
+}
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-small);
+  background: color-mix(in srgb, var(--member-color) 20%, var(--bg-editor));
+  color: var(--fg-strong);
+  box-shadow: inset 0 -2px color-mix(in srgb, var(--member-color) 75%, transparent);
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  font-weight: 600;
+}
+.post {
+  padding-block: var(--space-3);
+}
+.postHead {
+  align-items: center;
+}
+.postText {
+  margin-inline-start: calc(24px + var(--space-1-5));
+  white-space: normal;
+}
+.memberMain {
+  padding-block: var(--space-2);
+}
+.memberMain > .avatar {
+  grid-row: 1 / span 2;
+}
+.overview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  overflow: auto;
+  padding: var(--space-3);
+}
+.overview h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-ui);
+  color: var(--fg-strong);
+}
+.overview p {
+  margin: var(--space-1) 0 0;
+  color: var(--fg-secondary);
+  overflow-wrap: anywhere;
+}
+.goalCard,
+.workCard,
+.threadCard,
+.assignment {
+  padding: var(--space-3);
+  border-radius: var(--radius-popup);
+  border: 1px solid var(--border);
+  background: var(--bg-editor-inline);
+  overflow-wrap: anywhere;
+}
+.goalCard h3 {
+  font-size: var(--fs-small);
+  color: var(--fg-muted);
+}
+.goalCard > strong {
+  font-size: var(--fs-input-large);
+}
+.goalCard p {
+  white-space: pre-wrap;
+}
+.workCard h3,
+.workCard summary {
+  padding-bottom: var(--space-1);
+  font-weight: 600;
+}
+.workCard summary {
+  cursor: pointer;
+}
+.workCard small {
+  font-weight: 400;
+  color: var(--fg-muted);
+  margin-inline-start: var(--space-2);
+}
+.workRow,
+.threadCard button,
+.hexLabel,
+.team button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.workRow {
+  display: flex;
+  width: 100%;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-2) var(--space-1);
+  border-top: 1px solid var(--border);
+  text-align: left;
+}
+.workDescription {
+  flex: 1 1 50%;
+  min-width: 0;
+}
+.workDescription > span {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--fg-secondary);
+}
+.workState {
+  padding: 1px var(--space-1-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--bg-counter);
+  color: var(--fg);
+  font-size: var(--fs-small);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.workState[data-state="inReview"],
+.workState[data-state="running"] {
+  border-color: color-mix(in srgb, var(--accent) 44%, var(--border-strong));
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg-app));
+  color: color-mix(in srgb, var(--accent) 36%, var(--fg-strong));
+}
+.workState[data-state="blocked"] {
+  border-color: color-mix(in srgb, var(--warning) 48%, var(--border-strong));
+  background: var(--bg-feedback-warning);
+  color: color-mix(in srgb, var(--warning) 42%, var(--fg-strong));
+}
+.workState[data-state="done"] {
+  border-color: color-mix(in srgb, var(--success) 45%, var(--border-strong));
+  background: var(--bg-feedback-success);
+  color: color-mix(in srgb, var(--success) 46%, var(--fg-strong));
+}
+.owner,
+.assignment,
+.team,
+.team button,
+.threadCard > button:first-child,
+.hexTeam,
+.legend,
+.legend span {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+.owner {
+  font-size: var(--fs-small);
+  overflow-wrap: anywhere;
+}
+.owner .avatar {
+  width: 20px;
+  height: 20px;
+}
+.workWait {
+  flex-basis: 100%;
+}
+.threadCard + .threadCard,
+.assignment + .assignment {
+  margin-top: var(--space-1-5);
+}
+.threadCard > button:first-child {
+  width: 100%;
+  text-align: start;
+  padding: 0;
+}
+.threadCard strong {
+  flex: 1;
+  min-width: 0;
+}
+.threadCard progress {
+  width: 3rem;
+  height: 0.4rem;
+  accent-color: var(--accent);
+}
+.threadCard p,
+.assignment p {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.team {
+  flex-wrap: wrap;
+  margin-top: var(--space-2);
+}
+.team button {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  padding: var(--space-1) var(--space-2);
+}
+.team button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.team button:hover,
+.workRow:hover,
+.threadCard button:hover,
+button.hexLabel:hover {
+  background: var(--bg-tree-hover);
+}
+.hive {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 280px;
+  box-sizing: border-box;
+  background: var(--bg-app);
+}
+.hive svg {
+  display: block;
+}
+.hex,
+.hexDone {
+  fill: var(--bg-editor-inline);
+  stroke: var(--border-strong);
+}
+.hexDone {
+  fill: var(--bg-feedback-success);
+  stroke: var(--success);
+  stroke-width: 2;
+}
+.hexLabel {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  text-align: center;
+}
+div.hexLabel {
+  cursor: default;
+}
+.hexLabel strong,
+.hexLabel small {
+  max-width: 100%;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.hexLabel small,
+.hexLabel > span,
+.legend {
+  color: var(--fg-secondary);
+  font-size: var(--fs-small);
+}
+.waitEdge {
+  stroke: var(--warning);
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
+}
+.waitArrow {
+  fill: var(--warning);
+}
+.sentEdge {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.legend {
+  justify-content: center;
+  flex-wrap: wrap;
+  padding: var(--space-1-5) var(--space-3);
+  border-top: 1px solid var(--border);
+  background: var(--bg-app);
+}
+.legend i {
+  width: 1rem;
+  border-top: 2px solid var(--success);
+}
+.legend span:nth-child(2) i {
+  border-color: var(--accent);
+}
+.legend span:nth-child(3) i {
+  border-color: var(--warning);
+  border-style: dashed none none;
+}
+@container (max-width: 400px) {
+  .postText,
+  .validationBox {
+    margin-inline-start: 0;
+  }
+  .graphBar {
+    display: flex;
+  }
+  .timeline {
+    flex: 1 0 100%;
+    order: 1;
+  }
+  .workDescription {
+    flex-basis: 100%;
+  }
+}
+
+/* Mode badges & Overview policy strip */
+.modeBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-app);
+  color: var(--fg-secondary);
+  font-size: var(--fs-tiny, var(--fs-small));
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  flex: none;
+}
+
+.modeBlackboard {
+  border-color: color-mix(in srgb, var(--info, var(--accent)) 45%, var(--border-strong));
+  background: color-mix(in srgb, var(--info, var(--accent)) 14%, var(--bg-app));
+  color: color-mix(in srgb, var(--info, var(--accent)) 40%, var(--fg-strong));
+}
+
+.modeConductor {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border-strong));
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg-app));
+  color: color-mix(in srgb, var(--accent) 38%, var(--fg-strong));
+}
+
+.overviewHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1-5);
+}
+
+.overviewHead h3 {
+  margin: 0;
+}
+
+.overviewPolicyBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+}
+
+.readOnlyPicker {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--bg-app);
+}
+
+.contractPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--border);
+  background: var(--bg-app);
+  color: var(--fg-muted);
+  font-size: var(--fs-tiny, var(--fs-small));
+  white-space: nowrap;
+}
+
+.contractPillActive {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  color: var(--fg);
+}
+
+.contractDetail {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: var(--space-2);
+  padding-top: var(--space-1-5);
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-small);
+  color: var(--fg-secondary);
+}
+
+/* Flow status graph (aligned with WorkflowGraphView visual language) */
+.flowContainer {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 280px;
+  position: relative;
+  background: var(--bg-app);
+}
+
+/* Interactive infinite pan/zoom viewport shared by Flow, Hive & Mentions */
+.viewport {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+  background-color: var(--bg-app);
+}
+
+.viewport:focus-visible {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.viewportDotGrid {
+  background-image: radial-gradient(color-mix(in srgb, var(--fg-faint) 26%, transparent) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.viewportGrab {
+  cursor: grab;
+}
+
+.viewportPanning,
+.viewportPanning * {
+  cursor: grabbing !important;
+}
+
+.viewportStage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.viewportStage svg {
+  margin: 0;
+}
+
+.flowStage {
+  position: relative;
+}
+
+.flowSvg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.flowEdgeGroup {
+  pointer-events: none;
+}
+
+.flowEdgeClickable {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.flowEdgeHit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+  pointer-events: stroke;
+}
+
+.flowHierarchyEdge {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 1.75;
+  transition: stroke 160ms ease, stroke-width 160ms ease;
+}
+
+.flowEdgeClickable:hover .flowHierarchyEdge {
+  stroke: var(--fg-secondary);
+  stroke-width: 2.25;
+}
+
+.flowMentionEdge {
+  fill: none;
+  stroke: color-mix(in srgb, var(--accent) 78%, var(--fg-muted));
+  stroke-width: 1.85;
+  stroke-dasharray: 6 4;
+  animation: flowDash 1.1s linear infinite;
+  transition: stroke 160ms ease, stroke-width 160ms ease;
+}
+
+.flowMentionLatest {
+  stroke: var(--accent);
+  stroke-width: 2.35;
+}
+
+.flowEdgeClickable:hover .flowMentionEdge {
+  stroke: var(--link, var(--accent));
+  stroke-width: 2.6;
+}
+
+.flowArrow {
+  fill: color-mix(in srgb, var(--accent) 78%, var(--fg-muted));
+}
+
+.flowArrowLatest {
+  fill: var(--accent);
+}
+
+@keyframes flowDash {
+  from {
+    stroke-dashoffset: 20;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.flowEdgeLabel {
+  pointer-events: auto;
+}
+
+.flowEdgePill {
+  fill: var(--bg-popup, var(--bg-elev));
+  stroke: color-mix(in srgb, var(--accent) 45%, var(--border-strong));
+  stroke-width: 1;
+  transition: stroke 160ms ease, fill 160ms ease;
+}
+
+.flowEdgePillLatest {
+  fill: color-mix(in srgb, var(--accent) 16%, var(--bg-popup, var(--bg-elev)));
+  stroke: var(--accent);
+}
+
+.flowEdgeClickable:hover .flowEdgePill {
+  stroke: var(--link, var(--accent));
+}
+
+.flowEdgeText {
+  fill: var(--fg-secondary);
+  font-size: 10px;
+  font-family: var(--font-mono, monospace);
+  font-weight: 500;
+}
+
+.flowEdgeTextLatest {
+  fill: var(--fg-strong);
+  font-weight: 600;
+}
+
+.flowNode {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px 9px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-popup, var(--radius-control));
+  background: var(--bg-elev, var(--bg-editor-inline));
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+  box-shadow: 0 2px 8px color-mix(in srgb, black 8%, transparent);
+  transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease, transform 140ms ease;
+}
+
+.flowNode:hover {
+  border-color: var(--link, var(--accent));
+  background: var(--bg-popup, var(--bg-elev));
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px color-mix(in srgb, black 12%, transparent);
+}
+
+.flowNodeDragging,
+.flowNodeDragging:hover {
+  z-index: 5;
+  cursor: grabbing;
+  transform: none;
+  border-color: var(--accent);
+  box-shadow: 0 8px 22px color-mix(in srgb, black 22%, transparent);
+  transition: none;
+}
+
+.flowNodeCoordinator {
+  border-color: color-mix(in srgb, var(--accent) 52%, var(--border-strong));
+}
+
+.flowNodeCurrent {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.flowNodeWorking {
+  border-color: var(--accent);
+  animation: flowBreathe 2.2s ease-in-out infinite;
+}
+
+@keyframes flowBreathe {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 26%, transparent), 0 2px 10px color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 12%, transparent), 0 2px 14px color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+}
+
+.flowNodeNeedsInput {
+  border-color: var(--warning);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--warning) 24%, transparent);
+}
+
+.flowNodeFailed {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 18%, transparent);
+}
+
+.flowNodeDone {
+  border-color: color-mix(in srgb, var(--success) 70%, var(--border));
+}
+
+.flowNodeQueued {
+  border-style: dashed;
+  border-color: var(--border-strong);
+}
+
+.flowNodeRemoved {
+  opacity: 0.52;
+  border-style: dashed;
+}
+
+.flowNodeTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.flowNodeIdentity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.flowNodeIdentity .avatar {
+  width: 22px;
+  height: 22px;
+  font-size: 10px;
+}
+
+.flowNodeName {
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--fg-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flowNodeIndicators {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+
+.flowValidationDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 28%, transparent);
+  flex: none;
+}
+
+.flowStatusBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-app);
+  color: var(--fg-muted);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.flowStatus_working {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border-strong));
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg-app));
+  color: color-mix(in srgb, var(--accent) 38%, var(--fg-strong));
+}
+
+.flowStatus_done {
+  border-color: color-mix(in srgb, var(--success) 52%, var(--border-strong));
+  background: color-mix(in srgb, var(--success) 15%, var(--bg-app));
+  color: color-mix(in srgb, var(--success) 48%, var(--fg-strong));
+}
+
+.flowStatus_needsInput {
+  border-color: color-mix(in srgb, var(--warning) 56%, var(--border-strong));
+  background: color-mix(in srgb, var(--warning) 16%, var(--bg-app));
+  color: color-mix(in srgb, var(--warning) 42%, var(--fg-strong));
+}
+
+.flowStatus_failed {
+  border-color: color-mix(in srgb, var(--danger) 52%, var(--border-strong));
+  background: color-mix(in srgb, var(--danger) 15%, var(--bg-app));
+  color: color-mix(in srgb, var(--danger) 48%, var(--fg-strong));
+}
+
+.flowStatus_queued,
+.flowStatus_waiting,
+.flowStatus_removed {
+  color: var(--fg-secondary);
+}
+
+.flowNodeBody {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+}
+
+.flowNodeSummary {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--fg-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.flowNodeSummaryCompact {
+  -webkit-line-clamp: 1;
+}
+
+.flowNodeMeta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.flowPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid var(--border-popup, var(--border));
+  background: var(--bg-app);
+  color: var(--fg-secondary);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.flowPillText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 96px;
+}
+
+.flowPillAccent {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-strong));
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg-app));
+  color: color-mix(in srgb, var(--accent) 38%, var(--fg-strong));
+}
+
+.flowPillDone {
+  border-color: color-mix(in srgb, var(--success) 50%, var(--border-strong));
+  background: var(--bg-feedback-success);
+  color: color-mix(in srgb, var(--success) 48%, var(--fg-strong));
+}
+
+.flowPillWarn {
+  border-color: color-mix(in srgb, var(--warning) 55%, var(--border-strong));
+  background: var(--bg-feedback-warning);
+  color: color-mix(in srgb, var(--warning) 42%, var(--fg-strong));
+}
+
+.flowPillDanger {
+  border-color: color-mix(in srgb, var(--danger) 55%, var(--border-strong));
+  background: var(--bg-feedback-error);
+  color: color-mix(in srgb, var(--danger) 48%, var(--fg-strong));
+}
+
+.flowPillInfo {
+  border-color: color-mix(in srgb, var(--info, var(--accent)) 45%, var(--border-strong));
+  background: color-mix(in srgb, var(--info, var(--accent)) 14%, var(--bg-app));
+  color: color-mix(in srgb, var(--info, var(--accent)) 40%, var(--fg-strong));
+}
+
+.flowNodeBottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  padding-top: 5px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+  font-size: 10px;
+  color: var(--fg-subtle);
+  min-width: 0;
+}
+
+.flowNodeProvider {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.flowNodeProviderText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flowNodeSeq {
+  font-family: var(--font-mono, monospace);
+  color: var(--fg-muted);
+  flex: none;
+}
+
+.flowZoomBar {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-small);
+  background: var(--bg-popup, var(--bg-elev));
+  z-index: 2;
+}
+
+.flowZoomLabel {
+  border: none;
+  background: transparent;
+  padding: 2px 4px;
+  border-radius: var(--radius-small);
+  font: inherit;
+  font-size: var(--fs-tiny, 11px);
+  color: var(--fg-muted);
+  min-width: 38px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.flowZoomLabel:hover {
+  background: var(--bg-tree-hover);
+  color: var(--fg);
+}
+
+.flowLegend {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-1-5) var(--space-3);
+  border-top: 1px solid var(--border);
+  background: var(--bg-app);
+  color: var(--fg-secondary);
+  font-size: var(--fs-small);
+}
+
+.flowLegendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.flowLegendSolid {
+  width: 16px;
+  border-top: 2px solid var(--border-strong);
+}
+
+.flowLegendDashed {
+  width: 16px;
+  border-top: 2px dashed var(--accent);
+}
+
+.flowLegendPulse {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.flowLegendError {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flowMentionEdge,
+  .flowNodeWorking {
+    animation: none;
+  }
+}
