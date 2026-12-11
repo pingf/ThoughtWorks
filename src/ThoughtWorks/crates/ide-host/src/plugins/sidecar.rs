@@ -1,7 +1,7 @@
 //! Native plugin sidecars. The registry contains only enabled, granted sidecars;
 //! a window takes a process and media slots on demand.
 mod media;
-pub(crate) use media::Receiver as MediaReceiver;
+pub use media::Receiver as MediaReceiver;
 mod peer;
 
 use super::{LoadedPlugin, PluginHost, PluginSource};
@@ -23,7 +23,7 @@ const PINS_FILE: &str = ".sidecar-digests.json";
 pub(super) type Pins = BTreeMap<PathBuf, String>;
 type Programs = HashMap<String, Arc<Program>>;
 
-pub(crate) fn has_packages(dir: &Path) -> bool {
+pub fn has_packages(dir: &Path) -> bool {
     super::package_dirs(dir)
         .into_iter()
         .any(|dir| ide_extension::Manifest::load(&dir).is_ok_and(|m| !m.sidecars.is_empty()))
@@ -450,7 +450,7 @@ impl PluginHost {
         self.shared.sidecars.unsubscribe(window, id);
     }
 
-    pub(crate) fn claim_web_sidecar_media(&self, ticket: &str) -> Option<(String, Arc<MediaReceiver>)> {
+    pub fn claim_web_sidecar_media(&self, ticket: &str) -> Option<(String, Arc<MediaReceiver>)> {
         self.shared.sidecars.claim_web(ticket)
     }
 }

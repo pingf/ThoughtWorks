@@ -1,24 +1,22 @@
 //! Browser adapters for plugin panels and their binary frame stream.
-use super::{ServerState, WebEventHub, text_response};
-use crate::catalogue::TrustClass;
-use crate::plugins::{HostWorkspace, PluginHost, sidecar};
-use crate::rpc::Dispatcher;
+use super::{ServerState, WebEventHub, set_text_response};
 use bytes::Bytes;
 use futures::{SinkExt, StreamExt};
-use http_body_util::Full;
-use hyper::body::Incoming;
-use hyper::{Method, Request, Response, StatusCode, header};
-use ide_core::{IdeError, IdeResult};
+use ide_core::{CancellationToken, IdeError, IdeResult};
+use ide_host::Host;
+use ide_host::catalogue::TrustClass;
+use ide_host::plugins::{HostWorkspace, PluginHost, sidecar};
+use ide_host::rpc::Dispatcher;
 use parking_lot::Mutex;
+use salvo::http::body::ResBody;
+use salvo::http::{HeaderValue, Method, StatusCode, header};
+use salvo::{Request, Response};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio_tungstenite::{WebSocketStream, tungstenite::Message};
 
-pub(super) async fn start_plugins(
-    host: &Arc<crate::Host>,
-    hub: Arc<WebEventHub>,
-) -> IdeResult<Option<Arc<PluginHost>>> {
+pub(super) async fn start_plugins(host: &Arc<Host>, hub: Arc<WebEventHub>) -> IdeResult<Option<Arc<PluginHost>>> {
     let dir = host.data_dir.join("plugins");
     let host = host.clone();
     tokio::task::spawn_blocking(move || {
@@ -93,54 +91,82 @@ pub(super) fn asset_path(path: &str) -> Option<&str> {
     path.split_once("/api/plugin-assets/").map(|(_, rest)| rest)
 }
 
-pub(super) async fn serve_asset(state: &ServerState, req: &Request<Incoming>, path: &str) -> Response<Full<Bytes>> {
-    let not_found = || text_response(StatusCode::NOT_FOUND, "text/plain", "Plugin page not found");
-    if req.method() != Method::GET && req.method() != Method::HEAD {
-        return text_response(StatusCode::METHOD_NOT_ALLOWED, "text/plain", "Method Not Allowed");
+pub(super) async fn serve_asset(state: &ServerState, req: &Request, res: &mut Response, path: &str) {
+    let not_found = |res: &mut Response| set_text_response(res, StatusCode::NOT_FOUND, "text/plain", "Plugin page not found");
+    if *req.method() != Method::GET && *req.method() != Method::HEAD {
+        set_text_response(res, StatusCode::METHOD_NOT_ALLOWED, "text/plain", "Method Not Allowed");
+        return;
     }
     // A scoped URL lets an opaque-origin frame fetch its own module scripts without cookies.
-    let Some((key, path)) = path.split_once('/') else { return not_found() };
-    let Some(plugins) = state.plugins.clone() else { return not_found() };
+    let Some((key, path)) = path.split_once('/') else {
+        not_found(res);
+        return;
+    };
+    let Some(plugins) = state.plugins.clone() else {
+        not_found(res);
+        return;
+    };
     // encodeURIComponent escapes form delimiters. Use the URL crate's decoder on that single field.
     if path.contains(['+', '&', '=']) {
-        return not_found();
+        not_found(res);
+        return;
     }
-    let Some((path, _)) = url::form_urlencoded::parse(path.as_bytes()).next() else { return not_found() };
-    let Some((plugin, asset)) = path.split_once('/') else { return not_found() };
+    let Some((path, _)) = url::form_urlencoded::parse(path.as_bytes()).next() else {
+        not_found(res);
+        return;
+    };
+    let Some((plugin, asset)) = path.split_once('/') else {
+        not_found(res);
+        return;
+    };
     if !state.plugin_asset_keys.as_ref().is_some_and(|keys| keys.allows(plugin, key)) {
-        return not_found();
+        not_found(res);
+        return;
     }
     let (plugin, asset) = (plugin.to_owned(), asset.to_owned());
     let Ok(Ok(file)) = tokio::task::spawn_blocking(move || plugins.web_file(&plugin, &asset)).await else {
-        return not_found();
+        not_found(res);
+        return;
     };
-    let mut response = Response::builder()
-        .header(header::CONTENT_TYPE, file.mime)
-        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
-        .header(header::CACHE_CONTROL, "no-store")
-        .header(header::REFERRER_POLICY, "no-referrer")
-        .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff");
-    let body = if file.mime.starts_with("text/html") {
+    let Ok(content_type) = HeaderValue::from_str(&file.mime) else {
+        not_found(res);
+        return;
+    };
+    res.status_code(StatusCode::OK);
+    let headers = res.headers_mut();
+    headers.insert(header::CONTENT_TYPE, content_type);
+    headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    let body: Bytes = if file.mime.starts_with("text/html") {
         let frames = file.frames.filter(|frames| !frames.is_empty()).map_or_else(|| "'none'".into(), |f| f.join(" "));
-        response = response.header(
-            header::CONTENT_SECURITY_POLICY,
-            format!(
-                "sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; \
+        let csp = format!(
+            "sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; \
              style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; \
              media-src 'self' data: blob:; frame-src {frames}; base-uri 'none'; form-action 'none'"
-            ),
         );
+        let Ok(csp_val) = HeaderValue::from_str(&csp) else {
+            not_found(res);
+            return;
+        };
+        headers.insert(header::CONTENT_SECURITY_POLICY, csp_val);
         bridge_page(&file.bytes).into()
     } else {
         file.bytes.into()
     };
-    response
-        .body(Full::new(if req.method() == Method::HEAD { Bytes::new() } else { body }))
-        .unwrap_or_else(|_| not_found())
+    if *req.method() == Method::HEAD {
+        if let Ok(len) = HeaderValue::from_str(&body.len().to_string()) {
+            headers.insert(header::CONTENT_LENGTH, len);
+        }
+        res.replace_body(ResBody::None);
+    } else {
+        res.replace_body(ResBody::Once(body));
+    }
 }
 
 fn bridge_page(html: &[u8]) -> String {
-    const BRIDGE: &str = include_str!("../../../../src/features/plugins/views/frame-bridge.js");
+    const BRIDGE: &str = include_str!("../../../src/features/plugins/views/frame-bridge.js");
     let html = String::from_utf8_lossy(html);
     let lower = html.to_ascii_lowercase();
     let insertion = ["<head", "<html"]
@@ -164,7 +190,7 @@ pub(super) struct Socket {
     pub receiver: Arc<sidecar::MediaReceiver>,
 }
 
-pub(super) async fn serve_socket<S>(mut ws: WebSocketStream<S>, media: &Socket)
+pub(super) async fn serve_socket<S>(mut ws: WebSocketStream<S>, media: &Socket, shutdown: &CancellationToken)
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
@@ -173,6 +199,7 @@ where
         tokio::time::interval_at(tokio::time::Instant::now() + super::WS_PING_INTERVAL, super::WS_PING_INTERVAL);
     loop {
         let packet = tokio::select! {
+            _ = shutdown.cancelled() => break,
             _ = media.receiver.cancellation().cancelled() => break,
             next = ws.next() => match next {
                 Some(Ok(Message::Text(text))) if text == "next" && !pull => {
@@ -190,6 +217,7 @@ where
             _ = keepalive.tick() => Message::Ping(Bytes::new()),
         };
         tokio::select! {
+            _ = shutdown.cancelled() => break,
             _ = media.receiver.cancellation().cancelled() => break,
             result = tokio::time::timeout(Duration::from_secs(5), ws.send(packet)) => {
                 if !result.is_ok_and(|r| r.is_ok()) { break; }

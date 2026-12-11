@@ -55,6 +55,7 @@ ide-ssh = { path = "crates/ide-ssh" }
 ide-remote = { path = "crates/ide-remote" }
 ide-host = { path = "crates/ide-host" }
 ide-host-mcp = { path = "crates/ide-host-mcp" }
+ide-host-web = { path = "crates/ide-host-web" }
 ide-command = { path = "crates/ide-command" }
 ide-mcp = { path = "crates/ide-mcp" }
 ide-scaffold = { path = "crates/ide-scaffold" }
@@ -130,6 +131,7 @@ lsp-types = "0.97"
 gix = { version = "0.90", default-features = false }
 portable-pty = "0.9"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "charset", "socks", "gzip", "deflate", "brotli"] }
+salvo = { version = "1.1.0", default-features = false, features = ["server", "server-handle", "http1"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 rustls-platform-verifier = "0.7"
 # Until SQLx releases its libsqlite3-sys 0.39 update (RUSTSEC-2026-0459).

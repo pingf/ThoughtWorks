@@ -69,9 +69,6 @@ specta.workspace = true
 specta-typescript.workspace = true
 bytes = "1"
 flate2.workspace = true
-http-body-util = "0.1"
-hyper = { version = "1", features = ["http1", "server"] }
-hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
 tokio = { workspace = true, features = ["io-std", "net", "signal"] }
 tokio-util.workspace = true
 tracing.workspace = true
@@ -88,6 +85,9 @@ quick-xml = "0.42"
 dom_query = { version = "0.30", default-features = false }
 
 [dev-dependencies]
+http-body-util = "0.1"
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
 ide-pair = { workspace = true, features = ["testing"] }
 ide-ssh = { workspace = true, features = ["testing"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "io-util", "test-util"] }

@@ -5043,6 +5043,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "ide-host-web"
+version = "0.2.18"
+dependencies = [
+ "bytes",
+ "dirs 6.0.0",
+ "dunce",
+ "flate2",
+ "futures",
+ "getrandom 0.4.3",
+ "ide-core",
+ "ide-host",
+ "ide-http",
+ "ide-language",
+ "ide-plugin",
+ "ide-workspace",
+ "parking_lot 0.12.5",
+ "salvo",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-tungstenite",
+ "tokio-util",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "ide-http"
 version = "0.2.18"
 dependencies = [
@@ -5474,6 +5502,7 @@ dependencies = [
  "ide-dap",
  "ide-host",
  "ide-host-mcp",
+ "ide-host-web",
  "ide-language",
  "ide-mcp",
  "ide-pair",
@@ -11291,6 +11320,7 @@ dependencies = [
  "ide-gateway",
  "ide-host",
  "ide-host-mcp",
+ "ide-host-web",
  "ide-http",
  "ide-index",
  "ide-jsonrpc",

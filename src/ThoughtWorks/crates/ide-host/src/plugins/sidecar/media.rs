@@ -52,11 +52,11 @@ impl Receiver {
         !self.web.swap(true, Ordering::AcqRel)
     }
 
-    pub(crate) fn cancellation(&self) -> &CancellationToken {
+    pub fn cancellation(&self) -> &CancellationToken {
         &self.closed
     }
 
-    pub(crate) async fn next(&self) -> IdeResult<Frame> {
+    pub async fn next(&self) -> IdeResult<Frame> {
         let Ok(mut frames) = self.latest.try_lock() else {
             return Err(IdeError::invalid("already waiting for a media frame"));
         };

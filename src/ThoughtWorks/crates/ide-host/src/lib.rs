@@ -50,7 +50,6 @@ pub mod trust;
 mod ts_code_style;
 mod tsc_watch;
 mod views;
-pub mod web_server;
 mod xcode_env;
 
 pub use host::{Host, HostConfig, McpHttpEndpointInfo, SinkFactory};

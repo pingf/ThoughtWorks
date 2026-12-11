@@ -100,6 +100,7 @@ ide-android = { path = "../crates/ide-android" }
 tempfile.workspace = true
 
 [dev-dependencies]
+ide-host-web.workspace = true
 # The updater's version order (tauri-plugin-updater compares with semver).
 semver = "1"
 

@@ -15,6 +15,7 @@ ide-core.workspace = true
 ide-dap.workspace = true
 ide-host.workspace = true
 ide-host-mcp.workspace = true
+ide-host-web.workspace = true
 ide-language.workspace = true
 ide-mcp.workspace = true
 ide-sdk.workspace = true

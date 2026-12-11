@@ -292,8 +292,8 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let standard = ide_host::rpc::Dispatcher::standard();
         let mut web = ide_host::rpc::Dispatcher::standard();
-        let shell = ide_host::web_server::commands::WebShellState::new(home.path(), None, false);
-        ide_host::web_server::commands::register(&mut web, std::sync::Arc::new(shell));
+        let shell = ide_host_web::commands::WebShellState::new(home.path(), None, false);
+        ide_host_web::commands::register(&mut web, std::sync::Arc::new(shell));
         let mismatched: Vec<_> = web
             .commands()
             .into_iter()

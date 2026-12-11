@@ -1,4 +1,5 @@
-//! HTTP + WebSocket web server for running OpenIDEA in a browser on a configurable host and port.
+//! Salvo-based HTTP + WebSocket web server for running ThoughtWorks in a browser on a configurable
+//! host and port.
 //!
 //! Serves the built frontend assets alongside a WebSocket RPC endpoint (`api/ws`) backed by the
 //! same [`Host`] and [`Dispatcher`] used by remote development. Designed to work directly and
@@ -7,24 +8,27 @@
 pub mod commands;
 mod plugin_media;
 
-use crate::plugins::remote::{RemotePluginLanguages, SYNC_COMMAND};
-use crate::rpc::{self, ChannelSignal, ChannelSink, Dispatcher, ServerInfo};
-use crate::{Host, HostConfig};
 use bytes::Bytes;
 use commands::WebShellState;
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use futures::{SinkExt, StreamExt};
-use http_body_util::{BodyExt, Full};
-use hyper::body::Incoming;
-use hyper::header::{self, HeaderValue};
-use hyper::server::conn::http1;
-use hyper::service::service_fn;
-use hyper::{Method, Request, Response, StatusCode};
-use hyper_util::rt::TokioIo;
-use ide_core::{EventSink, IdeError, IdeEvent, IdeResult, RequestId, SharedSink};
+use ide_core::{CancellationToken, EventSink, IdeError, IdeEvent, IdeResult, RequestId, SharedSink};
+use ide_host::catalogue::TrustClass;
+use ide_host::plugins::remote::{RemotePluginLanguages, SYNC_COMMAND};
+use ide_host::plugins::{PluginEvent, PluginHost};
+use ide_host::rpc::{self, ChannelSignal, ChannelSink, Dispatcher, ServerInfo};
+use ide_host::{Host, HostConfig};
 use ide_language::LanguageRegistry;
 use parking_lot::{Mutex, RwLock};
+use salvo::conn::tcp::TcpAcceptor;
+use salvo::http::body::ResBody;
+use salvo::http::{HeaderValue, Method, StatusCode, header};
+use salvo::hyper::upgrade::OnUpgrade;
+use salvo::routing::{Filter, PathState};
+use salvo::rt::tokio::TokioIo;
+use salvo::server::ServerHandle;
+use salvo::{ConnCtrl, Depot, FlowCtrl, Handler, Request, Response, Router, Server};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -45,10 +49,14 @@ use tokio_tungstenite::tungstenite::protocol::Role;
 const WS_PING_INTERVAL: Duration = Duration::from_secs(25);
 /// Minimum uncompressed asset size (bytes) before applying gzip compression.
 const GZIP_MIN_BYTES: usize = 1024;
+/// Maximum request body size accepted by `POST /api/auth`.
+const MAX_AUTH_BODY_BYTES: usize = 64 * 1024;
+/// Graceful drain window for in-flight HTTP connections on shutdown.
+const SHUTDOWN_DRAIN_TIMEOUT: Duration = Duration::from_secs(2);
 const AUTH_COOKIE_NAME: &str = "openidea_token";
 const WEB_META_TAG: &str = r#"<meta name="openidea-web" content="1">"#;
 
-/// Runtime configuration for `openidea-server --web`.
+/// Runtime configuration for `thoughtworks-server --web`.
 #[derive(Debug, Clone)]
 pub struct WebServerConfig {
     /// Interface address to bind (e.g. `127.0.0.1` or `0.0.0.0`).
@@ -70,16 +78,17 @@ pub struct WebServerConfig {
 /// Handle to a running web server instance (useful for tests and graceful shutdown).
 pub struct RunningWebServer {
     pub addr: SocketAddr,
-    shutdown_tx: Option<oneshot::Sender<()>>,
+    handle: ServerHandle,
+    shutdown: CancellationToken,
     join: tokio::task::JoinHandle<()>,
 }
 
 impl RunningWebServer {
-    /// Signals the server to stop accepting connections and shuts down its [`Host`].
-    pub async fn shutdown(mut self) {
-        if let Some(tx) = self.shutdown_tx.take() {
-            let _ = tx.send(());
-        }
+    /// Signals the server to stop accepting connections, closes active WebSocket sessions,
+    /// drains in-flight HTTP requests, and shuts down its [`Host`].
+    pub async fn shutdown(self) {
+        self.shutdown.cancel();
+        self.handle.stop_graceful(Some(SHUTDOWN_DRAIN_TIMEOUT));
         let _ = self.join.await;
     }
 }
@@ -148,7 +157,7 @@ struct WebEventHub {
 }
 
 impl WebEventHub {
-    fn subscribe(&self, window: &str, tx: Outbound, plugins: Option<&crate::plugins::PluginHost>) -> u64 {
+    fn subscribe(&self, window: &str, tx: Outbound, plugins: Option<&PluginHost>) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let displaced = {
             let mut map = self.subscribers.write();
@@ -170,7 +179,7 @@ impl WebEventHub {
         id
     }
 
-    fn unsubscribe(&self, window: &str, conn_id: u64, plugins: Option<&crate::plugins::PluginHost>) {
+    fn unsubscribe(&self, window: &str, conn_id: u64, plugins: Option<&PluginHost>) {
         let mut map = self.subscribers.write();
         if let Some(list) = map.get_mut(window) {
             list.retain(|(id, _)| *id != conn_id);
@@ -211,7 +220,7 @@ impl WebEventHub {
         }
     }
 
-    fn emit_plugin(&self, window: Option<&str>, event: crate::plugins::PluginEvent) {
+    fn emit_plugin(&self, window: Option<&str>, event: PluginEvent) {
         let subscriptions = self.subscribers.read();
         let channels = self.plugin_channels.lock();
         for (label, list) in &*subscriptions {
@@ -253,8 +262,9 @@ struct ServerState {
     base_path: Option<String>,
     auth_token: Option<String>,
     instance: String,
-    plugins: Option<Arc<crate::plugins::PluginHost>>,
+    plugins: Option<Arc<PluginHost>>,
     plugin_asset_keys: Option<Arc<plugin_media::AssetKeys>>,
+    shutdown: CancellationToken,
 }
 
 /// Starts the web server bound to `config.host:config.port` and returns a handle immediately.
@@ -306,7 +316,7 @@ pub async fn start(config: WebServerConfig, base: PathBuf) -> IdeResult<RunningW
     host.mcp_background.serve_none();
     host.mcp.apply(&host);
 
-    if let Some(root) = std::env::var_os(crate::trust::TRUSTED_ROOT_ENV)
+    if let Some(root) = std::env::var_os(ide_host::trust::TRUSTED_ROOT_ENV)
         && let Err(e) = host.trust.inherit(Path::new(&root))
     {
         tracing::warn!("cannot trust {}: {e}", root.to_string_lossy());
@@ -329,7 +339,7 @@ pub async fn start(config: WebServerConfig, base: PathBuf) -> IdeResult<RunningW
 
     let shell = Arc::new(WebShellState::new(&config_dir, default_project, config.trust_project));
     let mut dispatcher = Dispatcher::standard();
-    dispatcher.add(SYNC_COMMAND, crate::catalogue::TrustClass::Trusted, move |c| {
+    dispatcher.add(SYNC_COMMAND, TrustClass::Trusted, move |c| {
         let remote = plugin_languages.clone();
         async move {
             let report = remote.sync(c.arg("languages")?);
@@ -346,7 +356,10 @@ pub async fn start(config: WebServerConfig, base: PathBuf) -> IdeResult<RunningW
     let listener =
         TcpListener::bind(&bind_addr).await.map_err(|e| IdeError::internal(format!("cannot bind {bind_addr}: {e}")))?;
     let addr = listener.local_addr().map_err(|e| IdeError::internal(e.to_string()))?;
+    let acceptor =
+        TcpAcceptor::try_from(listener).map_err(|e| IdeError::internal(format!("cannot bind {bind_addr}: {e}")))?;
 
+    let shutdown = CancellationToken::new();
     let state = Arc::new(ServerState {
         host: host.clone(),
         dispatcher,
@@ -358,6 +371,7 @@ pub async fn start(config: WebServerConfig, base: PathBuf) -> IdeResult<RunningW
         instance: generate_token()[..16].to_owned(),
         plugins,
         plugin_asset_keys,
+        shutdown: shutdown.clone(),
     });
 
     if state.auth_token.is_none() && !addr.ip().is_loopback() {
@@ -368,32 +382,13 @@ pub async fn start(config: WebServerConfig, base: PathBuf) -> IdeResult<RunningW
     }
 
     let plugins = state.plugins.clone();
-    let (shutdown_tx, mut shutdown_rx) = oneshot::channel::<()>();
+    let router = build_router(state);
+    let server = Server::new(acceptor);
+    let handle = server.handle();
+
     let join = tokio::spawn(async move {
-        loop {
-            tokio::select! {
-                _ = &mut shutdown_rx => break,
-                accepted = listener.accept() => {
-                    let (stream, peer_addr) = match accepted {
-                        Ok(pair) => pair,
-                        Err(e) => {
-                            tracing::warn!("accept failed: {e}");
-                            continue;
-                        }
-                    };
-                    let state = state.clone();
-                    tokio::spawn(async move {
-                        let io = TokioIo::new(stream);
-                        let svc = service_fn(move |req| {
-                            let state = state.clone();
-                            async move { Ok::<_, std::convert::Infallible>(handle_http(req, state).await) }
-                        });
-                        if let Err(e) = http1::Builder::new().serve_connection(io, svc).with_upgrades().await {
-                            tracing::debug!("HTTP connection {peer_addr} ended: {e}");
-                        }
-                    });
-                }
-            }
+        if let Err(e) = server.try_serve(router).await {
+            tracing::warn!("web server stopped with error: {e}");
         }
         host.mcp.stop(&host);
         if let Some(plugins) = plugins {
@@ -404,7 +399,7 @@ pub async fn start(config: WebServerConfig, base: PathBuf) -> IdeResult<RunningW
         }
     });
 
-    Ok(RunningWebServer { addr, shutdown_tx: Some(shutdown_tx), join })
+    Ok(RunningWebServer { addr, handle, shutdown, join })
 }
 
 /// Runs the web server until `SIGINT` or `SIGTERM` is received.
@@ -546,7 +541,7 @@ fn strip_query_param(query: Option<&str>, drop_key: &str) -> String {
     if kept.is_empty() { String::new() } else { format!("?{}", kept.join("&")) }
 }
 
-fn cookie_value(req: &Request<Incoming>, name: &str) -> Option<String> {
+fn cookie_value(req: &Request, name: &str) -> Option<String> {
     for val in req.headers().get_all(header::COOKIE) {
         let Ok(s) = val.to_str() else { continue };
         for part in s.split(';') {
@@ -559,7 +554,7 @@ fn cookie_value(req: &Request<Incoming>, name: &str) -> Option<String> {
     None
 }
 
-fn bearer_token(req: &Request<Incoming>) -> Option<&str> {
+fn bearer_token(req: &Request) -> Option<&str> {
     let header = req.headers().get(header::AUTHORIZATION)?.to_str().ok()?;
     header.strip_prefix("Bearer ").or_else(|| header.strip_prefix("bearer "))
 }
@@ -570,7 +565,7 @@ enum AuthStatus {
     Unauthorized,
 }
 
-fn check_auth(req: &Request<Incoming>, expected: Option<&str>) -> AuthStatus {
+fn check_auth(req: &Request, expected: Option<&str>) -> AuthStatus {
     let Some(expected) = expected else { return AuthStatus::Authorized };
     if let Some(token) = bearer_token(req)
         && constant_time_eq(token, expected)
@@ -590,7 +585,7 @@ fn check_auth(req: &Request<Incoming>, expected: Option<&str>) -> AuthStatus {
     AuthStatus::Unauthorized
 }
 
-fn is_https_request(req: &Request<Incoming>) -> bool {
+fn is_https_request(req: &Request) -> bool {
     if let Some(proto) = req.headers().get("x-forwarded-proto").and_then(|v| v.to_str().ok())
         && proto.split(',').next().is_some_and(|p| p.trim().eq_ignore_ascii_case("https"))
     {
@@ -621,7 +616,7 @@ fn cookie_scope_path(raw_path: &str) -> String {
     out
 }
 
-fn auth_cookie_header(req: &Request<Incoming>, raw_path: &str, token: &str) -> HeaderValue {
+fn auth_cookie_header(req: &Request, raw_path: &str, token: &str) -> HeaderValue {
     let path = cookie_scope_path(raw_path);
     let secure = if is_https_request(req) { "; Secure" } else { "" };
     HeaderValue::from_str(&format!("{AUTH_COOKIE_NAME}={token}; Path={path}; HttpOnly; SameSite=Lax{secure}"))
@@ -667,16 +662,20 @@ fn is_same_origin(origin: Option<&str>, host: Option<&str>, forwarded_host: Opti
     host.is_some_and(matches_host) || forwarded_host.is_some_and(matches_host)
 }
 
-fn text_response(status: StatusCode, content_type: &'static str, body: impl Into<Bytes>) -> Response<Full<Bytes>> {
-    Response::builder()
-        .status(status)
-        .header(header::CONTENT_TYPE, content_type)
-        .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
-        .body(Full::new(body.into()))
-        .unwrap()
+pub(crate) fn set_text_response(
+    res: &mut Response,
+    status: StatusCode,
+    content_type: &'static str,
+    body: impl Into<Bytes>,
+) {
+    res.status_code(status);
+    let headers = res.headers_mut();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+    headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    res.replace_body(ResBody::Once(body.into()));
 }
 
-fn is_websocket_upgrade(req: &Request<Incoming>) -> bool {
+fn is_websocket_upgrade(req: &Request) -> bool {
     let has_upgrade = req
         .headers()
         .get(header::UPGRADE)
@@ -686,144 +685,296 @@ fn is_websocket_upgrade(req: &Request<Incoming>) -> bool {
     has_upgrade && has_key
 }
 
-async fn handle_http(req: Request<Incoming>, state: Arc<ServerState>) -> Response<Full<Bytes>> {
-    let raw_path = req.uri().path().to_owned();
-    let effective_path = strip_base_path(&raw_path, state.base_path.as_deref()).to_owned();
+/// Builds the Salvo [`Router`] for the web server.
+///
+/// Supports direct deployments, configured `--base-path` prefixes, and arbitrary unstripped
+/// reverse-proxy path prefixes (`rewrite: false`).
+fn build_router(state: Arc<ServerState>) -> Router {
+    let base_path = state.base_path.clone();
+    Router::new()
+        .push(
+            Router::with_path("{**path}")
+                .push(Router::with_filter(EndpointFilter::new(base_path.clone(), "/api/health")).get(HealthHandler))
+                .push(
+                    Router::with_filter(EndpointFilter::new(base_path.clone(), "/api/auth"))
+                        .post(AuthPostHandler(state.clone())),
+                )
+                .push(
+                    Router::with_filter(PluginAssetFilter::new(base_path.clone()))
+                        .goal(PluginAssetHandler(state.clone())),
+                )
+                .push(
+                    Router::with_filter(WsUpgradeFilter::new(base_path.clone(), "/api/media"))
+                        .goal(WsUpgradeHandler { state: state.clone(), is_media: true }),
+                )
+                .push(
+                    Router::with_filter(WsUpgradeFilter::new(base_path, "/api/ws"))
+                        .goal(WsUpgradeHandler { state: state.clone(), is_media: false }),
+                )
+                .goal(AppHandler(state.clone())),
+        )
+        .goal(AppHandler(state))
+}
 
-    // Unauthenticated health endpoint for container liveness / readiness probes.
-    if req.method() == Method::GET && is_endpoint(&effective_path, "/api/health") {
+#[derive(Debug)]
+struct EndpointFilter {
+    base_path: Option<String>,
+    suffix: &'static str,
+}
+
+impl EndpointFilter {
+    fn new(base_path: Option<String>, suffix: &'static str) -> Self {
+        Self { base_path, suffix }
+    }
+}
+
+#[salvo::async_trait]
+impl Filter for EndpointFilter {
+    async fn filter(&self, req: &mut Request, _state: &mut PathState<'_>) -> bool {
+        let effective = strip_base_path(req.uri().path(), self.base_path.as_deref());
+        is_endpoint(effective, self.suffix)
+    }
+}
+
+#[derive(Debug)]
+struct PluginAssetFilter {
+    base_path: Option<String>,
+}
+
+impl PluginAssetFilter {
+    fn new(base_path: Option<String>) -> Self {
+        Self { base_path }
+    }
+}
+
+#[salvo::async_trait]
+impl Filter for PluginAssetFilter {
+    async fn filter(&self, req: &mut Request, _state: &mut PathState<'_>) -> bool {
+        let effective = strip_base_path(req.uri().path(), self.base_path.as_deref());
+        plugin_media::asset_path(effective).is_some()
+    }
+}
+
+#[derive(Debug)]
+struct WsUpgradeFilter {
+    base_path: Option<String>,
+    suffix: &'static str,
+}
+
+impl WsUpgradeFilter {
+    fn new(base_path: Option<String>, suffix: &'static str) -> Self {
+        Self { base_path, suffix }
+    }
+}
+
+#[salvo::async_trait]
+impl Filter for WsUpgradeFilter {
+    async fn filter(&self, req: &mut Request, _state: &mut PathState<'_>) -> bool {
+        let effective = strip_base_path(req.uri().path(), self.base_path.as_deref());
+        is_endpoint(effective, self.suffix) && is_websocket_upgrade(req)
+    }
+}
+
+/// Unauthenticated health endpoint for container liveness / readiness probes.
+struct HealthHandler;
+
+#[salvo::async_trait]
+impl Handler for HealthHandler {
+    async fn handle(&self, _req: &mut Request, _depot: &mut Depot, res: &mut Response, ctrl: &mut FlowCtrl) {
+        ctrl.skip_rest();
         let body = json!({
             "status": "ok",
             "version": env!("CARGO_PKG_VERSION"),
             "protocol": rpc::PROTOCOL_VERSION,
         });
-        return text_response(StatusCode::OK, "application/json", body.to_string());
+        set_text_response(res, StatusCode::OK, "application/json", body.to_string());
     }
+}
 
-    // Token login POST endpoint when auth is enabled.
-    if req.method() == Method::POST && is_endpoint(&effective_path, "/api/auth") {
-        return handle_auth_post(req, &raw_path, &state).await;
+/// Token login POST endpoint when auth is enabled.
+struct AuthPostHandler(Arc<ServerState>);
+
+#[salvo::async_trait]
+impl Handler for AuthPostHandler {
+    async fn handle(&self, req: &mut Request, _depot: &mut Depot, res: &mut Response, ctrl: &mut FlowCtrl) {
+        ctrl.skip_rest();
+        let raw_path = req.uri().path().to_owned();
+        handle_auth_post(req, res, &raw_path, &self.0).await;
     }
+}
 
-    if let Some(path) = plugin_media::asset_path(&effective_path) {
-        return plugin_media::serve_asset(&state, &req, path).await;
+/// Scoped plugin iframe asset endpoint (`/api/plugin-assets/{key}/{plugin}/{asset}`).
+struct PluginAssetHandler(Arc<ServerState>);
+
+#[salvo::async_trait]
+impl Handler for PluginAssetHandler {
+    async fn handle(&self, req: &mut Request, _depot: &mut Depot, res: &mut Response, ctrl: &mut FlowCtrl) {
+        ctrl.skip_rest();
+        let raw_path = req.uri().path().to_owned();
+        let effective_path = strip_base_path(&raw_path, self.0.base_path.as_deref()).to_owned();
+        if let Some(path) = plugin_media::asset_path(&effective_path) {
+            plugin_media::serve_asset(&self.0, req, res, path).await;
+        } else {
+            set_text_response(res, StatusCode::NOT_FOUND, "text/plain", "Plugin page not found");
+        }
     }
+}
 
-    let media = is_endpoint(&effective_path, "/api/media");
-    if (media || is_endpoint(&effective_path, "/api/ws")) && is_websocket_upgrade(&req) {
+/// WebSocket upgrade endpoint for both RPC (`api/ws`) and plugin binary media (`api/media`).
+struct WsUpgradeHandler {
+    state: Arc<ServerState>,
+    is_media: bool,
+}
+
+#[salvo::async_trait]
+impl Handler for WsUpgradeHandler {
+    async fn handle(&self, req: &mut Request, _depot: &mut Depot, res: &mut Response, ctrl: &mut FlowCtrl) {
+        ctrl.skip_rest();
         let origin = req.headers().get(header::ORIGIN).and_then(|v| v.to_str().ok());
         let host = req.headers().get(header::HOST).and_then(|v| v.to_str().ok());
         let fwd_host = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok());
         if !is_same_origin(origin, host, fwd_host) {
             tracing::warn!("rejected cross-origin WebSocket upgrade (origin={origin:?}, host={host:?})");
-            return text_response(StatusCode::FORBIDDEN, "application/json", r#"{"error":"cross-origin rejected"}"#);
+            set_text_response(res, StatusCode::FORBIDDEN, "application/json", r#"{"error":"cross-origin rejected"}"#);
+            return;
         }
-        if matches!(check_auth(&req, state.auth_token.as_deref()), AuthStatus::Unauthorized) {
-            return text_response(StatusCode::UNAUTHORIZED, "application/json", r#"{"error":"unauthorized"}"#);
+        if matches!(check_auth(req, self.state.auth_token.as_deref()), AuthStatus::Unauthorized) {
+            set_text_response(res, StatusCode::UNAUTHORIZED, "application/json", r#"{"error":"unauthorized"}"#);
+            return;
         }
-        let media = if media {
+        let media = if self.is_media {
             let Some(ticket) = query_param(req.uri().query(), "ticket") else {
-                return text_response(StatusCode::NOT_FOUND, "text/plain", "Media subscription not found");
+                set_text_response(res, StatusCode::NOT_FOUND, "text/plain", "Media subscription not found");
+                return;
             };
-            let Some((window, receiver)) = state.plugins.as_ref().and_then(|p| p.claim_web_sidecar_media(&ticket)) else {
-                return text_response(StatusCode::NOT_FOUND, "text/plain", "Media subscription not found");
+            let Some((window, receiver)) =
+                self.state.plugins.as_ref().and_then(|p| p.claim_web_sidecar_media(&ticket))
+            else {
+                set_text_response(res, StatusCode::NOT_FOUND, "text/plain", "Media subscription not found");
+                return;
             };
             Some(plugin_media::Socket { ticket, window, receiver })
         } else {
             None
         };
-        return handle_ws_upgrade(req, state, media);
+        handle_ws_upgrade(req, res, self.state.clone(), media);
     }
-
-    if req.method() != Method::GET && req.method() != Method::HEAD {
-        return text_response(StatusCode::METHOD_NOT_ALLOWED, "text/plain; charset=utf-8", "Method Not Allowed");
-    }
-
-    let head_only = req.method() == Method::HEAD;
-    let gzip = accepts_gzip(&req);
-
-    // Resolve static assets inside `web_dir` (supporting reverse-proxy subpaths even when rewrite=false).
-    let resolved_asset = {
-        let web_dir = state.web_dir.clone();
-        let path = effective_path.clone();
-        tokio::task::spawn_blocking(move || resolve_static_asset(&web_dir, &path)).await.ok().flatten()
-    };
-    if let Some((file_path, rel_path)) = resolved_asset {
-        if rel_path != "index.html" {
-            return serve_static_file(&file_path, &rel_path, head_only, gzip).await;
-        }
-    } else if looks_like_asset_path(&effective_path) {
-        return text_response(StatusCode::NOT_FOUND, "text/plain; charset=utf-8", "Not Found");
-    }
-
-    // Entry HTML page: enforce auth if configured.
-    match check_auth(&req, state.auth_token.as_deref()) {
-        AuthStatus::Unauthorized => return login_page_response(),
-        AuthStatus::QueryTokenValid => {
-            if let Some(ref token) = state.auth_token {
-                let rest = strip_query_param(req.uri().query(), "token");
-                let target =
-                    if raw_path.ends_with('/') { format!("{raw_path}{rest}") } else { format!("{raw_path}/{rest}") };
-                return Response::builder()
-                    .status(StatusCode::FOUND)
-                    .header(header::LOCATION, target)
-                    .header(header::SET_COOKIE, auth_cookie_header(&req, &raw_path, token))
-                    .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
-                    .body(Full::new(Bytes::new()))
-                    .unwrap();
-            }
-        }
-        AuthStatus::Authorized => {}
-    }
-
-    // Ensure a trailing slash on subpath entry URLs so relative `./boot.js`, `./assets/...`,
-    // and `api/ws` resolve beneath the reverse-proxy prefix.
-    if !raw_path.ends_with('/') && !raw_path.ends_with("/index.html") {
-        let last_segment = raw_path.rsplit('/').next().unwrap_or("");
-        if !last_segment.is_empty() {
-            let query = req.uri().query().map(|q| format!("?{q}")).unwrap_or_default();
-            return Response::builder()
-                .status(StatusCode::TEMPORARY_REDIRECT)
-                .header(header::LOCATION, format!("{last_segment}/{query}"))
-                .body(Full::new(Bytes::new()))
-                .unwrap();
-        }
-    }
-
-    serve_index_html(&state.web_dir, head_only, gzip).await
 }
 
-async fn handle_auth_post(req: Request<Incoming>, raw_path: &str, state: &ServerState) -> Response<Full<Bytes>> {
+/// Serves static frontend assets, handles auth redirects/login pages, and serves `index.html`.
+struct AppHandler(Arc<ServerState>);
+
+#[salvo::async_trait]
+impl Handler for AppHandler {
+    async fn handle(&self, req: &mut Request, _depot: &mut Depot, res: &mut Response, ctrl: &mut FlowCtrl) {
+        ctrl.skip_rest();
+        if *req.method() != Method::GET && *req.method() != Method::HEAD {
+            set_text_response(res, StatusCode::METHOD_NOT_ALLOWED, "text/plain; charset=utf-8", "Method Not Allowed");
+            return;
+        }
+
+        let raw_path = req.uri().path().to_owned();
+        let effective_path = strip_base_path(&raw_path, self.0.base_path.as_deref()).to_owned();
+        let head_only = *req.method() == Method::HEAD;
+        let gzip = accepts_gzip(req);
+
+        // Resolve static assets inside `web_dir` (supporting reverse-proxy subpaths even when rewrite=false).
+        let resolved_asset = {
+            let web_dir = self.0.web_dir.clone();
+            let path = effective_path.clone();
+            tokio::task::spawn_blocking(move || resolve_static_asset(&web_dir, &path)).await.ok().flatten()
+        };
+        if let Some((file_path, rel_path)) = resolved_asset {
+            if rel_path != "index.html" {
+                serve_static_file(res, &file_path, &rel_path, head_only, gzip).await;
+                return;
+            }
+        } else if looks_like_asset_path(&effective_path) {
+            set_text_response(res, StatusCode::NOT_FOUND, "text/plain; charset=utf-8", "Not Found");
+            return;
+        }
+
+        // Entry HTML page: enforce auth if configured.
+        match check_auth(req, self.0.auth_token.as_deref()) {
+            AuthStatus::Unauthorized => {
+                write_login_page(res);
+                return;
+            }
+            AuthStatus::QueryTokenValid => {
+                if let Some(ref token) = self.0.auth_token {
+                    let rest = strip_query_param(req.uri().query(), "token");
+                    let target = if raw_path.ends_with('/') {
+                        format!("{raw_path}{rest}")
+                    } else {
+                        format!("{raw_path}/{rest}")
+                    };
+                    res.status_code(StatusCode::FOUND);
+                    if let Ok(loc) = HeaderValue::from_str(&target) {
+                        res.headers_mut().insert(header::LOCATION, loc);
+                    }
+                    res.headers_mut().insert(header::SET_COOKIE, auth_cookie_header(req, &raw_path, token));
+                    res.headers_mut().insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+                    res.replace_body(ResBody::None);
+                    return;
+                }
+            }
+            AuthStatus::Authorized => {}
+        }
+
+        // Ensure a trailing slash on subpath entry URLs so relative `./boot.js`, `./assets/...`,
+        // and `api/ws` resolve beneath the reverse-proxy prefix.
+        if !raw_path.ends_with('/') && !raw_path.ends_with("/index.html") {
+            let last_segment = raw_path.rsplit('/').next().unwrap_or("");
+            if !last_segment.is_empty() {
+                let query = req.uri().query().map(|q| format!("?{q}")).unwrap_or_default();
+                res.status_code(StatusCode::TEMPORARY_REDIRECT);
+                if let Ok(loc) = HeaderValue::from_str(&format!("{last_segment}/{query}")) {
+                    res.headers_mut().insert(header::LOCATION, loc);
+                }
+                res.replace_body(ResBody::None);
+                return;
+            }
+        }
+
+        serve_index_html(res, &self.0.web_dir, head_only, gzip).await;
+    }
+}
+
+async fn handle_auth_post(req: &mut Request, res: &mut Response, raw_path: &str, state: &ServerState) {
     let Some(expected) = state.auth_token.as_deref() else {
-        return text_response(StatusCode::OK, "application/json", r#"{"ok":true}"#);
+        set_text_response(res, StatusCode::OK, "application/json", r#"{"ok":true}"#);
+        return;
     };
-    let cookie_hdr = auth_cookie_header(&req, raw_path, expected);
-    let body = match req.into_body().collect().await {
-        Ok(b) => b.to_bytes(),
-        Err(_) => return text_response(StatusCode::BAD_REQUEST, "text/plain; charset=utf-8", "Bad Request"),
+    let cookie_hdr = auth_cookie_header(req, raw_path, expected);
+    let body = match req.payload_with_max_size(MAX_AUTH_BODY_BYTES).await {
+        Ok(b) => b,
+        Err(_) => {
+            set_text_response(res, StatusCode::BAD_REQUEST, "text/plain; charset=utf-8", "Bad Request");
+            return;
+        }
     };
-    let supplied = serde_json::from_slice::<Value>(&body)
+    let supplied = serde_json::from_slice::<Value>(body)
         .ok()
         .and_then(|v| v.get("token").and_then(Value::as_str).map(str::to_owned))
         .or_else(|| {
-            let text = std::str::from_utf8(&body).ok()?;
+            let text = std::str::from_utf8(body).ok()?;
             query_param(Some(text), "token")
         });
     if let Some(token) = supplied
         && constant_time_eq(&token, expected)
     {
-        return Response::builder()
-            .status(StatusCode::OK)
-            .header(header::CONTENT_TYPE, "application/json")
-            .header(header::SET_COOKIE, cookie_hdr)
-            .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
-            .body(Full::new(Bytes::from_static(br#"{"ok":true}"#)))
-            .unwrap();
+        res.status_code(StatusCode::OK);
+        let headers = res.headers_mut();
+        headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        headers.insert(header::SET_COOKIE, cookie_hdr);
+        headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+        res.replace_body(ResBody::Once(Bytes::from_static(br#"{"ok":true}"#)));
+        return;
     }
-    text_response(StatusCode::UNAUTHORIZED, "application/json", r#"{"error":"invalid token"}"#)
+    set_text_response(res, StatusCode::UNAUTHORIZED, "application/json", r#"{"error":"invalid token"}"#);
 }
 
-fn login_page_response() -> Response<Full<Bytes>> {
+fn write_login_page(res: &mut Response) {
     const HTML: &str = r#"<!doctype html>
 <html lang="en">
 <head>
@@ -863,41 +1014,63 @@ document.getElementById("f").addEventListener("submit", async (e) => {
 </script>
 </body>
 </html>"#;
-    page_headers(Response::builder())
-        .status(StatusCode::UNAUTHORIZED)
-        .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
-        .header(header::CACHE_CONTROL, "no-store")
-        .body(Full::new(Bytes::from_static(HTML.as_bytes())))
-        .unwrap()
+    apply_page_headers(res);
+    res.status_code(StatusCode::UNAUTHORIZED);
+    res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8"));
+    res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    res.replace_body(ResBody::Once(Bytes::from_static(HTML.as_bytes())));
 }
 
 /// Headers of the pages the browser shows (the workbench and the sign-in page): no other site
 /// may frame them, which would let it trick a click into the IDE, and nothing is guessed from
 /// content or leaked through `Referer`.
-fn page_headers(builder: hyper::http::response::Builder) -> hyper::http::response::Builder {
-    builder
-        .header(header::CONTENT_SECURITY_POLICY, "frame-ancestors 'none'; object-src 'none'; base-uri 'self'")
-        .header(header::X_FRAME_OPTIONS, "DENY")
-        .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
-        .header(header::REFERRER_POLICY, "no-referrer")
+fn apply_page_headers(res: &mut Response) {
+    let headers = res.headers_mut();
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static("frame-ancestors 'none'; object-src 'none'; base-uri 'self'"),
+    );
+    headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
 }
 
 fn handle_ws_upgrade(
-    req: Request<Incoming>,
+    req: &mut Request,
+    res: &mut Response,
     state: Arc<ServerState>,
     media: Option<plugin_media::Socket>,
-) -> Response<Full<Bytes>> {
+) {
     let Some(key) = req.headers().get(header::SEC_WEBSOCKET_KEY).and_then(|v| v.to_str().ok()).map(str::to_owned)
     else {
-        return text_response(StatusCode::BAD_REQUEST, "text/plain; charset=utf-8", "Missing Sec-WebSocket-Key");
+        if let Some(media) = media
+            && let Some(plugins) = &state.plugins
+        {
+            plugins.unsubscribe_sidecar_media(&media.window, &media.ticket);
+        }
+        set_text_response(res, StatusCode::BAD_REQUEST, "text/plain; charset=utf-8", "Missing Sec-WebSocket-Key");
+        return;
     };
+    let Some(on_upgrade) = req.extensions_mut().remove::<OnUpgrade>() else {
+        if let Some(media) = media
+            && let Some(plugins) = &state.plugins
+        {
+            plugins.unsubscribe_sidecar_media(&media.window, &media.ticket);
+        }
+        set_text_response(res, StatusCode::BAD_REQUEST, "text/plain; charset=utf-8", "WebSocket upgrade unavailable");
+        return;
+    };
+    // Relax Salvo transport idle/write-stall fuse timers for the long-lived WebSocket tunnel.
+    if let Some(conn_ctrl) = req.extensions().get::<ConnCtrl>() {
+        conn_ctrl.relax_timeouts();
+    }
     let accept = derive_accept_key(key.as_bytes());
     tokio::spawn(async move {
-        match hyper::upgrade::on(req).await {
+        match on_upgrade.await {
             Ok(upgraded) => {
                 let ws = WebSocketStream::from_raw_socket(TokioIo::new(upgraded), Role::Server, None).await;
                 if let Some(media) = media {
-                    plugin_media::serve_socket(ws, &media).await;
+                    plugin_media::serve_socket(ws, &media, &state.shutdown).await;
                     if let Some(plugins) = &state.plugins {
                         plugins.unsubscribe_sidecar_media(&media.window, &media.ticket);
                     }
@@ -915,13 +1088,14 @@ fn handle_ws_upgrade(
             }
         }
     });
-    Response::builder()
-        .status(StatusCode::SWITCHING_PROTOCOLS)
-        .header(header::UPGRADE, "websocket")
-        .header(header::CONNECTION, "Upgrade")
-        .header(header::SEC_WEBSOCKET_ACCEPT, accept)
-        .body(Full::new(Bytes::new()))
-        .unwrap()
+    res.status_code(StatusCode::SWITCHING_PROTOCOLS);
+    let headers = res.headers_mut();
+    headers.insert(header::UPGRADE, HeaderValue::from_static("websocket"));
+    headers.insert(header::CONNECTION, HeaderValue::from_static("Upgrade"));
+    if let Ok(accept_hdr) = HeaderValue::from_str(&accept) {
+        headers.insert(header::SEC_WEBSOCKET_ACCEPT, accept_hdr);
+    }
+    res.replace_body(ResBody::None);
 }
 
 fn collect_arg_channels(val: &Value, out: &mut Vec<u64>) {
@@ -997,6 +1171,7 @@ where
 
     loop {
         let frame = tokio::select! {
+            _ = state.shutdown.cancelled() => break,
             _ = &mut superseded_rx => break,
             next = ws_rx.next() => match next {
                 Some(f) => f,
@@ -1256,7 +1431,7 @@ fn content_type_for(rel: &str) -> &'static str {
     }
 }
 
-fn accepts_gzip(req: &Request<Incoming>) -> bool {
+fn accepts_gzip(req: &Request) -> bool {
     req.headers().get_all(header::ACCEPT_ENCODING).iter().filter_map(|v| v.to_str().ok()).any(|s| {
         s.split(',').any(|part| part.split(';').next().is_some_and(|enc| enc.trim().eq_ignore_ascii_case("gzip")))
     })
@@ -1274,26 +1449,33 @@ fn gzip_bytes(input: &[u8]) -> Option<Vec<u8>> {
     (compressed.len() < input.len()).then_some(compressed)
 }
 
-async fn serve_static_file(path: &Path, rel: &str, head_only: bool, gzip: bool) -> Response<Full<Bytes>> {
+async fn serve_static_file(res: &mut Response, path: &Path, rel: &str, head_only: bool, gzip: bool) {
     let cache = if rel.starts_with("assets/") { "public, max-age=31536000, immutable" } else { "no-cache" };
     let compressible = is_compressible(rel);
     if head_only {
         let Ok(meta) = tokio::fs::metadata(path).await else {
-            return text_response(StatusCode::NOT_FOUND, "text/plain; charset=utf-8", "Not Found");
+            set_text_response(res, StatusCode::NOT_FOUND, "text/plain; charset=utf-8", "Not Found");
+            return;
         };
-        let mut builder = Response::builder()
-            .status(StatusCode::OK)
-            .header(header::CONTENT_TYPE, content_type_for(rel))
-            .header(header::CONTENT_LENGTH, meta.len().to_string())
-            .header(header::CACHE_CONTROL, cache);
-        if compressible {
-            builder = builder.header(header::VARY, "Accept-Encoding");
+        res.status_code(StatusCode::OK);
+        let headers = res.headers_mut();
+        headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type_for(rel)));
+        if let Ok(len) = HeaderValue::from_str(&meta.len().to_string()) {
+            headers.insert(header::CONTENT_LENGTH, len);
         }
-        return builder.body(Full::new(Bytes::new())).unwrap();
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
+        if compressible {
+            headers.insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
+        }
+        res.replace_body(ResBody::None);
+        return;
     }
     let bytes = match tokio::fs::read(path).await {
         Ok(b) => b,
-        Err(_) => return text_response(StatusCode::NOT_FOUND, "text/plain; charset=utf-8", "Not Found"),
+        Err(_) => {
+            set_text_response(res, StatusCode::NOT_FOUND, "text/plain; charset=utf-8", "Not Found");
+            return;
+        }
     };
     let (payload, encoded_gzip) = if gzip && compressible && bytes.len() >= GZIP_MIN_BYTES {
         match gzip_bytes(&bytes) {
@@ -1304,18 +1486,20 @@ async fn serve_static_file(path: &Path, rel: &str, head_only: bool, gzip: bool) 
         (bytes, false)
     };
     let len = payload.len();
-    let mut builder = Response::builder()
-        .status(StatusCode::OK)
-        .header(header::CONTENT_TYPE, content_type_for(rel))
-        .header(header::CONTENT_LENGTH, len.to_string())
-        .header(header::CACHE_CONTROL, cache);
+    res.status_code(StatusCode::OK);
+    let headers = res.headers_mut();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type_for(rel)));
+    if let Ok(len_val) = HeaderValue::from_str(&len.to_string()) {
+        headers.insert(header::CONTENT_LENGTH, len_val);
+    }
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
     if compressible {
-        builder = builder.header(header::VARY, "Accept-Encoding");
+        headers.insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
     }
     if encoded_gzip {
-        builder = builder.header(header::CONTENT_ENCODING, "gzip");
+        headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
     }
-    builder.body(Full::new(Bytes::from(payload))).unwrap()
+    res.replace_body(ResBody::Once(Bytes::from(payload)));
 }
 
 fn inject_web_meta(html: &str) -> String {
@@ -1335,10 +1519,13 @@ fn inject_web_meta(html: &str) -> String {
     }
 }
 
-async fn serve_index_html(web_dir: &Path, head_only: bool, gzip: bool) -> Response<Full<Bytes>> {
+async fn serve_index_html(res: &mut Response, web_dir: &Path, head_only: bool, gzip: bool) {
     let raw = match tokio::fs::read_to_string(web_dir.join("index.html")).await {
         Ok(s) => s,
-        Err(_) => return text_response(StatusCode::NOT_FOUND, "text/plain; charset=utf-8", "index.html not found"),
+        Err(_) => {
+            set_text_response(res, StatusCode::NOT_FOUND, "text/plain; charset=utf-8", "index.html not found");
+            return;
+        }
     };
     let html = inject_web_meta(&raw);
     let (payload, encoded_gzip) = if !head_only && gzip && html.len() >= GZIP_MIN_BYTES {
@@ -1350,17 +1537,23 @@ async fn serve_index_html(web_dir: &Path, head_only: bool, gzip: bool) -> Respon
         (Bytes::from(html), false)
     };
     let len = payload.len();
-    let body = if head_only { Bytes::new() } else { payload };
-    let mut builder = page_headers(Response::builder())
-        .status(StatusCode::OK)
-        .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
-        .header(header::CONTENT_LENGTH, len.to_string())
-        .header(header::CACHE_CONTROL, "no-cache")
-        .header(header::VARY, "Accept-Encoding");
-    if encoded_gzip {
-        builder = builder.header(header::CONTENT_ENCODING, "gzip");
+    apply_page_headers(res);
+    res.status_code(StatusCode::OK);
+    let headers = res.headers_mut();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8"));
+    if let Ok(len_val) = HeaderValue::from_str(&len.to_string()) {
+        headers.insert(header::CONTENT_LENGTH, len_val);
     }
-    builder.body(Full::new(body)).unwrap()
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    headers.insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
+    if encoded_gzip {
+        headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+    }
+    if head_only {
+        res.replace_body(ResBody::None);
+    } else {
+        res.replace_body(ResBody::Once(payload));
+    }
 }
 
 #[cfg(test)]
@@ -1371,7 +1564,8 @@ mod tests {
     async fn pages_cannot_be_framed_by_other_sites() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("index.html"), "<html><head></head><body></body></html>").unwrap();
-        let response = serve_index_html(dir.path(), false, false).await;
+        let mut response = Response::new();
+        serve_index_html(&mut response, dir.path(), false, false).await;
         let headers = response.headers();
         assert_eq!(headers[header::X_FRAME_OPTIONS], "DENY");
         assert!(headers[header::CONTENT_SECURITY_POLICY].to_str().unwrap().contains("frame-ancestors 'none'"));
@@ -1418,18 +1612,24 @@ mod tests {
         assert_eq!(strip_base_path("/other/path", Some("ide")), "/other/path");
     }
 
-    async fn http_get(
+    async fn http_request(
         addr: SocketAddr,
+        method: &str,
         path: &str,
         extra_headers: &[(&str, &str)],
+        body: &str,
     ) -> (u16, HashMap<String, String>, String) {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
-        let mut req = format!("GET {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n");
+        let mut req = format!("{method} {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n");
+        if !body.is_empty() {
+            req.push_str(&format!("Content-Length: {}\r\n", body.len()));
+        }
         for (k, v) in extra_headers {
             req.push_str(&format!("{k}: {v}\r\n"));
         }
         req.push_str("\r\n");
+        req.push_str(body);
         stream.write_all(req.as_bytes()).await.unwrap();
         let mut buf = Vec::new();
         stream.read_to_end(&mut buf).await.unwrap();
@@ -1444,6 +1644,14 @@ mod tests {
             }
         }
         (status, headers, body.to_owned())
+    }
+
+    async fn http_get(
+        addr: SocketAddr,
+        path: &str,
+        extra_headers: &[(&str, &str)],
+    ) -> (u16, HashMap<String, String>, String) {
+        http_request(addr, "GET", path, extra_headers, "").await
     }
 
     #[tokio::test]
@@ -1866,5 +2074,139 @@ mod tests {
         assert!(cookie.contains("HttpOnly"), "cookie={cookie}");
 
         server.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn post_auth_endpoint_sets_cookie_and_enforces_method_routing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let web_dir = tmp.path().join("dist");
+        let home_dir = tmp.path().join("home");
+        std::fs::create_dir_all(&web_dir).unwrap();
+        std::fs::write(web_dir.join("index.html"), "<!doctype html><html><head></head><body>ok</body></html>").unwrap();
+
+        let server = start(
+            WebServerConfig {
+                host: "127.0.0.1".into(),
+                port: 0,
+                base_path: Some("/ide".into()),
+                web_dir,
+                project: None,
+                trust_project: true,
+                auth_token: Some("post-secret".into()),
+            },
+            home_dir,
+        )
+        .await
+        .unwrap();
+
+        // Wrong token returns 401.
+        let (status, _, body) = http_request(
+            server.addr,
+            "POST",
+            "/ide/api/auth",
+            &[("Content-Type", "application/json")],
+            r#"{"token":"wrong"}"#,
+        )
+        .await;
+        assert_eq!(status, 401);
+        assert!(body.contains("invalid token"));
+
+        // Valid JSON token returns 200 with scoped Set-Cookie.
+        let (status, headers, body) = http_request(
+            server.addr,
+            "POST",
+            "/ide/api/auth",
+            &[("Content-Type", "application/json")],
+            r#"{"token":"post-secret"}"#,
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(body, r#"{"ok":true}"#);
+        let cookie = headers.get("set-cookie").unwrap();
+        assert!(cookie.contains("openidea_token=post-secret"));
+        assert!(cookie.contains("Path=/ide/"));
+
+        // Non-GET/HEAD on health or root returns 405.
+        let (status, _, _) = http_request(server.addr, "POST", "/ide/api/health", &[], "").await;
+        assert_eq!(status, 405);
+        let (status, _, _) = http_request(server.addr, "DELETE", "/ide/", &[], "").await;
+        assert_eq!(status, 405);
+
+        server.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn head_requests_return_headers_without_body_and_404_for_missing_assets() {
+        let tmp = tempfile::tempdir().unwrap();
+        let web_dir = tmp.path().join("dist");
+        let home_dir = tmp.path().join("home");
+        std::fs::create_dir_all(&web_dir).unwrap();
+        std::fs::write(web_dir.join("index.html"), "<!doctype html><html><head></head><body>ok</body></html>").unwrap();
+        std::fs::write(web_dir.join("boot.js"), "console.log(1);").unwrap();
+
+        let server = start(
+            WebServerConfig {
+                host: "127.0.0.1".into(),
+                port: 0,
+                base_path: None,
+                web_dir,
+                project: None,
+                trust_project: true,
+                auth_token: None,
+            },
+            home_dir,
+        )
+        .await
+        .unwrap();
+
+        let (status, headers, body) = http_request(server.addr, "HEAD", "/boot.js", &[], "").await;
+        assert_eq!(status, 200);
+        assert_eq!(headers.get("content-length").map(String::as_str), Some("15"));
+        assert!(body.is_empty());
+
+        let (status, headers, body) = http_request(server.addr, "HEAD", "/", &[], "").await;
+        assert_eq!(status, 200);
+        assert!(headers.get("content-length").and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) > 0);
+        assert!(body.is_empty());
+
+        let (status, _, _) = http_get(server.addr, "/assets/does-not-exist.js", &[]).await;
+        assert_eq!(status, 404);
+
+        server.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn graceful_shutdown_closes_active_websocket_and_stops_accepting() {
+        let tmp = tempfile::tempdir().unwrap();
+        let web_dir = tmp.path().join("dist");
+        let home_dir = tmp.path().join("home");
+        std::fs::create_dir_all(&web_dir).unwrap();
+        std::fs::write(web_dir.join("index.html"), "<!doctype html><html><head></head><body>ok</body></html>").unwrap();
+
+        let server = start(
+            WebServerConfig {
+                host: "127.0.0.1".into(),
+                port: 0,
+                base_path: None,
+                web_dir,
+                project: None,
+                trust_project: true,
+                auth_token: None,
+            },
+            home_dir,
+        )
+        .await
+        .unwrap();
+
+        let addr = server.addr;
+        let (mut ws, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/api/ws")).await.unwrap();
+        ws.send(WsMessage::Text(json!({ "type": "hello", "window": "main" }).to_string().into())).await.unwrap();
+        let _ready = ws.next().await.unwrap().unwrap();
+
+        // Shutting down while a WebSocket session is still open must finish promptly.
+        tokio::time::timeout(Duration::from_secs(5), server.shutdown()).await.expect("graceful shutdown timed out");
+
+        // New connections must be refused once shutdown finishes.
+        assert!(tokio::net::TcpStream::connect(addr).await.is_err());
     }
 }

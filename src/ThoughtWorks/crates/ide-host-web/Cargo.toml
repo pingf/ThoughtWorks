@@ -1,0 +1,33 @@
+[package]
+name = "ide-host-web"
+description = "Salvo-based HTTP + WebSocket web server for running ThoughtWorks IDE in a browser"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+bytes = "1"
+dirs.workspace = true
+dunce.workspace = true
+flate2.workspace = true
+futures.workspace = true
+getrandom.workspace = true
+ide-core.workspace = true
+ide-host.workspace = true
+ide-http.workspace = true
+ide-language.workspace = true
+ide-plugin.workspace = true
+ide-workspace.workspace = true
+parking_lot.workspace = true
+salvo.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["net", "signal"] }
+tokio-tungstenite.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+url = "2"
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "io-util", "test-util"] }

@@ -5,13 +5,13 @@
 //! `recent_projects`, `window_take_launch`, `menu_model`, `light_edit_open`, workspace helpers,
 //! HTTP client helpers, and benign no-ops for native-window-only commands).
 
-use crate::Host;
-use crate::catalogue::TrustClass::{self, Always, Trusted};
-use crate::menu;
-use crate::ops::project::ProjectInfo;
-use crate::rpc::Dispatcher;
 use ide_core::settings::Settings;
 use ide_core::{IdeError, IpcPath};
+use ide_host::catalogue::TrustClass::{self, Always, Trusted};
+use ide_host::menu;
+use ide_host::ops::project::ProjectInfo;
+use ide_host::rpc::Dispatcher;
+use ide_host::{Host, Project};
 use ide_language::LanguageInfo;
 use ide_workspace::{RecentProject, RecentProjectGroup, RecentProjects};
 use parking_lot::Mutex;
@@ -69,9 +69,9 @@ impl WebShellState {
         self.launches.lock().remove(window)
     }
 
-    pub fn record_project(&self, project: &crate::Project) {
+    pub fn record_project(&self, project: &Project) {
         if !project.light
-            && let Err(e) = crate::ops::project::record_recent(&self.recent, project)
+            && let Err(e) = ide_host::ops::project::record_recent(&self.recent, project)
         {
             tracing::warn!("cannot record {} in recent projects: {e}", project.root.display());
         }
@@ -159,9 +159,9 @@ pub fn register(dispatcher: &mut Dispatcher, shell: Arc<WebShellState>) {
         let s = s.clone();
         async move {
             let path: PathBuf = c.arg("path")?;
-            let project = crate::ops::project::open(&c.host, &c.window, &path).await?;
+            let project = ide_host::ops::project::open(&c.host, &c.window, &path).await?;
             s.record_project(&project);
-            Ok(crate::ops::project::info(&project))
+            Ok(ide_host::ops::project::info(&project))
         }
     });
 
@@ -281,9 +281,9 @@ pub fn register(dispatcher: &mut Dispatcher, shell: Arc<WebShellState>) {
         let s = s.clone();
         async move {
             let name: String = c.arg("name")?;
-            let project = crate::ops::project::rename(&c.host, &c.window, &name)?;
+            let project = ide_host::ops::project::rename(&c.host, &c.window, &name)?;
             s.record_project(&project);
-            Ok::<ProjectInfo, IdeError>(crate::ops::project::info(&project))
+            Ok::<ProjectInfo, IdeError>(ide_host::ops::project::info(&project))
         }
     });
 
@@ -428,13 +428,13 @@ pub fn register(dispatcher: &mut Dispatcher, shell: Arc<WebShellState>) {
 
     dispatcher.add("lsp_restart_named", TrustClass::Trusted, |c| async move {
         let name: String = c.arg("name")?;
-        crate::ops::lsp::lsp_restart_named(&c.host, &name).await?;
+        ide_host::ops::lsp::lsp_restart_named(&c.host, &name).await?;
         Ok(Value::Null)
     });
 
     dispatcher.add("web_serves_page", TrustClass::Trusted, |c| async move {
         let url: String = c.arg("url")?;
-        Ok(crate::ops::web::serves_page(&url).await)
+        Ok(ide_host::ops::web::serves_page(&url).await)
     });
 
     // The project-host workspace commands, plus recording the project in this shell's recents.
@@ -446,7 +446,7 @@ pub fn register(dispatcher: &mut Dispatcher, shell: Arc<WebShellState>) {
             let projects: Vec<PathBuf> = c.arg("projects")?;
             let (host, window) = (c.host.clone(), c.window.clone());
             let info =
-                c.host.blocking(move || crate::ops::project::save_workspace(&host, &window, &name, projects)).await?;
+                c.host.blocking(move || ide_host::ops::project::save_workspace(&host, &window, &name, projects)).await?;
             if let Ok(project) = c.host.project(&c.window) {
                 s.record_project(&project);
             }
@@ -460,7 +460,8 @@ pub fn register(dispatcher: &mut Dispatcher, shell: Arc<WebShellState>) {
         async move {
             let path: PathBuf = c.arg("path")?;
             let (host, window) = (c.host.clone(), c.window.clone());
-            let root = c.host.blocking(move || crate::ops::project::attach_workspace(&host, &window, &path)).await?;
+            let root =
+                c.host.blocking(move || ide_host::ops::project::attach_workspace(&host, &window, &path)).await?;
             if let Ok(project) = c.host.project(&c.window) {
                 s.record_project(&project);
             }
