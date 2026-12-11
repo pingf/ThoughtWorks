@@ -1,3 +1,4 @@
+import { Button } from "dishui/host";
 import { takeOverWebSession, useWebConnection } from "@/platform/webBridge";
 import { T } from "@/ui";
 import { Icon } from "@/ui/icons";
@@ -15,9 +16,9 @@ export function WebConnectionBanner() {
         <span>
           <T>This ThoughtWorks session is open in another browser tab.</T>
         </span>
-        <button type="button" className={styles.action} onClick={() => takeOverWebSession()}>
+        <Button variant="ghost" size="small" className={styles.action} onClick={() => takeOverWebSession()}>
           <T>Take Over</T>
-        </button>
+        </Button>
       </div>
     );
   }

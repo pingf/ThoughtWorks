@@ -1,4 +1,4 @@
-import { Icon, showContextMenu, ConsoleFindBar } from "dishui/host";
+import { Icon, IconButton, showContextMenu, ConsoleFindBar } from "dishui/host";
 import { writeClipboardText } from "@/platform/clipboard";
 import { copySelectionOnKeyDown } from "@/ui/selectableText";
 import {
@@ -852,15 +852,15 @@ export function ConsoleView({
       {/* A console whose find bar is not driven by a toolbar (a stack-trace tab, say) still
           needs a visible way in: the same Find the Run toolbar offers, over the output. */}
       {controlledFindOpen === undefined && !findOpen && (
-        <button
-          type="button"
+        <IconButton
+          icon="search"
+          size="small"
+          iconSize={14}
           className={styles.consoleFindOpen}
           title="Find…"
           aria-label="Find in console"
           onClick={() => setFindOpen(true)}
-        >
-          <Icon name="search" size={14} />
-        </button>
+        />
       )}
       {findOpen && (
         <ConsoleFindBar

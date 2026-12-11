@@ -7,8 +7,7 @@
  */
 import { useRef, useState } from "react";
 import clsx from "clsx";
-import { Icon } from "dishui/host";
-import { List, Popup } from "dishui/host";
+import { Icon, IconButton, List, Popup } from "dishui/host";
 import { useTx } from "@/platform/i18n";
 import type { GHPullRequest } from "../api/types";
 import { checkoutPullRequest, openInWorktree } from "../data/local";
@@ -51,9 +50,14 @@ export function BranchWidget({
   };
   return (
     <div ref={anchor} className={styles.branch}>
-      <button type="button" className={styles.branchIcon} aria-label={tx("Branches")} onClick={() => setOpen(true)}>
-        <Icon name={checkedOut ? "current-branch-label" : "branch-label"} size={16} />
-      </button>
+      <IconButton
+        icon={checkedOut ? "current-branch-label" : "branch-label"}
+        size="small"
+        iconSize={16}
+        className={styles.branchIcon}
+        title="Branches"
+        onClick={() => setOpen(true)}
+      />
       <button
         type="button"
         className={clsx(styles.link, styles.dropdownLink, styles.branchLink)}

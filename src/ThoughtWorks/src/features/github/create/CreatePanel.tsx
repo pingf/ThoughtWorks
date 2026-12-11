@@ -258,16 +258,16 @@ function CreateButton() {
       <Button variant="primary" disabled={!enabled} onClick={() => void createFromForm(false)}>
         <T>Create Pull Request</T>
       </Button>
-      <button
-        type="button"
+      <IconButton
+        icon="chevron-down"
+        size="small"
+        iconSize={14}
         className={styles.optionArrow}
-        aria-label={tx("More create options")}
+        title="More create options"
         aria-haspopup="menu"
         disabled={!enabled}
         onClick={() => setMenu(true)}
-      >
-        <Icon name="chevron-down" size={14} />
-      </button>
+      />
       <Menu
         open={menu}
         onClose={() => setMenu(false)}

@@ -1,28 +1,17 @@
 //! Offline Ed25519 license (plan §3.1): `base64url(json) "." base64url(signature)`.
-use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+//! Delegates cryptographic verification and schema/time/device checks to the shared `tw-license` crate.
 use chrono::{DateTime, Utc};
-use ed25519_dalek::{Signature, VerifyingKey};
-use serde::Deserialize;
 use std::fmt;
 use std::path::Path;
+use tw_license::{LicenseError as CoreError, VerifyOptions};
 
-pub const PRODUCT: &str = "thoughtworks.browser-pro";
-pub const FILE_NAME: &str = "license.twlic";
+pub use tw_license::{
+    DEFAULT_PRODUCT as PRODUCT, LICENSE_FILE_NAME as FILE_NAME, LicensePayload as License,
+};
+#[cfg(test)]
+pub use tw_license::is_device_fingerprint as is_fingerprint;
+
 pub const PUBLIC_KEY: &str = include_str!(concat!(env!("OUT_DIR"), "/license.pub"));
-const MAX_LICENSE_BYTES: usize = 8192;
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct License {
-    pub v: u32,
-    pub product: String,
-    pub licensee: String,
-    pub issued_at: String,
-    pub expires_at: String,
-    #[serde(default)]
-    pub device: Option<String>,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LicenseError {
@@ -35,6 +24,22 @@ pub enum LicenseError {
     Period,
     Expired,
     Device,
+}
+
+impl From<CoreError> for LicenseError {
+    fn from(error: CoreError) -> Self {
+        match error {
+            CoreError::Missing => Self::Missing,
+            CoreError::Unconfigured => Self::Unconfigured,
+            CoreError::TooLarge => Self::TooLarge,
+            CoreError::Empty | CoreError::Format => Self::Format,
+            CoreError::Signature => Self::Signature,
+            CoreError::Content | CoreError::WrongProduct { .. } => Self::Content,
+            CoreError::Period => Self::Period,
+            CoreError::Expired { .. } => Self::Expired,
+            CoreError::DeviceMismatch => Self::Device,
+        }
+    }
 }
 
 impl fmt::Display for LicenseError {
@@ -58,48 +63,7 @@ impl std::error::Error for LicenseError {}
 /// Verifies `token` against `public` (unpadded base64url Ed25519 key). `device` is
 /// this machine's fingerprint; a license bound to another device is rejected.
 pub fn verify(token: &str, public: &str, now: DateTime<Utc>, device: Option<&str>) -> Result<License, LicenseError> {
-    let token = token.trim();
-    if token.len() > MAX_LICENSE_BYTES {
-        return Err(LicenseError::TooLarge);
-    }
-    let raw_key: [u8; 32] = URL_SAFE_NO_PAD
-        .decode(public.trim())
-        .ok()
-        .and_then(|key| key.try_into().ok())
-        .ok_or(LicenseError::Unconfigured)?;
-    let key = VerifyingKey::from_bytes(&raw_key).map_err(|_| LicenseError::Unconfigured)?;
-
-    let mut parts = token.split('.');
-    let (Some(payload), Some(signature), None) = (parts.next(), parts.next(), parts.next()) else {
-        return Err(LicenseError::Format);
-    };
-    let bytes = URL_SAFE_NO_PAD.decode(payload).map_err(|_| LicenseError::Format)?;
-    let signature = URL_SAFE_NO_PAD.decode(signature).map_err(|_| LicenseError::Format)?;
-    let signature = Signature::try_from(signature.as_slice()).map_err(|_| LicenseError::Signature)?;
-    key.verify_strict(&bytes, &signature).map_err(|_| LicenseError::Signature)?;
-
-    let license: License = serde_json::from_slice(&bytes).map_err(|_| LicenseError::Content)?;
-    if license.v != 1
-        || license.product != PRODUCT
-        || license.licensee.trim().is_empty()
-        || license.device.as_deref().is_some_and(|d| !is_fingerprint(d))
-    {
-        return Err(LicenseError::Content);
-    }
-    let issued = DateTime::parse_from_rfc3339(&license.issued_at).map_err(|_| LicenseError::Period)?;
-    let expires = DateTime::parse_from_rfc3339(&license.expires_at).map_err(|_| LicenseError::Period)?;
-    if issued > now || expires <= issued {
-        return Err(LicenseError::Period);
-    }
-    if expires <= now {
-        return Err(LicenseError::Expired);
-    }
-    if let Some(bound) = &license.device
-        && device != Some(bound.as_str())
-    {
-        return Err(LicenseError::Device);
-    }
-    Ok(license)
+    tw_license::verify_license(token, public, now, VerifyOptions::strict(PRODUCT, device)).map_err(LicenseError::from)
 }
 
 /// Reads and verifies `$TW_PLUGIN_DATA_DIR/license.twlic`.
@@ -110,23 +74,21 @@ pub fn load(data_dir: &Path, public: &str, now: DateTime<Utc>, device: Option<&s
     }
 }
 
-pub fn is_fingerprint(value: &str) -> bool {
-    value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-}
-
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use base64::Engine;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
     use chrono::Duration;
-    use ed25519_dalek::{Signer, SigningKey};
     use serde_json::{Value, json};
+    use tw_license::{MAX_LICENSE_BYTES, Signer, SigningKey};
 
     pub fn key() -> SigningKey {
         SigningKey::from_bytes(&[7; 32])
     }
 
     pub fn public() -> String {
-        URL_SAFE_NO_PAD.encode(key().verifying_key().as_bytes())
+        tw_license::public_key_base64url(&key())
     }
 
     pub fn sign(payload: &Value) -> String {
@@ -185,7 +147,7 @@ pub(crate) mod tests {
         let flipped = URL_SAFE_NO_PAD.encode(raw);
         assert_eq!(verify(&format!("{body}.{flipped}"), &public(), now, None), Err(LicenseError::Signature));
 
-        let other = URL_SAFE_NO_PAD.encode(SigningKey::from_bytes(&[9; 32]).verifying_key().as_bytes());
+        let other = tw_license::public_key_base64url(&SigningKey::from_bytes(&[9; 32]));
         assert_eq!(verify(&token, &other, now, None), Err(LicenseError::Signature));
     }
 

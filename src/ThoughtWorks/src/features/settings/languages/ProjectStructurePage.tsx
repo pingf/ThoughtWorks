@@ -614,9 +614,10 @@ function ModuleSourcesTab({ moduleKey, externalKeys }: { moduleKey: string; exte
               const folders = r.role === "excluded" ? markable.filter(Boolean) : markable;
               const marked = folders.length > 0 && folders.every((path) => rootRole(roots, path) === r.role);
               return (
-                <button
+                <Button
                   key={r.role}
-                  type="button"
+                  variant="ghost"
+                  size="small"
                   className={styles.markButton}
                   aria-pressed={marked}
                   disabled={folders.length === 0}
@@ -626,7 +627,7 @@ function ModuleSourcesTab({ moduleKey, externalKeys }: { moduleKey: string; exte
                 >
                   <Icon name={folderIconName(r.kind)} size={14} />
                   {tx(r.label)}
-                </button>
+                </Button>
               );
             })}
           </div>

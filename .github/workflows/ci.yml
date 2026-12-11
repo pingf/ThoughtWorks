@@ -83,6 +83,7 @@ jobs:
             exit 0
           fi
           sed -n 's|^src/ThoughtWorks/||p' files.txt > tw_files.txt
+          grep -E '^pnpm-(lock|workspace)\.yaml$' files.txt >> tw_files.txt || true
           if [ ! -s tw_files.txt ]; then
             for job in $jobs; do set_job "$job" false; done
             exit 0
@@ -126,13 +127,17 @@ jobs:
         if: runner.os == 'Windows'
         shell: bash
         run: echo 'CARGO_TARGET_DIR=C:/tw-target' >> "$GITHUB_ENV"
+      - name: Default Cargo target dir (GitHub-hosted)
+        if: runner.environment != 'self-hosted' && runner.os != 'Windows'
+        shell: bash
+        run: '[ -n "${CARGO_TARGET_DIR:-}" ] || echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/src/ThoughtWorks/target" >> "$GITHUB_ENV"'
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
         with: { version: 11 }
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 22
           cache: ${{ runner.environment != 'self-hosted' && 'pnpm' || '' }}
-          cache-dependency-path: src/ThoughtWorks/pnpm-lock.yaml
+          cache-dependency-path: pnpm-lock.yaml
           package-manager-cache: ${{ runner.environment != 'self-hosted' }}
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with: { components: "clippy, rustfmt" }
@@ -180,7 +185,7 @@ jobs:
         shell: bash
         run: svn --version --quiet && svnadmin --version --quiet && svnserve --version --quiet && sqlite3 --version
       # tauri-build checks that frontendDist exists.
-      - run: pnpm install --frozen-lockfile && mkdir -p dist
+      - run: pnpm install --frozen-lockfile --filter thoughtworks... && mkdir -p dist
         shell: bash
       # tauri-build also checks the bundled DuckDB extensions (bundle.resources), and the store tests load them.
       - uses: actions/cache@v4
@@ -288,6 +293,10 @@ jobs:
       CXXSTDLIB_aarch64_unknown_linux_musl: static=c++
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Default Cargo target dir (GitHub-hosted)
+        if: runner.environment != 'self-hosted'
+        shell: bash
+        run: '[ -n "${CARGO_TARGET_DIR:-}" ] || echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/src/ThoughtWorks/target" >> "$GITHUB_ENV"'
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with: { node-version: 22 }
       - run: node scripts/duckdb/fetch-extensions.ts --platform ${{ matrix.duckdb }}
@@ -413,7 +422,7 @@ jobs:
         with:
           node-version: 22
           cache: ${{ runner.environment != 'self-hosted' && 'pnpm' || '' }}
-          cache-dependency-path: src/ThoughtWorks/pnpm-lock.yaml
+          cache-dependency-path: pnpm-lock.yaml
           package-manager-cache: ${{ runner.environment != 'self-hosted' }}
       # src/features/dotnet/edit.test.ts and *.cli.test.ts run the real `dotnet` CLI; with CI set they fail, not skip, when it is missing.
       - uses: actions/setup-dotnet@v5
@@ -421,7 +430,7 @@ jobs:
           dotnet-version: |
             10.0.x
             11.0.x
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --filter thoughtworks...
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm format:check
@@ -447,9 +456,9 @@ jobs:
         with:
           node-version: 22
           cache: ${{ runner.environment != 'self-hosted' && 'pnpm' || '' }}
-          cache-dependency-path: src/ThoughtWorks/pnpm-lock.yaml
+          cache-dependency-path: pnpm-lock.yaml
           package-manager-cache: ${{ runner.environment != 'self-hosted' }}
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --filter thoughtworks...
       - run: pnpm vitest run src/platform/locales/textCatalog.test.ts
 
   e2e:
@@ -475,9 +484,9 @@ jobs:
         with:
           node-version: 22
           cache: ${{ runner.environment != 'self-hosted' && 'pnpm' || '' }}
-          cache-dependency-path: src/ThoughtWorks/pnpm-lock.yaml
+          cache-dependency-path: pnpm-lock.yaml
           package-manager-cache: ${{ runner.environment != 'self-hosted' }}
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --filter thoughtworks...
       - run: pnpm e2e --shard=${{ matrix.shard }}/2
         env:
           HOME: /root

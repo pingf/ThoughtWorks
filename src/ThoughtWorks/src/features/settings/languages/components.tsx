@@ -1,6 +1,6 @@
 /** Shared controls of the interpreter / toolchain settings pages. */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Icon, IconButton, Input, Popup, SelectListbox, Spinner, type SelectOption } from "dishui/host";
+import { IconButton, Input, Popup, SelectListbox, Spinner, type SelectOption } from "dishui/host";
 import { Select } from "../components/Select";
 import { isImeKey } from "@/platform/ime";
 import type { IconName } from "@/ui/icons";
@@ -263,20 +263,20 @@ function EditableSdkCombo({
         onBlur={() => !open && commit(draft)}
         onKeyDown={onKeyDown}
       />
-      <button
-        type="button"
+      <IconButton
+        icon="chevron-down"
+        size="small"
+        iconSize={14}
         tabIndex={-1}
         className={styles.sdkComboArrow}
-        aria-label={tx("Show list")}
+        title="Show list"
         // Keeps focus (and the draft) in the text field.
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => {
           if (!open) commit(draft);
           setOpen(!open);
         }}
-      >
-        <Icon name="chevron-down" size={14} />
-      </button>
+      />
       <Popup
         open={open}
         onClose={() => setOpen(false)}

@@ -133,8 +133,9 @@ export function WorkflowGraphButton({
   const isWaiting = latest.status === "waitingFeedback";
 
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
+      size="small"
       disabled={disabled}
       className={clsx(styles.trigger, (isLive || isWaiting) && styles.triggerActive)}
       title={formatMessage(tx("Workflow dataflow graph: {title} ({done}/{total})"), {
@@ -156,7 +157,7 @@ export function WorkflowGraphButton({
       {(isLive || isWaiting) && (
         <span className={clsx(styles.pulseDot, isWaiting && styles.pulseDotWarn)} aria-hidden />
       )}
-    </button>
+    </Button>
   );
 }
 

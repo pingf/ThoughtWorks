@@ -397,14 +397,14 @@ export function ConversationOutline({
           }}
         />
         {query && (
-          <button
-            type="button"
+          <IconButton
+            icon="close"
+            size="small"
+            iconSize={11}
             className={styles.outlineSearchClear}
-            aria-label={tx("Clear filter")}
+            title={tx("Clear filter")}
             onClick={() => setQuery("")}
-          >
-            <Icon name="close" size={11} />
-          </button>
+          />
         )}
       </div>
 

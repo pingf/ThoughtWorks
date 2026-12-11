@@ -5,7 +5,7 @@
  * double-click fit-to-view, and floating zoom/fit controls.
  */
 import clsx from "clsx";
-import { IconButton } from "dishui/host";
+import { Button, IconButton } from "dishui/host";
 import {
   useCallback,
   useEffect,
@@ -442,15 +442,16 @@ export function SwarmGraphViewport({
           aria-label={tx("Zoom Out")}
           onClick={() => zoomToCenter((z) => stepZoom(z, -1))}
         />
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="small"
           className={styles.flowZoomLabel}
           title={tx("Actual Size")}
           aria-label={tx("Actual Size")}
           onClick={resetToActualSize}
         >
-          {zoomLabel(view.z)}
-        </button>
+          <span>{zoomLabel(view.z)}</span>
+        </Button>
         <IconButton
           icon="plus"
           size="small"

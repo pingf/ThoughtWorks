@@ -4,24 +4,30 @@
  */
 import { executeAction } from "@/platform/actions";
 import { tx } from "@/platform/i18n";
-import { Icon } from "dishui/host";
+import { IconButton } from "dishui/host";
 import type { IconName } from "@/ui/icons";
 import { controlLabel, controlOperation, inProgress } from "./operations";
 import { useVcs } from "./store";
 import styles from "./MergeRebaseWidget.module.css";
 
-function Button(props: { label: string; icon: IconName; tone: "go" | "abort"; disabled: boolean; run: () => void }) {
+function MergeRebaseActionButton(props: {
+  label: string;
+  icon: IconName;
+  tone: "go" | "abort";
+  disabled: boolean;
+  run: () => void;
+}) {
   return (
-    <button
-      type="button"
+    <IconButton
+      icon={props.icon}
+      size="large"
+      iconSize={16}
       className={styles[props.tone]}
       title={props.label}
       aria-label={props.label}
       disabled={props.disabled}
       onClick={props.run}
-    >
-      <Icon name={props.icon} size={16} />
-    </button>
+    />
   );
 }
 
@@ -34,7 +40,7 @@ export function MergeRebaseWidget() {
   return (
     <div className={styles.widget} role="group" aria-label={tx("Merge conflicts")}>
       {(conflicts || resolved) && (
-        <Button
+        <MergeRebaseActionButton
           label={conflicts ? tx("Resolve Conflicts…") : tx("Review Resolved Conflicts…")}
           icon={conflicts ? "resolve-continue" : "check"}
           tone="go"
@@ -43,7 +49,7 @@ export function MergeRebaseWidget() {
         />
       )}
       {op && op !== "merge" && !conflicts && (
-        <Button
+        <MergeRebaseActionButton
           label={tx(controlLabel(op, "continue"))}
           icon="resolve-continue"
           tone="go"
@@ -52,7 +58,7 @@ export function MergeRebaseWidget() {
         />
       )}
       {op && (
-        <Button
+        <MergeRebaseActionButton
           label={tx(controlLabel(op, "abort"))}
           icon="vcs-abort"
           tone="abort"

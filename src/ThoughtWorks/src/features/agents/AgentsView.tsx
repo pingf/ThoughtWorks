@@ -13,6 +13,7 @@ import type { AgentTask } from "@/bindings";
 import { EDITOR_TAB_MIME, maybeEditorService, type EditorInput } from "@/workbench/contributions";
 import {
   Badge,
+  Button,
   Checkbox,
   EmptyState,
   HighlightedText,
@@ -724,11 +725,13 @@ function AgentsDesktopView() {
     return [];
   };
   const rowButton = (label: string, icon: IconName | (string & {}), run: () => void) => (
-    <button
-      type="button"
+    <IconButton
+      icon={icon}
+      size="small"
+      iconSize={14}
       className={styles.rowAction}
-      aria-label={tx(label)}
       title={tx(label)}
+      aria-label={tx(label)}
       // The row selects on mouse down and opens on double click; these buttons do neither.
       onPointerDown={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
@@ -737,9 +740,7 @@ function AgentsDesktopView() {
         e.stopPropagation();
         run();
       }}
-    >
-      <Icon name={icon} size={14} />
-    </button>
+    />
   );
 
   const taskList = (
@@ -1222,8 +1223,9 @@ function AgentsDesktopView() {
               <span>
                 <T>Agent sessions</T>
               </span>
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="small"
                 className={styles.historyNewBtn}
                 onClick={() => {
                   setHistoryOpen(false);
@@ -1232,7 +1234,7 @@ function AgentsDesktopView() {
               >
                 <Icon name="plus" size={12} />
                 <T>New Session</T>
-              </button>
+              </Button>
             </div>
             {taskList}
             {(external.length > 0 || externalError) && (

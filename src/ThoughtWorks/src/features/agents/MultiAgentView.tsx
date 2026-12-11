@@ -1412,17 +1412,19 @@ export function MultiAgentView() {
           ))}
         </div>
         <div className={styles.toolbarActions}>
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="small"
             className={clsx(styles.actionPill, spawnOpen && styles.actionPillActive)}
             disabled={!trusted || runnableProviders.length === 0}
             onClick={() => setSpawnOpen((v) => !v)}
           >
             <Icon name="plus" size={11} />
             <T>Spawn</T>
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="ghost"
+            size="small"
             className={clsx(styles.actionPill, relayOpen && styles.actionPillActive)}
             disabled={!trusted || relayCandidates.length < 2}
             onClick={() => {
@@ -1433,7 +1435,7 @@ export function MultiAgentView() {
           >
             <Icon name="arrow-right" size={11} />
             <T>Relay</T>
-          </button>
+          </Button>
         </div>
       </div>
 

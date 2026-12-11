@@ -21,7 +21,7 @@ import {
 import clsx from "clsx";
 import { Marked } from "marked";
 import DishuiMarkdown, { markdownSanitizeSchema, type MarkdownCodeBlock, type SanitizeSchema } from "dishui/markdown";
-import { Icon } from "dishui/host";
+import { Button, Icon, IconButton } from "dishui/host";
 import { highlightInto } from "@/editor/lsp/markdown";
 import { mathExtension } from "@/editor/lsp/markdownMath";
 import { renderMath } from "@/editor/lsp/renderMarkdownMath";
@@ -595,9 +595,15 @@ function AgentCodeBlock({ block, blockSource }: { block: MarkdownCodeBlock; bloc
         <pre>
           <code className="language-mermaid">{text}</code>
         </pre>
-        <button type="button" className={styles.codeCopy} title={copyLabel} aria-label={copyLabel} data-copy={text}>
-          <Icon name="copy" size={14} />
-        </button>
+        <IconButton
+          icon="copy"
+          size="small"
+          iconSize={14}
+          className={styles.codeCopy}
+          title={copyLabel}
+          aria-label={copyLabel}
+          data-copy={text}
+        />
         <span className={styles.diagramPending}>{tx("Generating diagram…")}</span>
       </div>
     );
@@ -612,8 +618,9 @@ function AgentCodeBlock({ block, blockSource }: { block: MarkdownCodeBlock; bloc
         </code>
       </pre>
       {isSqlLanguage(lang) && (
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="small"
           className={styles.codeInsertSql}
           title={insertLabel}
           aria-label={insertLabel}
@@ -621,11 +628,17 @@ function AgentCodeBlock({ block, blockSource }: { block: MarkdownCodeBlock; bloc
         >
           <Icon name="database" size={13} />
           <span>{insertLabel}</span>
-        </button>
+        </Button>
       )}
-      <button type="button" className={styles.codeCopy} title={copyLabel} aria-label={copyLabel} data-copy={text}>
-        <Icon name="copy" size={14} />
-      </button>
+      <IconButton
+        icon="copy"
+        size="small"
+        iconSize={14}
+        className={styles.codeCopy}
+        title={copyLabel}
+        aria-label={copyLabel}
+        data-copy={text}
+      />
     </div>
   );
 }
@@ -840,8 +853,9 @@ function AgentImage({
   return (
     <>
       {holdingRemote && (
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="small"
           className={styles.loadImage}
           title={remoteUrl}
           onClick={() => {
@@ -850,7 +864,7 @@ function AgentImage({
           }}
         >
           {tx`Load image from ${new URL(remoteUrl).host}`}
-        </button>
+        </Button>
       )}
       <img
         {...rest}

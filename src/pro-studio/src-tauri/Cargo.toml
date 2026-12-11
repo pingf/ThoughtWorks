@@ -28,6 +28,7 @@ ed25519-dalek = "3"
 getrandom = "0.3"
 dirs = "6"
 toml = "0.8"
+tw-license = { path = "../../packages/tw-license" }
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]

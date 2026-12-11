@@ -1521,7 +1521,6 @@ dependencies = [
  "chromiumoxide_cdp",
  "chromiumoxide_types",
  "chrono",
- "ed25519-dalek",
  "futures-util",
  "libc",
  "md-5",
@@ -1532,7 +1531,19 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-tungstenite",
+ "tw-license",
  "zip",
+]
+
+[[package]]
+name = "tw-license"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "ed25519-dalek",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

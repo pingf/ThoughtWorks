@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { BarButton, Icon, IconButton, Popup } from "dishui/host";
+import { BarButton, Button, Icon, IconButton, Popup } from "dishui/host";
 import { T } from "@/ui";
 import { executeAction } from "@/platform/actions";
 import { useTx } from "@/platform/i18n";
@@ -89,15 +89,17 @@ export function BackgroundStatus() {
             })}
           </ul>
           <div className={styles.separator} role="separator" />
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="small"
             className={styles.action}
             onClick={() => projects.forEach((p) => unloadBackgroundProject(p.root))}
           >
             <T>Unload All</T>
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="ghost"
+            size="small"
             className={styles.action}
             onClick={() => {
               flushSync(() => setOpen(false));
@@ -105,7 +107,7 @@ export function BackgroundStatus() {
             }}
           >
             <T>MCP Server Settings…</T>
-          </button>
+          </Button>
         </div>
       </Popup>
     </>

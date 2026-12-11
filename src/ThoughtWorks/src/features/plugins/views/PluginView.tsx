@@ -22,6 +22,7 @@ import type { View, ViewEvent, ViewField, ViewTable, ViewTreeItem, Viewport } fr
 import { isTauri } from "@/platform/ipc";
 import { tx, VerbatimTextContext } from "@/platform/i18n";
 import {
+  Button,
   Checkbox,
   EmptyState,
   Icon,
@@ -210,15 +211,16 @@ function PluginViewContent({
                 onClick={() => send({ kind: "button", id: b.id })}
               />
             ) : (
-              <button
+              <Button
                 key={b.id}
-                type="button"
+                variant="ghost"
+                size="small"
                 className={styles.textButton}
                 disabled={!b.enabled}
                 onClick={() => send({ kind: "button", id: b.id })}
               >
-                {b.label}
-              </button>
+                <span>{b.label}</span>
+              </Button>
             ),
           )}
         </div>

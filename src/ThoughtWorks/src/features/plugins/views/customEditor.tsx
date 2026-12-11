@@ -16,7 +16,7 @@ import { EditorView } from "@codemirror/view";
 import { useEffect, useMemo, useState } from "react";
 import { attachDocument, type DocumentAttachment } from "@/editor/api";
 import { tx } from "@/platform/i18n";
-import { EmptyState, Spinner } from "dishui/host";
+import { Button, EmptyState, Spinner } from "dishui/host";
 import {
   editorService,
   notifyEditorDocumentChanged,
@@ -349,13 +349,14 @@ function DocumentCustomEditor({ input }: { input: EditorInput }) {
         path={input.path ?? ""}
       />
       <div className={styles.status}>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="small"
           className={styles.textButton}
           onClick={() => input.path && void editorService().openFile(input.path, { asText: true })}
         >
           {tx("Open as Text")}
-        </button>
+        </Button>
       </div>
     </div>
   );

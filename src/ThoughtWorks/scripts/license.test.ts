@@ -1,8 +1,8 @@
 /** @vitest-environment node */
-import { chmodSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { generateKeyPairSync, sign } from "node:crypto";
+import { createPrivateKey, createPublicKey, generateKeyPairSync, sign } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   generateLicenseKey,
@@ -97,6 +97,112 @@ describe("Browser Pro licenses", () => {
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+interface SharedVectorsFile {
+  schemaVersion: number;
+  defaultProduct: string;
+  keys: Record<string, { seedHex: string; pkcs8Pem: string; publicKeyBase64Url: string }>;
+  issueVectors: Array<{
+    name: string;
+    product: string;
+    licensee: string;
+    days: number | null;
+    until: string | null;
+    device: string | null;
+    now: string;
+    canonicalPayloadJson: string;
+    expectedPayload: {
+      v: number;
+      product: string;
+      licensee: string;
+      issuedAt: string;
+      expiresAt: string;
+      device?: string;
+    };
+    expectedToken: string;
+  }>;
+  verifyVectors: Array<{
+    name: string;
+    token: string;
+    publicKey: string;
+    now: string;
+    device: string | null;
+    expected: string;
+    expectedStrict: string;
+    expectedLicensee?: string;
+  }>;
+}
+
+const sharedVectorsPath = new URL("../../packages/tw-license/test-vectors.json", import.meta.url);
+const sharedVectors = JSON.parse(readFileSync(sharedVectorsPath, "utf8")) as SharedVectorsFile;
+
+const expectedErrorPattern: Record<string, RegExp> = {
+  empty: /Invalid license file/,
+  format: /Invalid license file|Invalid base64url encoding/,
+  signature: /Invalid license signature/,
+  content: /Invalid license content|Invalid Browser Pro license/,
+  wrong_product: /Invalid Browser Pro license/,
+  period: /validity period is invalid|Invalid license timestamp|valid UTC date/,
+  expired: /expired/,
+  device_mismatch: /another device/,
+};
+
+describe("shared tw-license test vectors (Rust <-> TypeScript parity)", () => {
+  it("derives identical Ed25519 public keys from the shared PKCS#8 PEM fixtures", () => {
+    expect(sharedVectors.schemaVersion).toBe(1);
+    for (const [name, keyVec] of Object.entries(sharedVectors.keys)) {
+      const priv = createPrivateKey(keyVec.pkcs8Pem);
+      const derivedPub = createPublicKey(priv).export({ format: "jwk" }).x;
+      expect(derivedPub, `key ${name}`).toBe(keyVec.publicKeyBase64Url);
+      const pubObj = readLicensePublicKey(keyVec.publicKeyBase64Url);
+      expect(pubObj.export({ format: "jwk" }).x, `parsed key ${name}`).toBe(keyVec.publicKeyBase64Url);
+    }
+  });
+
+  it("issues byte-for-byte identical canonical JSON and signed tokens as tw-license", () => {
+    const primaryPriv = createPrivateKey(sharedVectors.keys.primary!.pkcs8Pem);
+    expect(sharedVectors.issueVectors.length).toBeGreaterThan(0);
+
+    for (const vec of sharedVectors.issueVectors) {
+      const token = issueLicense(
+        {
+          licensee: vec.licensee,
+          ...(vec.days !== null ? { days: String(vec.days) } : {}),
+          ...(vec.until !== null ? { until: vec.until } : {}),
+          ...(vec.device !== null ? { device: vec.device } : {}),
+        },
+        primaryPriv,
+        new Date(vec.now),
+      );
+      const [payloadB64] = token.split(".");
+      const canonicalJson = Buffer.from(payloadB64!, "base64url").toString("utf8");
+      expect(canonicalJson, `issue vector ${vec.name} canonical JSON`).toBe(vec.canonicalPayloadJson);
+      expect(JSON.parse(canonicalJson), `issue vector ${vec.name} payload`).toEqual(vec.expectedPayload);
+      expect(token, `issue vector ${vec.name} full token`).toBe(vec.expectedToken);
+    }
+  });
+
+  it("matches tw-license verification outcomes across all shared verify vectors", () => {
+    expect(sharedVectors.verifyVectors.length).toBeGreaterThan(0);
+
+    for (const vec of sharedVectors.verifyVectors) {
+      const pubObj = readLicensePublicKey(sharedVectors.keys[vec.publicKey]!.publicKeyBase64Url);
+      const now = new Date(vec.now);
+      const device = vec.device ?? undefined;
+
+      if (vec.expected === "valid") {
+        const verified = verifyLicense(vec.token, pubObj, now, device);
+        if (vec.expectedLicensee !== undefined) {
+          expect(verified.licensee, `verify vector ${vec.name}`).toBe(vec.expectedLicensee);
+        }
+      } else {
+        const pattern = expectedErrorPattern[vec.expected];
+        expect(pattern, `unmapped expected error code '${vec.expected}'`).toBeDefined();
+        expect(() => verifyLicense(vec.token, pubObj, now, device), `verify vector ${vec.name}`).toThrow(pattern);
+      }
     }
   });
 });

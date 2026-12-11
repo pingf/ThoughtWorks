@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import clsx from "clsx";
-import { Icon, Select } from "dishui/host";
+import { Button, Icon, IconButton, Select } from "dishui/host";
 import { useEditorRegistry } from "@/editor/api";
 import { detailsKey, useDatabase } from "@/features/database/store";
 import { tx } from "@/platform/i18n";
@@ -125,28 +125,30 @@ export function DbConsoleContextBar() {
               {activePreview.table}
             </span>
             <div className={styles.previewActions}>
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="small"
                 className={styles.previewBtn}
                 onClick={() => inspectTable(activePreview.table)}
               >
                 {tx("Refresh")}
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="ghost"
+                size="small"
                 className={styles.previewBtn}
                 onClick={() => unpinDbTable(activePreview.key)}
               >
                 {tx("Remove")}
-              </button>
-              <button
-                type="button"
+              </Button>
+              <IconButton
+                icon="close"
+                size="small"
+                iconSize={12}
                 className={styles.previewBtn}
-                aria-label={tx("Close preview")}
+                title={tx("Close preview")}
                 onClick={() => setDbAgentPreviewKey(null)}
-              >
-                ✕
-              </button>
+              />
             </div>
           </div>
 

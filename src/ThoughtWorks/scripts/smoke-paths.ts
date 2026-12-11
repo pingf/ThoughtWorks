@@ -36,6 +36,8 @@ export const APP_PATH_PREFIX = "src/ThoughtWorks/";
 
 /** Inputs that no import reaches: what installs the packages the smoke imports. */
 const MANIFESTS = ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"];
+/** Manifests that live at the monorepo root rather than under `APP_PATH_PREFIX`. */
+const ROOT_MANIFESTS = new Set(["pnpm-lock.yaml", "pnpm-workspace.yaml"]);
 
 /**
  * Crates the smoke runs, and why; their workspace dependencies run with them. ide-host is the
@@ -117,6 +119,7 @@ export function importClosure(root: string, entries: string[], alias: Alias[], o
     if (query < 0) {
       const hit = ts.resolveModuleName(path, importer, options, ts.sys, cache).resolvedModule;
       if (hit) {
+        if (hit.isExternalLibraryImport) return;
         add(hit.resolvedFileName, from);
         // A declaration file beside the module Vite loads.
         if (hit.extension === ts.Extension.Dts) {
@@ -359,10 +362,11 @@ async function changesPatterns(workflow: Workflow, paths: string[]) {
 export async function unselected(workflow: Workflow, paths: string[], prefix = ""): Promise<Map<string, string[]>> {
   const reasons = new Map<string, string[]>();
   const flag = (path: string, reason: string) => reasons.set(path, [...(reasons.get(path) ?? []), reason]);
+  const repoPathFor = (path: string) => (prefix && ROOT_MANIFESTS.has(path) ? path : `${prefix}${path}`);
   for (const event of ["pull_request", "push"]) {
     const globs = workflow.on[event]?.paths;
     if (!globs) continue;
-    for (const path of paths) if (!matchesPathFilters(globs, `${prefix}${path}`)) flag(path, `not in on.${event}.paths`);
+    for (const path of paths) if (!matchesPathFilters(globs, repoPathFor(path))) flag(path, `not in on.${event}.paths`);
   }
 
   const { all, smoke, unused } = await changesPatterns(workflow, paths);
@@ -373,10 +377,11 @@ export async function unselected(workflow: Workflow, paths: string[], prefix = "
   }
   const sample = new Map<string, string>();
   for (const path of paths) {
-    const key = `${path.slice(0, path.lastIndexOf("/") + 1)}\t${selects(path)}`;
+    const bucket = prefix && ROOT_MANIFESTS.has(path) ? "<root>" : path.slice(0, path.lastIndexOf("/") + 1);
+    const key = `${bucket}\t${selects(path)}`;
     if (!sample.has(key)) sample.set(key, path);
   }
-  const samplePaths = [...sample.values()].map((path) => `${prefix}${path}`);
+  const samplePaths = [...sample.values()].map(repoPathFor);
   for (const [repoPath, languages] of await selectedLanguages(workflow, samplePaths)) {
     const path = prefix && repoPath.startsWith(prefix) ? repoPath.slice(prefix.length) : repoPath;
     if (all.every((language) => languages.includes(language)) !== selects(path)) {
@@ -454,11 +459,14 @@ export async function smokeInputs(root: string, workflow: Workflow): Promise<Clo
   }
 
   for (const manifest of MANIFESTS) files.set(manifest, "installs the packages the smoke imports");
-  const workspace = parse(readFileSync(join(root, "pnpm-workspace.yaml"), "utf8")) as {
+  const workspaceDir = existsSync(join(root, "pnpm-workspace.yaml")) ? root : resolve(root, "../..");
+  const workspace = parse(readFileSync(join(workspaceDir, "pnpm-workspace.yaml"), "utf8")) as {
     patchedDependencies?: Record<string, string>;
   };
-  for (const patch of Object.values(workspace.patchedDependencies ?? {}))
-    files.set(patch, "patches an installed package");
+  for (const patch of Object.values(workspace.patchedDependencies ?? {})) {
+    const patchPath = relative(root, resolve(workspaceDir, patch)).split(sep).join("/");
+    files.set(patchPath, "patches an installed package");
+  }
   return { files: new Map([...files].sort(([a], [b]) => (a < b ? -1 : 1))), problems: closure.problems };
 }
 
@@ -519,7 +527,11 @@ export function describeUnselected(reasons: Map<string, string[]>, inputs: Map<s
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const workflow = readWorkflow(root);
-  const asked = process.argv.slice(2).map((p) => (p.startsWith(".github/") || p.startsWith(APP_PATH_PREFIX) ? p : `${APP_PATH_PREFIX}${p}`));
+  const asked = process.argv
+    .slice(2)
+    .map((p) =>
+      p.startsWith(".github/") || p.startsWith(APP_PATH_PREFIX) || ROOT_MANIFESTS.has(p) ? p : `${APP_PATH_PREFIX}${p}`,
+    );
   if (asked.length) {
     const globs = workflow.on.pull_request?.paths;
     for (const [path, languages] of await selectedLanguages(workflow, asked)) {

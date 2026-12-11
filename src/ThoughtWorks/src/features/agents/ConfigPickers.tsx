@@ -7,7 +7,7 @@ import type { AgentConfigOption } from "@/bindings";
 import { useFormFactor } from "@/platform/formFactor";
 import { providerIcon } from "./model";
 import { useTx } from "@/platform/i18n";
-import { Dialog, Icon, IconButton, Popup, Select, SelectListbox, Spinner, Toggle, type SelectOption } from "dishui/host";
+import { Button, Dialog, Icon, IconButton, Popup, Select, SelectListbox, Spinner, Toggle, type SelectOption } from "dishui/host";
 import { T } from "@/ui";
 import {
   isContextOption,
@@ -804,16 +804,16 @@ function ModelPicker({
                     <>
                       <CostBadge category={raw.costCategory} />
                       {showPin && (
-                        <button
-                          type="button"
+                        <IconButton
+                          icon="pin"
+                          size="small"
+                          iconSize={12}
                           className={clsx(styles.modelRowConfigure, pinned && styles.pinnedButton)}
-                          aria-label={pinned ? tx("Unpin model") : tx("Pin model")}
-                          aria-pressed={pinned}
                           title={pinned ? tx("Unpin model") : tx("Pin model")}
+                          aria-label={pinned ? tx("Unpin model") : tx("Pin model")}
+                          pressed={pinned}
                           onClick={() => togglePinnedModel(raw.value)}
-                        >
-                          <Icon name="pin" size={12} />
-                        </button>
+                        />
                       )}
                     </>
                   );
@@ -913,9 +913,15 @@ function ModelRefreshFooter({ refreshing, retryAtMs, error, onRefresh }: ModelRe
           {tx`Could not refresh models: ${error}`}
         </p>
       )}
-      <button type="button" className={styles.refreshModels} disabled={refreshing || coolingDown} onClick={onRefresh}>
+      <Button
+        variant="ghost"
+        size="small"
+        className={styles.refreshModels}
+        disabled={refreshing || coolingDown}
+        onClick={onRefresh}
+      >
         {refreshing ? tx("Refreshing…") : coolingDown ? tx`Refresh in ${remaining}s` : tx("Refresh models")}
-      </button>
+      </Button>
     </div>
   );
 }

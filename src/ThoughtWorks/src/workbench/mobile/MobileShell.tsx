@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import clsx from "clsx";
 import { useShallow } from "zustand/react/shallow";
-import { Icon } from "dishui/host";
+import { Icon, IconButton } from "dishui/host";
 import { T } from "@/ui";
 import { backFromPopup } from "@/ui/popupState";
 import { tx } from "@/platform/i18n";
@@ -342,9 +342,14 @@ export function MobileShell() {
       {nav ? (
         // A tool window at a sub-page: the top bar is its navigation bar.
         <header className={clsx(styles.appBar, styles.navBar)}>
-          <button type="button" className={styles.iconButton} aria-label={tx("Back")} onClick={nav.back}>
-            <Icon name="chevron-left" size={22} />
-          </button>
+          <IconButton
+            icon="chevron-left"
+            size="large"
+            iconSize={22}
+            className={styles.iconButton}
+            title="Back"
+            onClick={nav.back}
+          />
           <div className={styles.navTitle}>
             <span className={styles.navTitleText}>{nav.title}</span>
             {nav.detail && <span className={styles.navDetail}>{nav.detail}</span>}
@@ -354,30 +359,35 @@ export function MobileShell() {
       ) : (
         <header className={styles.appBar}>
           {offBar || returnTo ? (
-            <button type="button" className={styles.iconButton} aria-label={tx("Back")} onClick={back}>
-              <Icon name="chevron-left" size={22} />
-            </button>
+            <IconButton
+              icon="chevron-left"
+              size="large"
+              iconSize={22}
+              className={styles.iconButton}
+              title="Back"
+              onClick={back}
+            />
           ) : null}
           <div className={styles.switchers}>
             <ProjectButton />
             {branchWidget ? <TitleItem item={branchWidget} /> : <VcsFallback />}
           </div>
-          <button
-            type="button"
+          <IconButton
+            icon="search"
+            size="large"
+            iconSize={20}
             className={styles.iconButton}
-            aria-label={tx("Search Everywhere")}
+            title="Search Everywhere"
             onClick={() => void executeAction("navigate.searchEverywhere")}
-          >
-            <Icon name="search" size={20} />
-          </button>
-          <button
-            type="button"
+          />
+          <IconButton
+            icon="settings"
+            size="large"
+            iconSize={20}
             className={styles.iconButton}
-            aria-label={tx("Settings")}
+            title="Settings"
             onClick={() => void executeAction("file.settings")}
-          >
-            <Icon name="settings" size={20} />
-          </button>
+          />
         </header>
       )}
       {page === "git" && <GitSwitcher windows={windows} view={gitView} />}

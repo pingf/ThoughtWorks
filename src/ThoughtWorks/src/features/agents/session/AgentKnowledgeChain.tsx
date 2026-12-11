@@ -9,6 +9,7 @@ import {
   ExecutionTrace,
   formatTraceDuration,
   Icon,
+  IconButton,
   InferenceChain,
   type ExecutionTraceStep,
   type InferenceChainNode,
@@ -53,8 +54,9 @@ export function AgentKnowledgeChainButton({
   const wikiCount = trace.wikiPages.length;
   const hasCounts = memCount > 0 || wikiCount > 0;
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
+      size="small"
       className={clsx(styles.trigger, hasCounts && styles.triggerActive)}
       disabled={disabled}
       title={tx("Inspect Memory & LLM Wiki inference chain for this conversation")}
@@ -84,7 +86,7 @@ export function AgentKnowledgeChainButton({
           )}
         </span>
       )}
-    </button>
+    </Button>
   );
 }
 
@@ -1163,15 +1165,15 @@ export function AgentKnowledgeChainDialog({
                 <T>Open LLM Wiki</T>
               </Button>
             )}
-            <button
-              type="button"
+            <IconButton
+              icon="close"
+              size="small"
+              iconSize={12}
               className={styles.floatingCloseBtn}
               aria-label={tx("Close full text")}
               title={tx("Close")}
               onClick={() => setFloatingOpen(false)}
-            >
-              <Icon name="close" size={12} />
-            </button>
+            />
           </div>
         </div>
         {payload.tags.length > 0 && (

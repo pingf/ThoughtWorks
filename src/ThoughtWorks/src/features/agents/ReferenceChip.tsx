@@ -14,7 +14,7 @@ import { tx, useTx } from "@/platform/i18n";
 import { call, commands } from "@/platform/ipc";
 import { isImagePath } from "@/platform/fileTypes";
 import { basename } from "@/platform/project";
-import { Icon } from "dishui/host";
+import { Icon, IconButton } from "dishui/host";
 import { copyText, fileIconName } from "@/ui";
 import { editorService } from "@/workbench/contributions";
 import {
@@ -508,9 +508,15 @@ function CodeCard({ info, body }: { info: string; body: string }) {
         <Icon name={icon} size={14} />
         <span className={styles.codeTitle}>{title}</span>
         <span className={styles.codeMeta}>{lineCount(lines.length, t)}</span>
-        <button type="button" className={styles.codeCopy} aria-label={t("Copy")} onClick={() => void copyText(body)}>
-          <Icon name="copy" size={12} />
-        </button>
+        <IconButton
+          icon="copy"
+          size="small"
+          iconSize={12}
+          className={styles.codeCopy}
+          title={t("Copy")}
+          aria-label={t("Copy")}
+          onClick={() => void copyText(body)}
+        />
       </div>
       <pre ref={code} className={clsx(styles.codeBody, !open && styles.codeFaded)} />
       {more > 0 && (

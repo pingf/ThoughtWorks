@@ -15,7 +15,7 @@ import {
 import { executeAction } from "@/platform/actions";
 import { formatMessage } from "@/platform/i18n";
 import { T, type IconName } from "@/ui";
-import { Icon, IconButton, Popup, SearchField, Toggle } from "dishui/host";
+import { Button, Icon, IconButton, Popup, SearchField, Toggle } from "dishui/host";
 import styles from "./SessionPicker.module.css";
 
 export interface PickerAnchor {
@@ -135,9 +135,10 @@ export function SessionPicker({
   return (
     <>
       {!externalAnchor && (
-        <button
+        <Button
           ref={trigger}
-          type="button"
+          variant="ghost"
+          size="small"
           disabled={disabled}
           className={styles.trigger}
           title={formatMessage(counts.overrides > 0 ? triggerTitles.withOverrides : triggerTitles.plain, {
@@ -154,7 +155,7 @@ export function SessionPicker({
           <span className={styles.triggerLabel}>{brand}</span>
           <span className={styles.triggerCount}>{countLabel}</span>
           {counts.overrides > 0 && <span className={styles.overrideDot} aria-hidden />}
-        </button>
+        </Button>
       )}
 
       <Popup
@@ -178,9 +179,9 @@ export function SessionPicker({
           <span className={styles.title}>{popupTitle}</span>
           <div className={styles.headerActions}>
             {counts.overrides > 0 && (
-              <button type="button" className={styles.resetBtn} onClick={onReset}>
+              <Button variant="ghost" size="small" className={styles.resetBtn} onClick={onReset}>
                 <T>Reset</T>
-              </button>
+              </Button>
             )}
             <IconButton
               icon="settings"

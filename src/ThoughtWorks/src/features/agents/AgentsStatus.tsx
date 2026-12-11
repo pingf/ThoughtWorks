@@ -1,7 +1,7 @@
 /** Status bar widget: tasks waiting for the user / running, plus active scheduler host popover. */
 import { useRef, useState } from "react";
 import { useTx } from "@/platform/i18n";
-import { Button, Icon, Popup, Spinner } from "dishui/host";
+import { BarButton, Button, Icon, Popup, Spinner } from "dishui/host";
 import { T } from "@/ui";
 import { notifications } from "@/workbench/contributions";
 import {
@@ -46,7 +46,7 @@ export function AgentsStatus() {
   return (
     <>
       {hasTasks && (
-        <button type="button" className={styles.statusItem} onClick={() => target && openTask(target.id)}>
+        <BarButton variant="status" className={styles.statusItem} onClick={() => target && openTask(target.id)}>
           {input.length > 0 && (
             <span className={styles.statusPart}>
               <Icon name="warning" size={13} />
@@ -77,13 +77,13 @@ export function AgentsStatus() {
               {unseen.length} <T>unread</T>
             </span>
           )}
-        </button>
+        </BarButton>
       )}
       {hasSchedules && (
         <>
-          <button
+          <BarButton
             ref={schedulerBtnRef}
-            type="button"
+            variant="status"
             className={styles.statusItem}
             data-testid="status-scheduler-button"
             aria-haspopup="dialog"
@@ -102,7 +102,7 @@ export function AgentsStatus() {
                 </>
               )}
             </span>
-          </button>
+          </BarButton>
           <Popup
             open={popoverOpen}
             anchor={schedulerBtnRef}

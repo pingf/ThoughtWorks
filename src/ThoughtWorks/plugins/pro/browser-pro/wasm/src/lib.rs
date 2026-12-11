@@ -1,31 +1,17 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, Utc};
-use ed25519_dalek::{Signature, VerifyingKey};
-use serde::Deserialize;
 use serde_json::{Value, json};
 use thoughtworks_plugin::host;
 use thoughtworks_plugin::views::{Body, View, ViewEvent, Viewport, Views};
 use thoughtworks_plugin::{Error, Invocation, Plugin, register_plugin};
+use tw_license::{DEFAULT_PRODUCT, LicenseError, LicensePayload as License, VerifyOptions, verify_license};
 
 const VIEW: &str = "browser";
 const PUBLIC_KEY: &str = include_str!("../../license.pub");
-const MAX_LICENSE_BYTES: usize = 8192;
 
 #[derive(Default)]
 struct BrowserPro;
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct License {
-    v: u32,
-    product: String,
-    licensee: String,
-    issued_at: String,
-    expires_at: String,
-    device: Option<String>,
-}
 
 fn license_path() -> Result<String, Error> {
     Ok(format!("{}/license.twlic", host::fs::plugin_dir()?))
@@ -37,40 +23,16 @@ fn now() -> Result<DateTime<Utc>, &'static str> {
 }
 
 fn verify(token: &str, public: &str, now: DateTime<Utc>) -> Result<License, &'static str> {
-    if token.len() > MAX_LICENSE_BYTES {
-        return Err("The license file is too large");
-    }
-    let raw_key: [u8; 32] = URL_SAFE_NO_PAD
-        .decode(public.trim())
-        .ok()
-        .and_then(|key| key.try_into().ok())
-        .ok_or("The license public key is unconfigured")?;
-    let key = VerifyingKey::from_bytes(&raw_key).map_err(|_| "The license public key is invalid")?;
-    let (payload, signature) = token.split_once('.').ok_or("Invalid license format")?;
-    let bytes = URL_SAFE_NO_PAD.decode(payload).map_err(|_| "Invalid license format")?;
-    let signature = URL_SAFE_NO_PAD.decode(signature).map_err(|_| "Invalid license format")?;
-    let signature = Signature::try_from(signature.as_slice()).map_err(|_| "Invalid license signature")?;
-    key.verify_strict(&bytes, &signature).map_err(|_| "Invalid license signature")?;
-
-    let license: License = serde_json::from_slice(&bytes).map_err(|_| "Invalid license content")?;
-    if license.v != 1
-        || license.product != "thoughtworks.browser-pro"
-        || license.licensee.trim().is_empty()
-        || license.device.as_ref().is_some_and(|device| {
-            device.len() != 64 || !device.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-        })
-    {
-        return Err("Invalid Browser Pro license");
-    }
-    let issued = DateTime::parse_from_rfc3339(&license.issued_at).map_err(|_| "Invalid issue date")?;
-    let expires = DateTime::parse_from_rfc3339(&license.expires_at).map_err(|_| "Invalid expiry date")?;
-    if issued > now || expires <= issued {
-        return Err("Invalid license validity period");
-    }
-    if expires <= now {
-        return Err("The license has expired");
-    }
-    Ok(license)
+    verify_license(token, public, now, VerifyOptions::without_device(Some(DEFAULT_PRODUCT))).map_err(|err| match err {
+        LicenseError::TooLarge => "The license file is too large",
+        LicenseError::Unconfigured => "The license public key is unconfigured",
+        LicenseError::Missing | LicenseError::Empty | LicenseError::Format => "Invalid license format",
+        LicenseError::Signature => "Invalid license signature",
+        LicenseError::Content | LicenseError::WrongProduct { .. } => "Invalid Browser Pro license",
+        LicenseError::Period => "Invalid license validity period",
+        LicenseError::Expired { .. } => "The license has expired",
+        LicenseError::DeviceMismatch => "The license belongs to another device",
+    })
 }
 
 fn verify_device(token: &str) -> Result<(), &'static str> {

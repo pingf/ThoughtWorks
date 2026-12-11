@@ -1057,15 +1057,15 @@ export function ThoughtMemoryExplorer({
                         </Button>
                       </>
                     )}
-                    <button
-                      type="button"
+                    <IconButton
+                      icon="close"
+                      size="small"
+                      iconSize={12}
                       className={styles.chainFloatingCloseBtn}
                       aria-label={tx("Close full text")}
                       title={tx("Close")}
                       onClick={() => setChainFloatingOpen(false)}
-                    >
-                      <Icon name="close" size={12} />
-                    </button>
+                    />
                   </div>
                 </div>
                 <div className={styles.chainFloatingBody}>
@@ -1140,8 +1140,10 @@ export function ThoughtMemoryExplorer({
                           <span className={styles.cardAge} title={formatTimestamp(item.updatedMs)}>
                             {formatAge(item.updatedMs)}
                           </span>
-                          <button
-                            type="button"
+                          <IconButton
+                            icon="open-external"
+                            size="small"
+                            iconSize={11}
                             className={styles.cardDetailBtn}
                             title={tx("View full read-only details")}
                             aria-label={tx("View full read-only details")}
@@ -1151,9 +1153,7 @@ export function ThoughtMemoryExplorer({
                               setSelectedUid(uid);
                               setDetailDialogUid(uid);
                             }}
-                          >
-                            <Icon name="open-external" size={11} />
-                          </button>
+                          />
                         </div>
                       </div>
                       {renderProvenance(item)}
@@ -1746,8 +1746,9 @@ export function ThoughtMemoryButton({ disabled = false }: { disabled?: boolean }
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        size="small"
         className={styles.trigger}
         disabled={disabled}
         title={tx("Explore and edit tiered shared memories (memory.duckdb)")}
@@ -1757,7 +1758,7 @@ export function ThoughtMemoryButton({ disabled = false }: { disabled?: boolean }
         <span>
           <T>Memory</T>
         </span>
-      </button>
+      </Button>
       <ThoughtMemoryExplorerDialog open={open} onClose={() => setOpen(false)} />
     </>
   );

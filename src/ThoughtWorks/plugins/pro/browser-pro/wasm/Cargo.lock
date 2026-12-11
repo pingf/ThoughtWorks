@@ -379,10 +379,19 @@ dependencies = [
 name = "tw-browser-pro"
 version = "0.1.2"
 dependencies = [
+ "chrono",
+ "openidea-plugin",
+ "serde_json",
+ "tw-license",
+]
+
+[[package]]
+name = "tw-license"
+version = "0.1.0"
+dependencies = [
  "base64",
  "chrono",
  "ed25519-dalek",
- "openidea-plugin",
  "serde",
  "serde_json",
 ]

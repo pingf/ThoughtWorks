@@ -8,7 +8,6 @@
  */
 import { useRef, useState, type RefObject } from "react";
 import { Button, IconButton, Spinner, showContextMenu, type MenuItem } from "dishui/host";
-import { Icon } from "dishui/host";
 import { useTx } from "@/platform/i18n";
 import type { GHPRMergeabilityState, GHPullRequest, GHPullRequestRequestedReviewer } from "../api/types";
 import * as ops from "../data/operations";
@@ -146,10 +145,12 @@ export function ReviewActions(props: {
           >
             {MERGE_METHOD_LABEL[methods.main]}
           </Button>
-          <button
-            type="button"
+          <IconButton
+            icon="chevron-down"
+            size="small"
+            iconSize={12}
             className={styles.optionArrow}
-            aria-label={tx("More merge options")}
+            title="More merge options"
             aria-haspopup="menu"
             onClick={(e) => {
               const r = e.currentTarget.parentElement!.getBoundingClientRect();
@@ -162,9 +163,7 @@ export function ReviewActions(props: {
                 })),
               );
             }}
-          >
-            <Icon name="chevron-down" size={12} />
-          </button>
+          />
         </span>
       )}
       <IconButton ref={more} icon="more-horizontal" title="More Actions" className={styles.more} onClick={showMore} />

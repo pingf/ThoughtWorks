@@ -20,7 +20,6 @@ base64 = "0.22"
 chromiumoxide_cdp = "0.9"
 chromiumoxide_types = "0.9"
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
-ed25519-dalek = { version = "3", default-features = false }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 md-5 = "0.11"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json", "http2"] }
@@ -28,6 +27,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-util", "io-std", "sync", "time", "net", "process", "fs"] }
+tw-license = { path = "../../../../../packages/tw-license" }
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [target.'cfg(unix)'.dependencies]

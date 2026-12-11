@@ -3,3 +3,9 @@
 # An explicitly exported MACOSX_DEPLOYMENT_TARGET still wins.
 [env]
 MACOSX_DEPLOYMENT_TARGET = "12.3"
+
+# Share compiled artifacts across all Rust workspaces in this monorepo.
+# Relative paths in .cargo/config.toml resolve from the parent directory of `.cargo/`.
+[build]
+target-dir = "../../.cargo-target"
+

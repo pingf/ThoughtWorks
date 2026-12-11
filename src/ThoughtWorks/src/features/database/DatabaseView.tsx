@@ -13,6 +13,7 @@ import { setContext } from "@/platform/context";
 import { useIconRowHeight } from "@/ui/iconAppearance";
 import { shortcutLabel } from "@/platform/keymap";
 import {
+  BarButton,
   Button,
   EmptyState,
   HighlightedText,
@@ -23,7 +24,6 @@ import {
   Toolbar,
   Tree,
   showContextMenu,
-  tooltipAttrs,
   type TreeHandle,
 } from "dishui/host";
 import { T } from "@/ui";
@@ -906,16 +906,17 @@ function DatabaseToolbar() {
       <IconButton {...button} icon="db-console" action="db.jumpToConsole" disabled={!target} />
       <IconButton {...button} icon="db-table" action="db.editData" disabled={!table} />
       {/* IDEA labels this one with text. */}
-      <button
-        type="button"
+      <BarButton
+        variant="status"
         className={styles.textTool}
         aria-label={tx("Go to DDL")}
+        tooltip="Go to DDL"
+        shortcut={shortcutLabel("db.goToDdl")}
         disabled={!table}
         onClick={() => void executeAction("db.goToDdl")}
-        {...tooltipAttrs("Go to DDL", shortcutLabel("db.goToDdl"))}
       >
         <T>DDL</T>
-      </button>
+      </BarButton>
     </Toolbar>
   );
 }

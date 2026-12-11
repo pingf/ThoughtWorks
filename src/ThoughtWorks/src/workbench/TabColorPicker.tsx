@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { create } from "zustand";
 import { useTx } from "@/platform/i18n";
-import { Popup } from "dishui/host";
+import { Button, Popup } from "dishui/host";
 import { projectColorIndex, projectColorSlotVars } from "./projectColor";
 import { setTabColorOverride, tabColorOverride } from "./tabColors";
 import styles from "./TabColorPicker.module.css";
@@ -122,8 +122,9 @@ function Panel({ target }: { target: TabColorTarget }) {
             if (HEX_COLOR.test(e.target.value)) apply(e.target.value.toLowerCase());
           }}
         />
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="small"
           className={styles.reset}
           onClick={() => {
             apply(null);
@@ -131,7 +132,7 @@ function Panel({ target }: { target: TabColorTarget }) {
           }}
         >
           {tx("Reset to Default")}
-        </button>
+        </Button>
       </div>
     </Popup>
   );

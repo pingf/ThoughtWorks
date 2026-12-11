@@ -369,19 +369,19 @@ function ListPopup({ popup }: { popup: Extract<LspPopup, { kind: "list" }> }) {
                   {item.detail && <span className={styles.detail}>{item.detail}</span>}
                   {!copyPath && shortcut}
                   {item.submenu?.length ? (
-                    <button
-                      type="button"
+                    <IconButton
+                      icon="chevron-right"
+                      size="small"
+                      iconSize={14}
                       tabIndex={-1}
                       className={styles.subArrow}
-                      aria-label={`${item.label} options`}
+                      title={tx`${item.label} options`}
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={(e) => {
                         e.stopPropagation();
                         openSub(item, e.currentTarget.closest('[role="option"]'));
                       }}
-                    >
-                      <Icon name="chevron-right" size={14} />
-                    </button>
+                    />
                   ) : null}
                 </div>
               );

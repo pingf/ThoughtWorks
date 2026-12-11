@@ -166,6 +166,10 @@ jobs:
         if: runner.os == 'Windows'
         shell: bash
         run: echo 'CARGO_TARGET_DIR=C:/tw-target' >> "$GITHUB_ENV"
+      - name: Default Cargo target dir (GitHub-hosted)
+        if: runner.environment != 'self-hosted' && runner.os != 'Windows'
+        shell: bash
+        run: '[ -n "${CARGO_TARGET_DIR:-}" ] || echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/src/ThoughtWorks/target" >> "$GITHUB_ENV"'
       - name: Enable x64 execution on Apple Silicon
         if: runner.os == 'macOS' && matrix.target == 'x86_64-apple-darwin'
         run: if [ "$(uname -m)" = arm64 ]; then softwareupdate --install-rosetta --agree-to-license; fi
@@ -175,7 +179,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-          cache-dependency-path: src/ThoughtWorks/pnpm-lock.yaml
+          cache-dependency-path: pnpm-lock.yaml
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: "${{ matrix.target }}" }
       - uses: mozilla-actions/sccache-action@v0.0.9
@@ -188,7 +192,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --filter thoughtworks...
       # The installer bundles this target's DuckDB extensions (bundle.resources): `pnpm tauri build
       # --target` fetches exactly those (scripts/tauri.ts), into the cache below on a miss.
       - uses: actions/cache@v4
@@ -339,6 +343,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with: { ref: "${{ env.TAG }}" }
+      - name: Default Cargo target dir (GitHub-hosted)
+        if: runner.environment != 'self-hosted'
+        shell: bash
+        run: '[ -n "${CARGO_TARGET_DIR:-}" ] || echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/src/ThoughtWorks/target" >> "$GITHUB_ENV"'
       - name: Enable x64 execution on Apple Silicon
         if: runner.os == 'macOS' && matrix.target == 'x86_64-apple-darwin'
         run: if [ "$(uname -m)" = arm64 ]; then softwareupdate --install-rosetta --agree-to-license; fi
@@ -477,6 +485,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.key.outputs.skip != 'true'
         with: { ref: "${{ env.TAG }}", persist-credentials: false }
+      - name: Default Cargo target dir (GitHub-hosted)
+        if: steps.key.outputs.skip != 'true' && runner.environment != 'self-hosted'
+        shell: bash
+        run: '[ -n "${CARGO_TARGET_DIR:-}" ] || echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/src/ThoughtWorks/target" >> "$GITHUB_ENV"'
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         if: steps.key.outputs.skip != 'true'
         with: { targets: wasm32-wasip2 }

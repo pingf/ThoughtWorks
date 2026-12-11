@@ -1,0 +1,326 @@
+{
+  "description": "Shared deterministic Ed25519 license test vectors for tw-license (Rust) and scripts/license.ts (TypeScript). Uses synthetic test seeds ONLY — never real production keys.",
+  "schemaVersion": 1,
+  "defaultProduct": "thoughtworks.browser-pro",
+  "keys": {
+    "primary": {
+      "seedHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "pkcs8Pem": "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f\n-----END PRIVATE KEY-----\n",
+      "publicKeyBase64Url": "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg"
+    },
+    "secondary": {
+      "seedHex": "1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100",
+      "pkcs8Pem": "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIB8eHRwbGhkYFxYVFBMSERAPDg0MCwoJCAcGBQQDAgEA\n-----END PRIVATE KEY-----\n",
+      "publicKeyBase64Url": "cSZR9FC6BbY4mLme9fe6RWMujiUn9_cVzWcexAJMxR4"
+    }
+  },
+  "issueVectors": [
+    {
+      "name": "days_basic",
+      "product": "thoughtworks.browser-pro",
+      "licensee": "Acme Studio",
+      "days": 30,
+      "until": null,
+      "device": null,
+      "now": "2026-11-30T13:00:00.000Z",
+      "canonicalPayloadJson": "{\"v\":1,\"product\":\"thoughtworks.browser-pro\",\"licensee\":\"Acme Studio\",\"issuedAt\":\"2026-11-30T13:00:00.000Z\",\"expiresAt\":\"2026-12-30T13:00:00.000Z\"}",
+      "expectedPayload": {
+        "v": 1,
+        "product": "thoughtworks.browser-pro",
+        "licensee": "Acme Studio",
+        "issuedAt": "2026-11-30T13:00:00.000Z",
+        "expiresAt": "2026-12-30T13:00:00.000Z"
+      },
+      "expectedToken": "eyJ2IjoxLCJwcm9kdWN0IjoidGhvdWdodHdvcmtzLmJyb3dzZXItcHJvIiwibGljZW5zZWUiOiJBY21lIFN0dWRpbyIsImlzc3VlZEF0IjoiMjAyNi0xMS0zMFQxMzowMDowMC4wMDBaIiwiZXhwaXJlc0F0IjoiMjAyNi0xMi0zMFQxMzowMDowMC4wMDBaIn0.kJo--gRAOTboZnhfior5FqOqHgg6roiy_LkOeTmTyFqA5O7X36FaZ7FKJEAXrOdD6DX7YxcQmZmS3QyhpTGvCA"
+    },
+    {
+      "name": "days_device_bound_millis",
+      "product": "thoughtworks.browser-pro",
+      "licensee": "Enterprise Lab",
+      "days": 90,
+      "until": null,
+      "device": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "now": "2026-11-30T13:00:00.500Z",
+      "canonicalPayloadJson": "{\"v\":1,\"product\":\"thoughtworks.browser-pro\",\"licensee\":\"Enterprise Lab\",\"issuedAt\":\"2026-11-30T13:00:00.500Z\",\"expiresAt\":\"2027-02-28T13:00:00.500Z\",\"device\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+      "expectedPayload": {
+        "v": 1,
+        "product": "thoughtworks.browser-pro",
+        "licensee": "Enterprise Lab",
+        "issuedAt": "2026-11-30T13:00:00.500Z",
+        "expiresAt": "2027-02-28T13:00:00.500Z",
+        "device": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expectedToken": "eyJ2IjoxLCJwcm9kdWN0IjoidGhvdWdodHdvcmtzLmJyb3dzZXItcHJvIiwibGljZW5zZWUiOiJFbnRlcnByaXNlIExhYiIsImlzc3VlZEF0IjoiMjAyNi0xMS0zMFQxMzowMDowMC41MDBaIiwiZXhwaXJlc0F0IjoiMjAyNy0wMi0yOFQxMzowMDowMC41MDBaIiwiZGV2aWNlIjoiYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSJ9.GpQxpQScy6jqGQ4C4YN6JsEuAb8IolrE7efmwdKcmklaCUzAgGYWxwHNL9RRspFhG8PIDyJPg3QQHiUMHyZtAg"
+    },
+    {
+      "name": "until_date_utc_end_of_day_unicode",
+      "product": "thoughtworks.browser-pro",
+      "licensee": "Unicode 团队 🚀",
+      "days": null,
+      "until": "2027-12-31",
+      "device": null,
+      "now": "2026-11-30T13:00:00.000Z",
+      "canonicalPayloadJson": "{\"v\":1,\"product\":\"thoughtworks.browser-pro\",\"licensee\":\"Unicode 团队 🚀\",\"issuedAt\":\"2026-11-30T13:00:00.000Z\",\"expiresAt\":\"2028-01-01T00:00:00.000Z\"}",
+      "expectedPayload": {
+        "v": 1,
+        "product": "thoughtworks.browser-pro",
+        "licensee": "Unicode 团队 🚀",
+        "issuedAt": "2026-11-30T13:00:00.000Z",
+        "expiresAt": "2028-01-01T00:00:00.000Z"
+      },
+      "expectedToken": "eyJ2IjoxLCJwcm9kdWN0IjoidGhvdWdodHdvcmtzLmJyb3dzZXItcHJvIiwibGljZW5zZWUiOiJVbmljb2RlIOWboumYnyDwn5qAIiwiaXNzdWVkQXQiOiIyMDI2LTExLTMwVDEzOjAwOjAwLjAwMFoiLCJleHBpcmVzQXQiOiIyMDI4LTAxLTAxVDAwOjAwOjAwLjAwMFoifQ.JDTGmY9XUfphgmi-uv_G4IgnKyQdvFN1cVEAq43DiRLxw7p3DQmP52ZP_DTb30GhtDtoX2Nkq_8toaYkR31jCw"
+    }
+  ],
+  "verifyVectors": [
+    {
+      "name": "valid_at_issued_exact",
+      "token": "eyJ2IjoxLCJwcm9kdWN0IjoidGhvdWdodHdvcmtzLmJyb3dzZXItcHJvIiwibGljZW5zZWUiOiJBY21lIFN0dWRpbyIsImlzc3VlZEF0IjoiMjAyNi0xMS0zMFQxMzowMDowMC4wMDBaIiwiZXhwaXJlc0F0IjoiMjAyNi0xMi0zMFQxMzowMDowMC4wMDBaIn0.kJo--gRAOTboZnhfior5FqOqHgg6roiy_LkOeTmTyFqA5O7X36FaZ7FKJEAXrOdD6DX7YxcQmZmS3QyhpTGvCA",
+      "publicKey": "primary",
+      "now": "2026-11-30T13:00:00.000Z",
+      "device": null,
+      "expected": "valid",
+      "expectedStrict": "valid",
+      "expectedLicensee": "Acme Studio"
+    },
+    {
+      "name": "valid_1ms_before_expiry",
+      "token": "eyJ2IjoxLCJwcm9kdWN0IjoidGhvdWdodHdvcmtzLmJyb3dzZXItcHJvIiwibGljZW5zZWUiOiJBY21lIFN0dWRpbyIsImlzc3VlZEF0IjoiMjAyNi0xMS0zMFQxMzowMDowMC4wMDBaIiwiZXhwaXJlc0F0IjoiMjAyNi0xMi0zMFQxMzowMDowMC4wMDBaIn0.kJo--gRAOTboZnhfior5FqOqHgg6roiy_LkOeTmTyFqA5O7X36FaZ7FKJEAXrOdD6DX7YxcQmZmS3QyhpTGvCA",
+      "publicKey": "primary",
+      "now": "2026-12-30T12:59:59.999Z",
+      "device": null,
+      "expected": "valid",
+      "expectedStrict": "valid",
+      "expectedLicensee": "Acme Studio"
+    },
+    {
+      "name": "valid_with_surrounding_whitespace",
+      "token": "\n  eyJ2IjoxLCJwcm9kdWN0IjoidGhvdWdodHdvcmtzLmJyb3dzZXItcHJvIiwibGljZW5zZWUiOiJBY21lIFN0dWRpbyIsImlzc3VlZEF0IjoiMjAyNi0xMS0zMFQxMzowMDowMC4wMDBaIiwiZXhwaXJlc0F0IjoiMjAyNi0xMi0zMFQxMzowMDowMC4wMDBaIn0.kJo--gRAOTboZnhfior5FqOqHgg6roiy_LkOeTmTyFqA5O7X36FaZ7FKJEAXrOdD6DX7YxcQmZmS3QyhpTGvCA\r\n",
+      "publicKey": "primary",
+      "now": "2026-12-01T00:00:00.000Z",
+      "device": null,
+      "expected": "valid",
+      "expectedStrict": "valid",
+      "expectedLicensee": "Acme Studio"
+    },
+    {
+      "name": "valid_until_last_ms_of_day",
+      "token": "eyJ2IjoxLCJwcm9kdWN0IjoidGhvdWdodHdvcmtzLmJyb3dzZXItcHJvIiwibGljZW5zZWUiOiJVbmljb2RlIOWboumYnyDwn5qAIiwiaXNzdWVkQXQiOiIyMDI2LTExLTMwVDEzOjAwOjAwLjAwMFoiLCJleHBpcmVzQXQiOiIyMDI4LTAxLTAxVDAwOjAwOjAwLjAwMFoifQ.JDTGmY9XUfphgmi-uv_G4IgnKyQdvFN1cVEAq43DiRLxw7p3DQmP52ZP_DTb30GhtDtoX2Nkq_8toaYkR31jCw",
+      "publicKey": "primary",
+      "now": "2027-12-31T23:59:59.999Z",
+      "device": null,
+      "expected": "valid",
+      "expectedStrict": "valid",
+      "expectedLicensee": "Unicode 团队 🚀"
+    },
+    {
+      "name": "valid_device_bound_matching",
+      "token": "eyJ2IjoxLCJwcm9kdWN0IjoidGhvdWdodHdvcmtzLmJyb3dzZXItcHJvIiwibGljZW5zZWUiOiJFbnRlcnByaXNlIExhYiIsImlzc3VlZEF0IjoiMjAyNi0xMS0zMFQxMzowMDowMC41MDBaIiwiZXhwaXJlc0F0IjoiMjAyNy0wMi0yOFQxMzowMDowMC41MDBaIiwiZGV2aWNlIjoiYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSJ9.GpQxpQScy6jqGQ4C4YN6JsEuAb8IolrE7efmwdKcmklaCUzAgGYWxwHNL9RRspFhG8PIDyJPg3QQHiUMHyZtAg",
+      "publicKey": "primary",
+      "now": "2026-12-01T00:00:00.000Z",
+      "device": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "expected": "valid",
+      "expectedStrict": "valid",
+      "expectedLicensee": "Enterprise Lab"
+    },
+    {
+      "name": "valid_device_bound_inspect_without_device_but_strict_rejects",
+      "token": "eyJ2IjoxLCJwcm9kdWN0IjoidGhvdWdodHdvcmtzLmJyb3dzZXItcHJvIiwibGljZW5zZWUiOiJFbnRlcnByaXNlIExhYiIsImlzc3VlZEF0IjoiMjAyNi0xMS0zMFQxMzowMDowMC41MDBaIiwiZXhwaXJlc0F0IjoiMjAyNy0wMi0yOFQxMzowMDowMC41MDBaIiwiZGV2aWNlIjoiYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSJ9.GpQxpQScy6jqGQ4C4YN6JsEuAb8IolrE7efmwdKcmklaCUzAgGYWxwHNL9RRspFhG8PIDyJPg3QQHiUMHyZtAg",
+      "publicKey": "primary",
+      "now": "2026-12-01T00:00:00.000Z",
+      "device": null,
+      "expected": "valid",
+      "expectedStrict": "device_mismatch",
+      "expectedLicensee": "Enterprise Lab"
+    },
+    {
+      "name": "valid_timezone_offset_timestamps",
+      "token": "eyJ2IjoxLCJwcm9kdWN0IjoidGhvdWdodHdvcmtzLmJyb3dzZXItcHJvIiwibGljZW5zZWUiOiJPZmZzZXQgQ28iLCJpc3N1ZWRBdCI6IjIwMjYtMTEtMzBUMjE6MDA6MDArMDg6MDAiLCJleHBpcmVzQXQiOiIyMDI2LTEyLTMwVDIxOjAwOjAwKzA4OjAwIn0.cbWi5CiAtT5dPwsbn8oGvTHmw04BU41TBtCjkB_VunBy2FmfZOC-LP-4dJSEveR97hYrEstfP_XCwarlOTfnBA",
+      "publicKey": "primary",
+      "now": "2026-12-01T00:00:00.000Z",
+      "device": null,
+      "expected": "valid",
+      "expectedStrict": "valid",
+      "expectedLicensee": "Offset Co"
+    },
+    {
+      "name": "reject_at_exact_expiry",
+      "token": "eyJ2IjoxLCJwcm9kdWN0IjoidGhvdWdodHdvcmtzLmJyb3dzZXItcHJvIiwibGljZW5zZWUiOiJBY21lIFN0dWRpbyIsImlzc3VlZEF0IjoiMjAyNi0xMS0zMFQxMzowMDowMC4wMDBaIiwiZXhwaXJlc0F0IjoiMjAyNi0xMi0zMFQxMzowMDowMC4wMDBaIn0.kJo--gRAOTboZnhfior5FqOqHgg6roiy_LkOeTmTyFqA5O7X36FaZ7FKJEAXrOdD6DX7YxcQmZmS3QyhpTGvCA",
+      "publicKey": "primary",
+      "now": "2026-12-30T13:00:00.000Z",
+      "device": null,
+      "expected": "expired",
+      "expectedStrict": "expired"
+    },
+    {
+      "name": "reject_until_at_next_midnight",
+      "token": "eyJ2IjoxLCJwcm9kdWN0IjoidGhvdWdodHdvcmtzLmJyb3dzZXItcHJvIiwibGljZW5zZWUiOiJVbmljb2RlIOWboumYnyDwn5qAIiwiaXNzdWVkQXQiOiIyMDI2LTExLTMwVDEzOjAwOjAwLjAwMFoiLCJleHBpcmVzQXQiOiIyMDI4LTAxLTAxVDAwOjAwOjAwLjAwMFoifQ.JDTGmY9XUfphgmi-uv_G4IgnKyQdvFN1cVEAq43DiRLxw7p3DQmP52ZP_DTb30GhtDtoX2Nkq_8toaYkR31jCw",
+      "publicKey": "primary",
+      "now": "2028-01-01T00:00:00.000Z",
+      "device": null,
+      "expected": "expired",
+      "expectedStrict": "expired"
+    },
+    {
+      "name": "reject_issued_in_future",
+      "token": "eyJ2IjoxLCJwcm9kdWN0IjoidGhvdWdodHdvcmtzLmJyb3dzZXItcHJvIiwibGljZW5zZWUiOiJBY21lIFN0dWRpbyIsImlzc3VlZEF0IjoiMjAyNi0xMS0zMFQxMzowMDowMC4wMDBaIiwiZXhwaXJlc0F0IjoiMjAyNi0xMi0zMFQxMzowMDowMC4wMDBaIn0.kJo--gRAOTboZnhfior5FqOqHgg6roiy_LkOeTmTyFqA5O7X36FaZ7FKJEAXrOdD6DX7YxcQmZmS3QyhpTGvCA",
+      "publicKey": "primary",
+      "now": "2026-11-30T12:59:59.999Z",
+      "device": null,
+      "expected": "period",
+      "expectedStrict": "period"
+    },
+    {
+      "name": "reject_expires_equals_issued",
+      "token": "eyJ2IjoxLCJwcm9kdWN0IjoidGhvdWdodHdvcmtzLmJyb3dzZXItcHJvIiwibGljZW5zZWUiOiJaZXJvIFdpbmRvdyIsImlzc3VlZEF0IjoiMjAyNi0xMS0zMFQxMzowMDowMC4wMDBaIiwiZXhwaXJlc0F0IjoiMjAyNi0xMS0zMFQxMzowMDowMC4wMDBaIn0.Ln16xKldNJbdtDm4oiS-v9Vdngo71BH6de0TbRTpb7XY0Kr9_aBz6JFmsTtfPPpfjktd9RoehnkEDUtNeTb2Ag",
+      "publicKey": "primary",
+      "now": "2026-11-30T13:00:00.000Z",
+      "device": null,
+      "expected": "period",
+      "expectedStrict": "period"
+    },
+    {
+      "name": "reject_expires_before_issued",
+      "token": "eyJ2IjoxLCJwcm9kdWN0IjoidGhvdWdodHdvcmtzLmJyb3dzZXItcHJvIiwibGljZW5zZWUiOiJJbnZlcnRlZCBXaW5kb3ciLCJpc3N1ZWRBdCI6IjIwMjYtMTItMTBUMDA6MDA6MDAuMDAwWiIsImV4cGlyZXNBdCI6IjIwMjYtMTItMDFUMDA6MDA6MDAuMDAwWiJ9.mRyGK8_5t99uqJB4f29zJpj7-s1SICcoRFjFS4ex4bGFTVgahmWD1QjCtCL57rAt1cmazVHtEONqnlABi-ViCQ",
+      "publicKey": "primary",
+      "now": "2026-12-15T00:00:00.000Z",
+      "device": null,
+      "expected": "period",
+      "expectedStrict": "period"
+    },
+    {
+      "name": "reject_invalid_calendar_date",
+      "token": "eyJ2IjoxLCJwcm9kdWN0IjoidGhvdWdodHdvcmtzLmJyb3dzZXItcHJvIiwibGljZW5zZWUiOiJCYWQgRGF0ZSIsImlzc3VlZEF0IjoiMjAyNi0xMS0zMFQxMzowMDowMFoiLCJleHBpcmVzQXQiOiIyMDI3LTAyLTMwVDAwOjAwOjAwWiJ9.m0x3cbLFKmp4vfLOIsQMCooYwyeJMkkKM7D1DNuMxvUmNoiNFZsi4XSzycDQlq0vSADw3Nh7ngeU-yjeQlJ2Dg",
+      "publicKey": "primary",
+      "now": "2026-12-01T00:00:00.000Z",
+      "device": null,
+      "expected": "period",
+      "expectedStrict": "period"
+    },
+    {
+      "name": "reject_wrong_device",
+      "token": "eyJ2IjoxLCJwcm9kdWN0IjoidGhvdWdodHdvcmtzLmJyb3dzZXItcHJvIiwibGljZW5zZWUiOiJFbnRlcnByaXNlIExhYiIsImlzc3VlZEF0IjoiMjAyNi0xMS0zMFQxMzowMDowMC41MDBaIiwiZXhwaXJlc0F0IjoiMjAyNy0wMi0yOFQxMzowMDowMC41MDBaIiwiZGV2aWNlIjoiYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSJ9.GpQxpQScy6jqGQ4C4YN6JsEuAb8IolrE7efmwdKcmklaCUzAgGYWxwHNL9RRspFhG8PIDyJPg3QQHiUMHyZtAg",
+      "publicKey": "primary",
+      "now": "2026-12-01T00:00:00.000Z",
+      "device": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "expected": "device_mismatch",
+      "expectedStrict": "device_mismatch"
+    },
+    {
+      "name": "reject_tampered_payload",
+      "token": "eyJ2IjoxLCJwcm9kdWN0IjoidGhvdWdodHdvcmtzLmJyb3dzZXItcHJvIiwibGljZW5zZWUiOiJNYWxsb3J5IExMQyIsImlzc3VlZEF0IjoiMjAyNi0xMS0zMFQxMzowMDowMC4wMDBaIiwiZXhwaXJlc0F0IjoiMjAyNi0xMi0zMFQxMzowMDowMC4wMDBaIn0.kJo--gRAOTboZnhfior5FqOqHgg6roiy_LkOeTmTyFqA5O7X36FaZ7FKJEAXrOdD6DX7YxcQmZmS3QyhpTGvCA",
+      "publicKey": "primary",
+      "now": "2026-12-01T00:00:00.000Z",
+      "device": null,
+      "expected": "signature",
+      "expectedStrict": "signature"
+    },
+    {
+      "name": "reject_tampered_signature",
+      "token": "eyJ2IjoxLCJwcm9kdWN0IjoidGhvdWdodHdvcmtzLmJyb3dzZXItcHJvIiwibGljZW5zZWUiOiJBY21lIFN0dWRpbyIsImlzc3VlZEF0IjoiMjAyNi0xMS0zMFQxMzowMDowMC4wMDBaIiwiZXhwaXJlc0F0IjoiMjAyNi0xMi0zMFQxMzowMDowMC4wMDBaIn0.kZo--gRAOTboZnhfior5FqOqHgg6roiy_LkOeTmTyFqA5O7X36FaZ7FKJEAXrOdD6DX7YxcQmZmS3QyhpTGvCA",
+      "publicKey": "primary",
+      "now": "2026-12-01T00:00:00.000Z",
+      "device": null,
+      "expected": "signature",
+      "expectedStrict": "signature"
+    },
+    {
+      "name": "reject_wrong_public_key",
+      "token": "eyJ2IjoxLCJwcm9kdWN0IjoidGhvdWdodHdvcmtzLmJyb3dzZXItcHJvIiwibGljZW5zZWUiOiJBY21lIFN0dWRpbyIsImlzc3VlZEF0IjoiMjAyNi0xMS0zMFQxMzowMDowMC4wMDBaIiwiZXhwaXJlc0F0IjoiMjAyNi0xMi0zMFQxMzowMDowMC4wMDBaIn0.kJo--gRAOTboZnhfior5FqOqHgg6roiy_LkOeTmTyFqA5O7X36FaZ7FKJEAXrOdD6DX7YxcQmZmS3QyhpTGvCA",
+      "publicKey": "secondary",
+      "now": "2026-12-01T00:00:00.000Z",
+      "device": null,
+      "expected": "signature",
+      "expectedStrict": "signature"
+    },
+    {
+      "name": "reject_wrong_version",
+      "token": "eyJ2IjoyLCJwcm9kdWN0IjoidGhvdWdodHdvcmtzLmJyb3dzZXItcHJvIiwibGljZW5zZWUiOiJGdXR1cmUgVjIiLCJpc3N1ZWRBdCI6IjIwMjYtMTEtMzBUMTM6MDA6MDAuMDAwWiIsImV4cGlyZXNBdCI6IjIwMjYtMTItMzBUMTM6MDA6MDAuMDAwWiJ9.7viXdFDMD_imWTWUE_tkPNHG8jF7WPW746G5ATKlQMlSvuvKLH63bTmexGQILV4CGPqP3vZAxkXGvfZr2T7vDA",
+      "publicKey": "primary",
+      "now": "2026-12-01T00:00:00.000Z",
+      "device": null,
+      "expected": "content",
+      "expectedStrict": "content"
+    },
+    {
+      "name": "reject_wrong_product",
+      "token": "eyJ2IjoxLCJwcm9kdWN0IjoidGhvdWdodHdvcmtzLm90aGVyLXBsdWdpbiIsImxpY2Vuc2VlIjoiV3JvbmcgUHJvZHVjdCIsImlzc3VlZEF0IjoiMjAyNi0xMS0zMFQxMzowMDowMC4wMDBaIiwiZXhwaXJlc0F0IjoiMjAyNi0xMi0zMFQxMzowMDowMC4wMDBaIn0.0du74il85whwJbb3MHlRzwEqvzsb69ppp034f2EFe-E3B8N_VAqtiKIj9ayFwZhGt9UgPE7U5WG554Ef8yL7Cw",
+      "publicKey": "primary",
+      "now": "2026-12-01T00:00:00.000Z",
+      "device": null,
+      "expected": "wrong_product",
+      "expectedStrict": "wrong_product"
+    },
+    {
+      "name": "reject_blank_licensee",
+      "token": "eyJ2IjoxLCJwcm9kdWN0IjoidGhvdWdodHdvcmtzLmJyb3dzZXItcHJvIiwibGljZW5zZWUiOiIgICAiLCJpc3N1ZWRBdCI6IjIwMjYtMTEtMzBUMTM6MDA6MDAuMDAwWiIsImV4cGlyZXNBdCI6IjIwMjYtMTItMzBUMTM6MDA6MDAuMDAwWiJ9.6eSNGWGBjY4-oORagSNdrZCXCkGMIAnaUH4Rr-fzOkymGgrWKpg0S8KRtZ5Zk6e4Jo5IOkFn3GFyPYIOSLMgDQ",
+      "publicKey": "primary",
+      "now": "2026-12-01T00:00:00.000Z",
+      "device": null,
+      "expected": "content",
+      "expectedStrict": "content"
+    },
+    {
+      "name": "reject_invalid_device_claim",
+      "token": "eyJ2IjoxLCJwcm9kdWN0IjoidGhvdWdodHdvcmtzLmJyb3dzZXItcHJvIiwibGljZW5zZWUiOiJCYWQgRGV2aWNlIiwiaXNzdWVkQXQiOiIyMDI2LTExLTMwVDEzOjAwOjAwLjAwMFoiLCJleHBpcmVzQXQiOiIyMDI2LTEyLTMwVDEzOjAwOjAwLjAwMFoiLCJkZXZpY2UiOiJOT1QtQS1WQUxJRC1TSEEyNTYtSEVYIn0.LJmqtYg1UiM0-Caj9vL9ZANhbJLi-AXt5XlM8RSoRTHrHgCqIQGVUl9fthhhSISmiNLD5QXDXYAgq1dFMFvQDw",
+      "publicKey": "primary",
+      "now": "2026-12-01T00:00:00.000Z",
+      "device": null,
+      "expected": "content",
+      "expectedStrict": "content"
+    },
+    {
+      "name": "reject_malformed_empty",
+      "token": "",
+      "publicKey": "primary",
+      "now": "2026-12-01T00:00:00.000Z",
+      "device": null,
+      "expected": "empty",
+      "expectedStrict": "empty"
+    },
+    {
+      "name": "reject_malformed_no_dot",
+      "token": "abc",
+      "publicKey": "primary",
+      "now": "2026-12-01T00:00:00.000Z",
+      "device": null,
+      "expected": "format",
+      "expectedStrict": "format"
+    },
+    {
+      "name": "reject_malformed_three_parts",
+      "token": "a.b.c",
+      "publicKey": "primary",
+      "now": "2026-12-01T00:00:00.000Z",
+      "device": null,
+      "expected": "format",
+      "expectedStrict": "format"
+    },
+    {
+      "name": "reject_malformed_non_base64url",
+      "token": "!!.??",
+      "publicKey": "primary",
+      "now": "2026-12-01T00:00:00.000Z",
+      "device": null,
+      "expected": "format",
+      "expectedStrict": "format"
+    },
+    {
+      "name": "reject_padded_base64url",
+      "token": "eyJ2IjoxLCJwcm9kdWN0IjoidGhvdWdodHdvcmtzLmJyb3dzZXItcHJvIiwibGljZW5zZWUiOiJBY21lIFN0dWRpbyIsImlzc3VlZEF0IjoiMjAyNi0xMS0zMFQxMzowMDowMC4wMDBaIiwiZXhwaXJlc0F0IjoiMjAyNi0xMi0zMFQxMzowMDowMC4wMDBaIn0==.kJo--gRAOTboZnhfior5FqOqHgg6roiy_LkOeTmTyFqA5O7X36FaZ7FKJEAXrOdD6DX7YxcQmZmS3QyhpTGvCA==",
+      "publicKey": "primary",
+      "now": "2026-12-01T00:00:00.000Z",
+      "device": null,
+      "expected": "format",
+      "expectedStrict": "format"
+    },
+    {
+      "name": "reject_non_json_signed_payload",
+      "token": "bm90LXZhbGlkLWpzb24.qSxzQjGGXH8H7AYuChFcpYrQvxoakpoVd3cQL9785CbXcr0hLtL65X1sOvPGXeVgqfkwveer9b72ARnQHS3rCw",
+      "publicKey": "primary",
+      "now": "2026-12-01T00:00:00.000Z",
+      "device": null,
+      "expected": "content",
+      "expectedStrict": "content"
+    }
+  ]
+}

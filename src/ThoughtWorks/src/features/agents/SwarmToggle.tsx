@@ -7,7 +7,7 @@ import clsx from "clsx";
 import { useEffect, useState } from "react";
 import { useTx } from "@/platform/i18n";
 import { useProject } from "@/platform/project";
-import { Icon, Select, tooltipAttrs } from "dishui/host";
+import { IconButton, Select, tooltipAttrs } from "dishui/host";
 import {
   setDraftSwarmMode,
   swarmAvailable,
@@ -136,18 +136,18 @@ export function SwarmToggle({
     );
   return (
     <>
-      <button
-        type="button"
+      <IconButton
+        icon="swarm"
+        size="small"
+        iconSize={14}
         className={clsx(styles.swarmButton, on && styles.swarmButtonActive)}
         aria-label={tx("Swarm")}
-        aria-pressed={on}
+        title={tip}
+        pressed={on}
         disabled={toggleDisabled}
         data-testid="swarm-toggle"
         onClick={() => onChange(!on)}
-        {...tooltipAttrs(tip)}
-      >
-        <Icon name="swarm" size={14} />
-      </button>
+      />
       {on && showMode && <SwarmModeSelect mode={modeProp} onModeChange={onModeChange} disabled={disabled} />}
     </>
   );

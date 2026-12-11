@@ -5,7 +5,7 @@
  * 3. Whether planned dataflow graphs require explicit user approval before execution.
  */
 import clsx from "clsx";
-import { Checkbox, Icon, IconButton, Input, Popup, Select, Spinner, Toggle, type SelectOption } from "dishui/host";
+import { Button, Checkbox, Icon, IconButton, Input, Popup, Select, Spinner, Toggle, type SelectOption } from "dishui/host";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   AgentConfigOption,
@@ -240,9 +240,10 @@ export function DispatchableAgentsPicker({
 
   return (
     <>
-      <button
+      <Button
         ref={triggerRef}
-        type="button"
+        variant="ghost"
+        size="small"
         disabled={disabled}
         className={clsx(styles.trigger, hasCustomization && styles.triggerActive)}
         title={formatMessage(tx("Dispatchable agents ({enabled}/{total}) and return constraints"), {
@@ -261,7 +262,7 @@ export function DispatchableAgentsPicker({
         </span>
         <span className={styles.triggerCount}>{countLabel}</span>
         {hasCustomization && <span className={styles.overrideDot} aria-hidden />}
-      </button>
+      </Button>
 
       <Popup
         open={open}
@@ -283,9 +284,9 @@ export function DispatchableAgentsPicker({
           </div>
           <div className={styles.headerActions}>
             {hasCustomization && (
-              <button type="button" className={styles.resetBtn} onClick={handleReset}>
+              <Button variant="ghost" size="small" className={styles.resetBtn} onClick={handleReset}>
                 <T>Reset</T>
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -445,15 +446,15 @@ export function DispatchableAgentsPicker({
                       </div>
                     </div>
                     <div className={styles.agentControls}>
-                      <button
-                        type="button"
+                      <IconButton
+                        icon={expanded ? "chevron-down" : "chevron-right"}
+                        size="small"
+                        iconSize={12}
                         className={styles.expandBtn}
-                        aria-label={formatMessage(tx("Configure {name}"), { name: p.name })}
+                        title={formatMessage(tx("Configure {name}"), { name: p.name })}
                         aria-expanded={expanded}
                         onClick={() => setExpandedAgentId(expanded ? null : p.id)}
-                      >
-                        <Icon name={expanded ? "chevron-down" : "chevron-right"} size={12} />
-                      </button>
+                      />
                       <Toggle
                         checked={enabled}
                         disabled={disabled || !p.installed}

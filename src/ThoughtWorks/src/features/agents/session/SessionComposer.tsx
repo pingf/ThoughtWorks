@@ -405,9 +405,9 @@ function ActivityBar({
           </div>
           {hasEdits && (
             <div className={styles.activityStripActions}>
-              <button type="button" className={styles.activityAction} onClick={onOpenChanges}>
+              <Button variant="ghost" size="small" className={styles.activityAction} onClick={onOpenChanges}>
                 <T>Review</T>
-              </button>
+              </Button>
             </div>
           )}
         </div>

@@ -9,7 +9,7 @@ import { executeAction, getAction } from "@/platform/actions";
 import { canOpenWithSystemApp } from "@/platform/fileManager";
 import { tx } from "@/platform/i18n";
 import { editorService, type EditorInput } from "@/workbench/contributions";
-import { IconButton } from "dishui/host";
+import { Button, IconButton } from "dishui/host";
 import { T } from "@/ui";
 import { binaryInput, formatDuration, formatSize, type MediaInputData } from "./fileKinds";
 import { loadMediaUncached, mediaMime } from "./previewMedia";
@@ -92,18 +92,24 @@ export function MediaViewer({ input }: { input: EditorInput }) {
         />
         <span className={styles.info}>{src ? details.join(" · ") : formatSize(size)}</span>
         <div className={styles.spacer} />
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="small"
           className={styles.textButton}
           onClick={() => void editorService().openInput(binaryInput(path, { size, binary: true, tooLarge: false }))}
         >
           <T>Open as Hex</T>
-        </button>
+        </Button>
         {/* The Project view's action: same shortcut, Search Everywhere entry and Restricted Mode error. */}
         {canOpenWithSystemApp() && getAction(OPEN_WITH_APP) && (
-          <button type="button" className={styles.textButton} onClick={() => void executeAction(OPEN_WITH_APP, path)}>
+          <Button
+            variant="ghost"
+            size="small"
+            className={styles.textButton}
+            onClick={() => void executeAction(OPEN_WITH_APP, path)}
+          >
             <T>Open in Associated Application</T>
-          </button>
+          </Button>
         )}
       </div>
       {error ? (

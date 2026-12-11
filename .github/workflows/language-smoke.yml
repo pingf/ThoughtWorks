@@ -49,8 +49,8 @@ on:
       - "src/ThoughtWorks/vite.config.ts"
       - "src/ThoughtWorks/tsconfig.json"
       - "src/ThoughtWorks/package.json"
-      - "src/ThoughtWorks/pnpm-lock.yaml"
-      - "src/ThoughtWorks/pnpm-workspace.yaml"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
       - "src/ThoughtWorks/patches/**"
       - ".github/workflows/language-smoke.yml"
       - ".github/tool-versions.env"
@@ -107,7 +107,7 @@ jobs:
           langs=""
           while read -r f; do
             case "$f" in
-              .github/workflows/language-smoke.yml | .github/tool-versions.env) langs="$all"; break ;;
+              .github/workflows/language-smoke.yml | .github/tool-versions.env | pnpm-lock.yaml | pnpm-workspace.yaml) langs="$all"; break ;;
               src/ThoughtWorks/*) f="${f#src/ThoughtWorks/}" ;;
               *) continue ;;
             esac
@@ -156,6 +156,10 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Default Cargo target dir (GitHub-hosted)
+        if: runner.environment != 'self-hosted'
+        shell: bash
+        run: '[ -n "${CARGO_TARGET_DIR:-}" ] || echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/src/ThoughtWorks/target" >> "$GITHUB_ENV"'
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: runner.environment != 'self-hosted'
@@ -222,7 +226,7 @@ jobs:
         with:
           node-version: 22
           cache: ${{ runner.environment != 'self-hosted' && 'pnpm' || '' }}
-          cache-dependency-path: src/ThoughtWorks/pnpm-lock.yaml
+          cache-dependency-path: pnpm-lock.yaml
           package-manager-cache: ${{ runner.environment != 'self-hosted' }}
       - if: matrix.language == 'typescript'
         run: npm install --global "@vtsls/language-server@$VTSLS" "typescript@$TYPESCRIPT"
@@ -291,7 +295,7 @@ jobs:
         working-directory: src/ThoughtWorks/crates/ide-host
         run: ../../smoke-bin/project_smoke --ignored --exact python_venv
 
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --filter thoughtworks...
       - run: pnpm smoke smoke/run.test.ts -t "^${{ matrix.language }}$"
       - run: pnpm smoke smoke/debug.test.ts -t "^${{ matrix.language }}$"
         # The IDE installs the debugger from GitHub releases: authenticated, against rate limits.

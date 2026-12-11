@@ -611,10 +611,10 @@ function ParallelComparisonBody({ batchId, fallbackTitle }: { batchId: string; f
 
         <div className={styles.headerRight}>
           {counts.needsInput > 0 && (
-            <button type="button" className={styles.attentionBtn} onClick={jumpToNeedsInput}>
+            <Button variant="ghost" size="small" className={styles.attentionBtn} onClick={jumpToNeedsInput}>
               <Icon name="warning" size={13} />
               <span>{tx`${counts.needsInput} needs input`}</span>
-            </button>
+            </Button>
           )}
           {counts.working > 0 && (
             <>

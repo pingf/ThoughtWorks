@@ -15,7 +15,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
 import type { AgentAccessInventory, AgentAccessToolItem } from "@/bindings";
 import { Popover } from "dishui";
-import { Button, Checkbox, Icon } from "dishui/host";
+import { Button, Checkbox, Icon, IconButton } from "dishui/host";
 import { T } from "@/platform/i18n/T";
 import { useTx } from "@/platform/i18n";
 import { call, commands } from "@/platform/ipc";
@@ -368,15 +368,15 @@ export function AgentToolAccessPanel({
                     aria-expanded={expanded}
                   >
                     <div className={styles.treeParent}>
-                      <button
-                        type="button"
+                      <IconButton
+                        icon={expanded ? "chevron-down" : "chevron-right"}
+                        size="small"
+                        iconSize={12}
                         className={styles.treeToggle}
-                        aria-label={expanded ? `Collapse ${group.label}` : `Expand ${group.label}`}
+                        title={expanded ? tx`Collapse ${group.label}` : tx`Expand ${group.label}`}
                         aria-expanded={expanded}
                         onClick={() => toggleGroupExpanded(group.key)}
-                      >
-                        <Icon name={expanded ? "chevron-down" : "chevron-right"} size={12} />
-                      </button>
+                      />
                       <Checkbox
                         checked={allSelected}
                         indeterminate={someSelected}
@@ -553,9 +553,10 @@ export function AgentToolAccessButton({
 
   return (
     <>
-      <button
+      <Button
         ref={triggerRef}
-        type="button"
+        variant="ghost"
+        size="small"
         className={styles.trigger}
         disabled={disabled}
         title={tx("Configure accessible tools, MCP servers, and skills for this agent")}
@@ -568,7 +569,7 @@ export function AgentToolAccessButton({
           <T>Tools</T>
         </span>
         {disabledCount > 0 && <span className={styles.triggerBadge}>-{disabledCount}</span>}
-      </button>
+      </Button>
       <Popover
         open={open}
         onClose={() => setOpen(false)}

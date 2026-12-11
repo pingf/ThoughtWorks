@@ -7,6 +7,7 @@ import { useTx, useTxTemplate } from "@/platform/i18n";
 import { useProject } from "@/platform/project";
 import { useWorkflowSettings } from "@/platform/workflowSettings";
 import {
+  Button,
   Dialog,
   DialogButtons,
   IconButton,
@@ -277,38 +278,46 @@ function SyncComparison({
             onClick={refresh}
           />
           <span className={styles.separator} />
-          <button
+          <Button
+            variant="ghost"
+            size="small"
             className={styles.filterButton}
             aria-label={tx("Show local-only files")}
             aria-pressed={showLocal}
             onClick={() => setShowLocal(!showLocal)}
           >
-            →
-          </button>
-          <button
+            <span>→</span>
+          </Button>
+          <Button
+            variant="ghost"
+            size="small"
             className={styles.filterButton}
             aria-label={tx("Show different files")}
             aria-pressed={showDifferent}
             onClick={() => setShowDifferent(!showDifferent)}
           >
-            ≠
-          </button>
-          <button
+            <span>≠</span>
+          </Button>
+          <Button
+            variant="ghost"
+            size="small"
             className={styles.filterButton}
             aria-label={tx("Show identical files")}
             aria-pressed={!sync.hideSame}
             onClick={() => patchSync({ hideSame: !sync.hideSame })}
           >
-            =
-          </button>
-          <button
+            <span>=</span>
+          </Button>
+          <Button
+            variant="ghost"
+            size="small"
             className={styles.filterButton}
             aria-label={tx("Show remote-only files")}
             aria-pressed={showRemote}
             onClick={() => setShowRemote(!showRemote)}
           >
-            ←
-          </button>
+            <span>←</span>
+          </Button>
           <span className={styles.separator} />
           <label className={styles.compareBy}>
             <T>Compare by:</T>

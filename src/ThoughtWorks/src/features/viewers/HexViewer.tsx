@@ -19,7 +19,7 @@ import { readFileRange } from "@/platform/binaryIpc";
 import { canOpenWithSystemApp } from "@/platform/fileManager";
 import { editorService, type EditorInput } from "@/workbench/contributions";
 import { T } from "@/platform/i18n/T";
-import { Icon } from "dishui/host";
+import { Button, Icon } from "dishui/host";
 import { formatSize, type BinaryInputData } from "./fileKinds";
 import {
   BYTES_PER_ROW,
@@ -236,19 +236,25 @@ export function HexViewer({ input }: { input: EditorInput }) {
           </span>
         )}
         {data?.binary === false && (
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="small"
             className={styles.textButton}
             onClick={() => void editorService().openFile(path, { asText: true })}
           >
             <T>Open as Text</T>
-          </button>
+          </Button>
         )}
         {/* The Project view's action: same shortcut, Search Everywhere entry and Restricted Mode error. */}
         {canOpenWithSystemApp() && getAction(OPEN_WITH_APP) && (
-          <button type="button" className={styles.textButton} onClick={() => void executeAction(OPEN_WITH_APP, path)}>
+          <Button
+            variant="ghost"
+            size="small"
+            className={styles.textButton}
+            onClick={() => void executeAction(OPEN_WITH_APP, path)}
+          >
             <T>Open in Associated Application</T>
-          </button>
+          </Button>
         )}
       </div>
       {error ? (

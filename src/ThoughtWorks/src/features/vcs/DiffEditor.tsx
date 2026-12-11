@@ -64,7 +64,7 @@ import { call, commands } from "@/platform/ipc";
 import { reducedMotion } from "@/platform/motion";
 import { bindingsFor, normalizeBinding, registerKeyClaim, shortcutLabel, strokeOf } from "@/platform/keymap";
 import { tx } from "@/platform/i18n";
-import { Button, Icon, IconButton, Select, Spinner, showContextMenu, type MenuItem } from "dishui/host";
+import { BarButton, Button, Icon, IconButton, Select, Spinner, showContextMenu, type MenuItem } from "dishui/host";
 import { T, isPopupOpen } from "@/ui";
 import { DiffFilesPopup } from "./DiffFilesPopup";
 import { useProject } from "@/platform/project";
@@ -2176,15 +2176,15 @@ function TwoPaneDiff({
                 onClick={() => file(-1)}
               />
               {position && (
-                <button
-                  type="button"
+                <BarButton
+                  variant="status"
                   className={styles.filesCounter}
                   aria-haspopup="dialog"
                   aria-expanded={!!filesAnchor}
                   onClick={(e) => setFilesAnchor(e.currentTarget)}
                 >
                   {position.count === 1 ? tx("1 file") : filesCounter(position.index + 1, position.count)}
-                </button>
+                </BarButton>
               )}
               {position && filesAnchor && input_.chain && (
                 <DiffFilesPopup

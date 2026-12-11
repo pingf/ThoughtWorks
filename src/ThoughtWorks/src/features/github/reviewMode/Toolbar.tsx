@@ -9,8 +9,7 @@ import { useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import clsx from "clsx";
 import { tx } from "@/platform/i18n";
-import { Icon } from "dishui/host";
-import { Menu, tooltipAttrs, type MenuItem } from "dishui/host";
+import { BarButton, Icon, IconButton, Menu, type MenuItem } from "dishui/host";
 import type { ReviewEditor } from "./editor";
 import { setEditorThreadsOption, setReviewModeEnabled, useReviewModeSettings } from "./settings";
 import { updateReviewBranch, useReviewBranch } from "./state";
@@ -53,37 +52,35 @@ export function ReviewModeToolbar({ editor }: { editor: ReviewEditor }) {
     <div className={styles.toolbar} role="toolbar" aria-label={tx("Review Mode")}>
       {shown && (
         <>
-          <button
-            type="button"
+          <IconButton
+            icon="arrow-up"
+            size="small"
+            iconSize={14}
             className={styles.button}
-            aria-label={tx("Previous Comment")}
-            {...tooltipAttrs(tx("Previous Comment"))}
+            title="Previous Comment"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => void editor.gotoComment(-1)}
-          >
-            <Icon name="arrow-up" size={14} />
-          </button>
-          <button
-            type="button"
+          />
+          <IconButton
+            icon="arrow-down"
+            size="small"
+            iconSize={14}
             className={styles.button}
-            aria-label={tx("Next Comment")}
-            {...tooltipAttrs(tx("Next Comment"))}
+            title="Next Comment"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => void editor.gotoComment(1)}
-          >
-            <Icon name="arrow-down" size={14} />
-          </button>
+          />
         </>
       )}
-      <button
+      <BarButton
         ref={ref}
-        type="button"
+        variant="status"
         className={clsx(styles.button, enabled && styles.text)}
         aria-label={tx("Configure review mode")}
         aria-haspopup="menu"
         aria-expanded={open}
         data-review-mode={enabled ? (updateRequired ? "outOfSync" : "on") : "off"}
-        {...tooltipAttrs(tx("In Review Mode, you can see review comments and proposed changes right in the editor"))}
+        tooltip={tx("In Review Mode, you can see review comments and proposed changes right in the editor")}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => setOpen((o) => !o)}
       >
@@ -95,7 +92,7 @@ export function ReviewModeToolbar({ editor }: { editor: ReviewEditor }) {
         ) : (
           <Icon name="eye" size={14} />
         )}
-      </button>
+      </BarButton>
       <Menu open={open} onClose={() => setOpen(false)} anchor={ref} items={items} placement="bottom-end" />
     </div>
   );

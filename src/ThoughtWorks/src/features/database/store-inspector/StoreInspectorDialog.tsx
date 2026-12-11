@@ -906,13 +906,14 @@ export function StoreInspectorDialog({
                 </span>
               )}
               {activeDbInfo.path && (
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="small"
                   className={styles.snippetChip}
                   onClick={() => copyText("db-path", activeDbInfo.path)}
                 >
                   {copiedKey === "db-path" ? tx("Copied") : tx("Copy Path")}
-                </button>
+                </Button>
               )}
             </div>
           </div>
@@ -1280,24 +1281,27 @@ export function StoreInspectorDialog({
                     <div className={styles.snippetBar}>
                       {quotedTable && (
                         <>
-                          <button
-                            type="button"
+                          <Button
+                            variant="ghost"
+                            size="small"
                             className={styles.snippetChip}
                             onClick={() => applySnippet(`SELECT * FROM ${quotedTable} LIMIT 50;`)}
                           >
                             {tx("Preview Table")}
-                          </button>
-                          <button
-                            type="button"
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="small"
                             className={styles.snippetChip}
                             onClick={() => applySnippet(`SUMMARIZE ${quotedTable};`)}
                           >
                             {tx("Summarize Table")}
-                          </button>
+                          </Button>
                         </>
                       )}
-                      <button
-                        type="button"
+                      <Button
+                        variant="ghost"
+                        size="small"
                         className={styles.snippetChip}
                         onClick={() =>
                           applySnippet(
@@ -1306,16 +1310,18 @@ export function StoreInspectorDialog({
                         }
                       >
                         {tx("Table Sizes")}
-                      </button>
-                      <button
-                        type="button"
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="small"
                         className={styles.snippetChip}
                         onClick={() => applySnippet("CALL pragma_database_size();")}
                       >
                         {tx("Database Size")}
-                      </button>
-                      <button
-                        type="button"
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="small"
                         className={styles.snippetChip}
                         onClick={() =>
                           applySnippet(
@@ -1324,7 +1330,7 @@ export function StoreInspectorDialog({
                         }
                       >
                         {tx("All Indexes")}
-                      </button>
+                      </Button>
                     </div>
 
                     <StoreInspectorSqlEditor
@@ -1575,9 +1581,10 @@ export function StoreInspectorDialog({
                               {dbDiag.topTables.length > 0 && (
                                 <div className={styles.topTablesRow}>
                                   {dbDiag.topTables.slice(0, 5).map((t) => (
-                                    <button
+                                    <Button
                                       key={t.name}
-                                      type="button"
+                                      variant="ghost"
+                                      size="small"
                                       className={styles.snippetChip}
                                       onClick={() => {
                                         handleSelectDb(dbDiag.info.id);
@@ -1585,7 +1592,7 @@ export function StoreInspectorDialog({
                                       }}
                                     >
                                       {t.name}: {formatCount(t.rowCount)} ({formatBytes(t.estimatedBytes)})
-                                    </button>
+                                    </Button>
                                   ))}
                                 </div>
                               )}
@@ -1601,8 +1608,9 @@ export function StoreInspectorDialog({
                             {tx("Selective Cleanup & Deletion")} ({diagReport.cleanupTargets.length})
                           </span>
                           <div className={styles.toolbarRight}>
-                            <button
-                              type="button"
+                            <Button
+                              variant="ghost"
+                              size="small"
                               className={styles.snippetChip}
                               onClick={() => {
                                 setConfirmClean(false);
@@ -1616,9 +1624,10 @@ export function StoreInspectorDialog({
                               }}
                             >
                               {tx("Select Safe Only")}
-                            </button>
-                            <button
-                              type="button"
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="small"
                               className={styles.snippetChip}
                               onClick={() => {
                                 setConfirmClean(false);
@@ -1626,9 +1635,10 @@ export function StoreInspectorDialog({
                               }}
                             >
                               {tx("Select All")}
-                            </button>
-                            <button
-                              type="button"
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="small"
                               className={styles.snippetChip}
                               onClick={() => {
                                 setConfirmClean(false);
@@ -1636,7 +1646,7 @@ export function StoreInspectorDialog({
                               }}
                             >
                               {tx("Clear")}
-                            </button>
+                            </Button>
                           </div>
                         </div>
 
@@ -1773,8 +1783,9 @@ export function StoreInspectorDialog({
 
                         <div className={styles.fieldControls}>
                           {isJson && !isNull && !ro && (
-                            <button
-                              type="button"
+                            <Button
+                              variant="ghost"
+                              size="small"
                               className={styles.snippetChip}
                               onClick={() => {
                                 try {
@@ -1788,7 +1799,7 @@ export function StoreInspectorDialog({
                               }}
                             >
                               {tx("Format JSON")}
-                            </button>
+                            </Button>
                           )}
                           {col.nullable && !ro && (
                             <label className={styles.nullToggle}>

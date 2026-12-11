@@ -19,7 +19,7 @@ import { toolWindowApplies, useToolWindowAvailability } from "./availability";
 import { call, commands } from "@/platform/ipc";
 import { shortcutLabel } from "@/platform/keymap";
 import { useProject } from "@/platform/project";
-import { Icon, IconButton, Menu, showContextMenu, tooltipAttrs, type MenuItem } from "dishui/host";
+import { BarButton, Button, Icon, IconButton, Menu, showContextMenu, tooltipAttrs, type MenuItem } from "dishui/host";
 import { beginDrag, dragRequiresAlt, lockDragCursor, registerDropTarget } from "@/ui";
 import { useChromeIconSize } from "@/ui/density";
 import { FOCUSABLE } from "@/ui/popupState";
@@ -1077,18 +1077,18 @@ function HeaderRow({
     >
       {!showTitle ? null : titleItems.length > 0 ? (
         <>
-          <button
+          <BarButton
             ref={titleRef}
-            type="button"
+            variant="status"
             className={styles.titleButton}
-            title={titleLabel}
+            tooltip={titleLabel}
             aria-haspopup="menu"
             aria-expanded={titleOpen}
             onClick={() => setTitleOpen((v) => !v)}
           >
             <span className={styles.title}>{titleLabel}</span>
             <Icon name="chevron-down" size={12} className={styles.titleChevron} />
-          </button>
+          </BarButton>
           <Menu
             open={titleOpen}
             onClose={() => setTitleOpen(false)}
@@ -1445,8 +1445,10 @@ function PanelSubTabs({
           >
             <Icon name={tw.icon} size={13} />
             <span className={styles.subTabLabel}>{title}</span>
-            <button
-              type="button"
+            <IconButton
+              icon="close"
+              size="small"
+              iconSize={11}
               className={styles.subTabDetach}
               title={tx("Detach Panel")}
               aria-label={tx`Detach ${title}`}
@@ -1454,9 +1456,7 @@ function PanelSubTabs({
                 e.stopPropagation();
                 detachToolWindow(tw.id);
               }}
-            >
-              <Icon name="close" size={11} />
-            </button>
+            />
           </div>
         );
       })}
@@ -1630,13 +1630,13 @@ function CenterRegionPane({
             <span className={styles.centerEmptyLabel}>
               {region === "center-bottom" ? tx("Center Bottom") : tx("Center Top")}
             </span>
-            <button
-              type="button"
+            <Button
+              variant="ghost"
               className={styles.centerRestoreBtn}
               onClick={() => attachToolWindowToCenter(EDITOR_PANEL_ID, region)}
             >
               {tx("Attach Editor Here")}
-            </button>
+            </Button>
           </>
         )}
       </div>

@@ -8,7 +8,7 @@ import { commands, type MenuNode } from "@/platform/ipc";
 import { usePlatform } from "@/platform/platformInfo";
 import { hiddenMenuEntries, useWorkflowSettings } from "@/platform/workflowSettings";
 import { useOtherVcsRoots } from "@/platform/gitEnabled";
-import { Icon, MenuList, Popup, type MenuItem } from "dishui/host";
+import { IconButton, MenuList, Popup, type MenuItem } from "dishui/host";
 import { useChromeIconSize } from "@/ui/density";
 
 import { javaFileNameOf, menuLabelParams } from "./menuLabels";
@@ -259,9 +259,10 @@ function MainMenuBar({ merged, row, onExpandedChange }: MainMenuProps & { merged
   };
 
   const button = (
-    <button
+    <IconButton
       ref={hamburger}
-      type="button"
+      icon="main-menu"
+      iconSize={iconSize}
       className={styles.mainMenuButton}
       aria-label={t("menu.mainMenu")}
       title={t("menu.mainMenu")}
@@ -275,9 +276,7 @@ function MainMenuBar({ merged, row, onExpandedChange }: MainMenuProps & { merged
           void expand();
         }
       }}
-    >
-      <Icon name="main-menu" size={iconSize} />
-    </button>
+    />
   );
   const titles = (
     <div ref={setBar} role="menubar" className={styles.menuBar} onKeyDown={onKeyDown}>

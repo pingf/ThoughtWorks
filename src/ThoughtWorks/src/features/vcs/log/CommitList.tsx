@@ -6,7 +6,7 @@ import { call, commands } from "@/platform/ipc";
 import { useRowHeight } from "@/ui/density";
 import { useGitLogChecks } from "@/workbench/contributions";
 import { CommitLog, type CommitLogCommit, type CommitLogHandle } from "dishui";
-import { Icon, Popup, TOOLTIP_DELAY, showContextMenu } from "dishui/host";
+import { Button, Icon, Popup, TOOLTIP_DELAY, showContextMenu } from "dishui/host";
 import {
   memo,
   useCallback,
@@ -565,9 +565,9 @@ export function CommitList({ fileHistory = false }: { fileHistory?: boolean }) {
       }}
     >
       {earlier && (
-        <button type="button" disabled={loading} onClick={() => void loadNewer(scope ?? undefined)}>
+        <Button variant="secondary" size="small" disabled={loading} onClick={() => void loadNewer(scope ?? undefined)}>
           {tx("Load Newer Commits")}
-        </button>
+        </Button>
       )}
       {speedSearch && (
         <div role="status" className={styles.speedSearch}>

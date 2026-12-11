@@ -4,6 +4,7 @@ import { call, commands, isTauri, type RunConfig } from "@/platform/ipc";
 import type { RunTargetValid } from "@/platform/remoteSettings";
 import { setConsoleSoftWrap, useAgentRunSettings, useWorkflowSettings } from "@/platform/workflowSettings";
 import {
+  BarButton,
   EmptyState,
   Icon,
   IconButton,
@@ -612,9 +613,9 @@ function AgentArchive({ sessions, activeId }: { sessions: RunSession[]; activeId
   const count = sessions.length;
   return (
     <>
-      <button
+      <BarButton
         ref={anchor}
-        type="button"
+        variant="status"
         className={styles.agentArchive}
         data-active={holdsActive || undefined}
         aria-label={tx`Archived agent tabs: ${count}`}
@@ -624,7 +625,7 @@ function AgentArchive({ sessions, activeId }: { sessions: RunSession[]; activeId
       >
         <Icon name="folder" size={14} />
         <span className={styles.agentArchiveCount}>{tx`Archived (${count})`}</span>
-      </button>
+      </BarButton>
       <Menu
         open={open}
         anchor={anchor}
