@@ -21,11 +21,11 @@
 
 mod templates;
 
-use ide_extension::{Manifest, validate_plugin_id};
+use ide_host::plugins::ide_extension::{self, Manifest, validate_plugin_id};
+use ide_host::plugins::ide_plugin::{Limits, PluginEngine};
 use ide_host::plugins::{
     PluginHost, market_href_reachable_from, plugin_docs, plugin_icon, read_market_url, resolve_market_href,
 };
-use ide_plugin::{Limits, PluginEngine};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::sync::Arc;
@@ -525,7 +525,7 @@ fn list_links() -> Result<(), String> {
 
 // ---------------------------------------------------------------- distribution
 
-use ide_extension::package::{self, Index, IndexEntry, KeyEntry, PublisherKey};
+use ide_host::plugins::ide_extension::package::{self, Index, IndexEntry, KeyEntry, PublisherKey};
 
 fn read_key(path: &str) -> Result<PublisherKey, String> {
     PublisherKey::from_base64(&std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?)

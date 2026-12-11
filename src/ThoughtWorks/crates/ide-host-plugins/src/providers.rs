@@ -331,7 +331,7 @@ fn usable_provider(p: &LoadedPlugin) -> bool {
 
 /// What the plugins answered for completion in the editor.
 #[derive(Debug, Default)]
-pub(crate) struct EditorCompletion {
+pub struct EditorCompletion {
     /// Some plugin completes in the document, so an empty answer still asks again on typing.
     pub covered: bool,
     /// Items with the id of the plugin that gave them and optional resolve token (API 1.21).
@@ -354,12 +354,12 @@ pub fn set_editor_providers(host: Option<&Arc<PluginHost>>) {
 }
 
 /// The plugin host whose providers take part, when any declares `kind`.
-pub(crate) fn editor_providers(kind: ProviderKind) -> Option<Arc<PluginHost>> {
+pub fn editor_providers(kind: ProviderKind) -> Option<Arc<PluginHost>> {
     let host = editor_plugin_host()?;
     (host.providers.any(kind) || host.providers.any(ProviderKind::Injections)).then_some(host)
 }
 
-pub(crate) fn editor_plugin_host() -> Option<Arc<PluginHost>> {
+pub fn editor_plugin_host() -> Option<Arc<PluginHost>> {
     EDITOR_PROVIDERS.read().as_ref()?.upgrade()
 }
 
@@ -581,7 +581,7 @@ impl PluginHost {
 
     /// Completion from the plugins for the editor; with `only`, from those plugins alone (the ones
     /// whose list was incomplete, asked again while the user types on).
-    pub(crate) fn provide_completion_for_editor(
+    pub fn provide_completion_for_editor(
         &self,
         doc: &ProviderDocument,
         at: ide_core::Pos,

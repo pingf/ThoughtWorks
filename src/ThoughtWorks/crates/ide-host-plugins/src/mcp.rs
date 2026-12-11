@@ -302,7 +302,7 @@ fn arguments_for(schema: &serde_json::Value, mut args: serde_json::Value) -> Ide
     if !validator.is_valid(&args)
         && let Some(args) = args.as_object_mut()
     {
-        args.remove(crate::mcp::PROJECT_PATH);
+        args.remove("projectPath");
     }
     if !validator.is_valid(&args) {
         return Err(IdeError::invalid("MCP arguments do not match inputSchema"));

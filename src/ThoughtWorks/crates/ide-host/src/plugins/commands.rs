@@ -8,7 +8,7 @@ use super::{
 use crate::Host;
 use ide_command::command;
 use ide_core::{DocId, IdeError, IdeResult, Range, RequestId};
-use ide_plugin::{GitActionContext, Invocation, ProviderDocument, SyntaxDecorationBatch, SyntaxNodeSnapshot};
+use ide_host_plugins::ide_plugin::{self, GitActionContext, Invocation, ProviderDocument, SyntaxDecorationBatch, SyntaxNodeSnapshot};
 use ide_workspace::settings::SettingsScope;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -530,7 +530,7 @@ pub async fn plugin_debug_attach_target(
     run: ide_core::RunId,
 ) -> IdeResult<ide_dap::attach::AttachableProcess> {
     let (plugins, host, client) = (plugins.clone(), host.clone(), window.to_owned());
-    blocking(move || plugins.debug_attach_target(&host, &client, &config, run)).await
+    blocking(move || plugins.debug_attach_target(host.as_ref(), &client, &config, run)).await
 }
 
 /// Bounded slice of a log file tailed for a plugin run console tab.

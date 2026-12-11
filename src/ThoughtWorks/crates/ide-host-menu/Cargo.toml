@@ -1,0 +1,11 @@
+[package]
+name = "ide-host-menu"
+description = "Application menu specification table and frontend menu bar model shared by desktop and web shells"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ide-workspace.workspace = true
+serde.workspace = true
+specta.workspace = true

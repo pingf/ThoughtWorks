@@ -173,7 +173,7 @@ impl Graph {
 }
 
 #[derive(Default)]
-pub(crate) struct NavigationIndex {
+pub struct NavigationIndex {
     projects: HashMap<(PathBuf, Option<String>), HashMap<String, Graph>>,
     generation: u64,
     epochs: HashMap<PathBuf, u64>,
@@ -193,7 +193,7 @@ fn is_empty(range: Range) -> bool {
 }
 
 impl PluginHost {
-    pub(crate) fn clear_plugin_navigation(&self, id: &str) {
+    pub fn clear_plugin_navigation(&self, id: &str) {
         let mut index = self.navigation.lock();
         index.generation = index.generation.wrapping_add(1);
         let epoch = index.generation;
@@ -273,7 +273,7 @@ impl PluginHost {
         // A project window group's members are project scope: a member's file
         // is indexed into the group's graph like any file of the group root.
         let mut roots = vec![root.to_path_buf()];
-        roots.extend(crate::project::workspace_member_roots(root));
+        roots.extend(crate::workspace_member_roots(root));
         let real = ide_plugin::resolve_in_roots(&roots, &path.to_string_lossy()).map_err(IdeError::invalid)?;
         if real != path {
             return Err(IdeError::invalid("navigation requires a canonical project path"));
@@ -369,7 +369,7 @@ impl PluginHost {
             return Err(IdeError::unavailable("project is not trusted"));
         }
         let mut roots = vec![root.to_path_buf()];
-        roots.extend(crate::project::workspace_member_roots(root));
+        roots.extend(crate::workspace_member_roots(root));
         let mut summary = BatchIndexSummary::default();
         let mut prepared = Vec::with_capacity(snapshots.len());
         for snap in snapshots {
@@ -740,7 +740,7 @@ pub struct IndexedAnchors {
     pub ranges: Vec<Range>,
 }
 
-pub(crate) fn snapshot_hash(text: &str) -> blake3::Hash {
+pub fn snapshot_hash(text: &str) -> blake3::Hash {
     blake3::hash(ide_text::normalize_line_endings(text).as_bytes())
 }
 

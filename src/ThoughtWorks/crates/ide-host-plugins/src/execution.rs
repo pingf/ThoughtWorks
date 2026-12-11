@@ -15,7 +15,7 @@ pub(super) struct Operation {
     pub started: bool,
     pub closed: bool,
     pub run: Option<ide_core::RunId>,
-    pub terminal: Option<(std::sync::Weak<crate::Host>, ide_core::TerminalId)>,
+    pub terminal: Option<(std::sync::Weak<dyn super::PluginTerminalHost>, ide_core::TerminalId)>,
 }
 
 pub(super) struct ActivePluginRun {
@@ -42,7 +42,7 @@ struct RunOutputBuffer {
 }
 
 #[derive(Clone)]
-pub(crate) struct PluginRunOutputHandle {
+pub struct PluginRunOutputHandle {
     weak: std::sync::Weak<PluginHost>,
     client: String,
     config_id: String,
@@ -62,7 +62,7 @@ impl PluginRunOutputHandle {
         text
     }
 
-    pub(crate) fn push_chunk(&self, chunk: ide_run::OutputChunk) {
+    pub fn push_chunk(&self, chunk: ide_run::OutputChunk) {
         let (stream, text) = match chunk {
             ide_run::OutputChunk::Stdout { text } => ("stdout".to_owned(), Self::clip_chunk(text)),
             ide_run::OutputChunk::Stderr { text } => ("stderr".to_owned(), Self::clip_chunk(text)),
@@ -90,7 +90,7 @@ impl PluginRunOutputHandle {
         }
     }
 
-    pub(crate) fn started(&self, result: &IdeResult<ide_run::RunInfo>) {
+    pub fn started(&self, result: &IdeResult<ide_run::RunInfo>) {
         let (run_id, pending) = {
             let mut state = self.state.lock();
             match result {
@@ -616,14 +616,14 @@ fn validate_debugger(debugger: Option<&ide_plugin::PluginDebugger>) -> Result<()
 
 impl PluginHost {
     /// Resolves and rechecks the pin immediately before starting a keyed terminal's PTY.
-    pub fn spawn_terminal_session(
+    pub fn spawn_terminal_session<H: super::PluginTerminalHost>(
         self: &std::sync::Arc<Self>,
-        host: &std::sync::Arc<crate::Host>,
+        host: &std::sync::Arc<H>,
         client: &str,
         operation: &str,
         cols: u16,
         rows: u16,
-        output: crate::ops::Emit<String>,
+        output: super::Emit<String>,
     ) -> IdeResult<ide_terminal::TerminalInfo> {
         let (plugin, command) = {
             let mut operations = self.shared.operations.lock();
@@ -661,9 +661,10 @@ impl PluginHost {
         if let Ok(info) = &result {
             let mut operations = self.shared.operations.lock();
             if let Some(op) = operations.get_mut(operation) {
-                op.terminal = Some((Arc::downgrade(host), info.id));
+                let host_dyn: std::sync::Arc<dyn super::PluginTerminalHost> = host.clone();
+                op.terminal = Some((Arc::downgrade(&host_dyn), info.id));
                 if op.closed {
-                    let _ = host.terminals.kill(info.id);
+                    let _ = host.kill_terminal(info.id);
                 }
             }
         }
@@ -693,7 +694,7 @@ impl PluginHost {
         if let Some((host, id)) = terminal
             && let Some(host) = host.upgrade()
         {
-            host.terminals.kill(id)?;
+            host.kill_terminal(id)?;
         }
         Ok(())
     }
@@ -701,7 +702,7 @@ impl PluginHost {
 
 /// Owner of a plugin run configuration derived from its kind and/or id.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum PluginRunConfigOwner {
+pub enum PluginRunConfigOwner {
     /// A configuration created from `[[contributes.runConfigTypes]]` (`kind = "plugin:<plugin>:<typeId>"`).
     CustomType { plugin: String, type_id: String },
     /// A detected plugin configuration (or its saved override), with `kind = "plugin"` or a `plugin:` id.
@@ -709,7 +710,7 @@ pub(crate) enum PluginRunConfigOwner {
 }
 
 /// Identifies the owning plugin for any plugin-authored run configuration.
-pub(crate) fn plugin_run_config_owner(config: &ide_run::RunConfig) -> IdeResult<Option<PluginRunConfigOwner>> {
+pub fn plugin_run_config_owner(config: &ide_run::RunConfig) -> IdeResult<Option<PluginRunConfigOwner>> {
     if let Some(rest) = config.kind.strip_prefix(ide_run::EXTERNAL_PREFIX) {
         let Some((plugin, type_id)) = rest.split_once(':') else {
             return Err(IdeError::invalid("invalid plugin run configuration kind"));
@@ -978,7 +979,7 @@ impl PluginHost {
     /// Authorizes a plugin-owned run configuration before `ProcessManager::start` (or remote target launch):
     /// requires the plugin to be live, checks its `process:` grant & executable pin, constrains env & cwd,
     /// and converts any `stop_command` into a shell-free re-verified [`ide_run::DirectStop`].
-    pub(crate) fn authorize_run_config(
+    pub fn authorize_run_config(
         self: &Arc<Self>,
         root: &std::path::Path,
         owner: &PluginRunConfigOwner,
@@ -1151,9 +1152,9 @@ impl PluginHost {
     /// The process an `attach-child` configuration's debugger attaches to: the first Attach to
     /// Process candidate of its kind that `run` (a run of this configuration) started, waited
     /// for while the run lasts, up to a minute. Only the run's own descendants are candidates.
-    pub fn debug_attach_target(
+    pub fn debug_attach_target<H: super::PluginRunHost>(
         &self,
-        host: &crate::Host,
+        host: &H,
         client: &str,
         config: &str,
         run: ide_core::RunId,
@@ -1174,8 +1175,7 @@ impl PluginHost {
         let contains = owned.extras.params.get(DEBUG_ATTACH_CONTAINS).cloned();
         let deadline = Instant::now() + Duration::from_secs(60);
         loop {
-            let info = crate::ops::run::run_list(host).into_iter().find(|r| r.id == run && r.config_id == owned.id);
-            let Some(pid) = info.as_ref().filter(|r| r.running).and_then(|r| r.pid) else {
+            let Some(pid) = host.running_run_pid(run, &owned.id) else {
                 return Err(IdeError::not_found("the run ended before a process to debug started"));
             };
             let found = ide_dap::attach::attachable_descendants(pid)?.into_iter().find(|p| {
@@ -1196,7 +1196,7 @@ impl PluginHost {
 /// Internal launch metadata; it is ignored after the original operation finishes.
 pub(super) const RUN_OPERATION: &str = "plugin.operation";
 impl PluginHost {
-    pub(crate) fn run_operation_sink(
+    pub fn run_operation_sink(
         self: &Arc<Self>,
         client: &str,
         project_root: &std::path::Path,
@@ -1256,7 +1256,7 @@ impl PluginHost {
         });
         Ok((wrapped, true, stop))
     }
-    pub(crate) fn run_operation_started(&self, client: &str, operation: &str, run: ide_core::RunId) {
+    pub fn run_operation_started(&self, client: &str, operation: &str, run: ide_core::RunId) {
         let started = {
             let mut ops = self.shared.operations.lock();
             ops.get_mut(operation)
@@ -1273,7 +1273,7 @@ impl PluginHost {
     }
 
     /// Associates a started plugin-run id with buffered pre-start `run-output` chunks.
-    pub(crate) fn run_output_started_event(
+    pub fn run_output_started_event(
         &self,
         client: &str,
         run_id: String,
@@ -1287,7 +1287,7 @@ impl PluginHost {
         );
     }
 
-    pub(crate) fn run_operation_stopped(&self, run: ide_core::RunId) {
+    pub fn run_operation_stopped(&self, run: ide_core::RunId) {
         for op in self.shared.operations.lock().values_mut().filter(|op| op.run == Some(run)) {
             op.closed = true;
         }
@@ -1296,7 +1296,7 @@ impl PluginHost {
         }
     }
 
-    pub(crate) fn has_run_output_subscribers(&self) -> bool {
+    pub fn has_run_output_subscribers(&self) -> bool {
         let subs = self.shared.subscriptions.lock();
         self.plugins
             .read()
@@ -1306,12 +1306,12 @@ impl PluginHost {
 
     /// Zero-overhead unless a plugin subscribed to `run-output`: forwards process output
     /// unchanged and streams capped stdout/stderr/system chunks once `started` sets `run_id`.
-    pub(crate) fn wrap_run_output(
+    pub fn wrap_run_output(
         self: &Arc<Self>,
         client: &str,
         config_id: &str,
-        on_output: crate::ops::Emit<ide_run::OutputChunk>,
-    ) -> (crate::ops::Emit<ide_run::OutputChunk>, Option<PluginRunOutputHandle>) {
+        on_output: crate::Emit<ide_run::OutputChunk>,
+    ) -> (crate::Emit<ide_run::OutputChunk>, Option<PluginRunOutputHandle>) {
         if !self.has_run_output_subscribers() {
             return (on_output, None);
         }
@@ -1323,7 +1323,7 @@ impl PluginHost {
             state: state.clone(),
         };
         let sender = handle.clone();
-        let wrapped: crate::ops::Emit<ide_run::OutputChunk> = Arc::new(move |chunk| {
+        let wrapped: crate::Emit<ide_run::OutputChunk> = Arc::new(move |chunk| {
             on_output(chunk.clone());
             sender.push_chunk(chunk);
         });
@@ -1332,7 +1332,7 @@ impl PluginHost {
 
     /// Zero-overhead unless a plugin subscribed to `run-output`: forwards debug console output
     /// events unchanged and streams capped `DebugEvent::Output` chunks to subscribers.
-    pub(crate) fn wrap_debug_output_sink(
+    pub fn wrap_debug_output_sink(
         self: &Arc<Self>,
         client: &str,
         config_id: Option<String>,
@@ -1387,7 +1387,7 @@ impl PluginHost {
     }
 
     /// Wraps `previous` so user-launched plugin runs emit `run-exited` if subscribed.
-    pub(crate) fn user_run_exit_sink(
+    pub fn user_run_exit_sink(
         self: &Arc<Self>,
         client: &str,
         owner: &PluginRunConfigOwner,
@@ -1437,7 +1437,7 @@ impl PluginHost {
     }
 
     /// Records a user-launched plugin run as active and emits `run-started` if subscribed.
-    pub(crate) fn user_run_started(
+    pub fn user_run_started(
         &self,
         client: &str,
         owner: &PluginRunConfigOwner,
@@ -1462,7 +1462,7 @@ impl PluginHost {
     /// Authorizes reading a log file for `plugin_id` in `project_root` via either
     /// `project.read` (inside the project) or an active `fs.read:<dir>` grant.
     /// Returns `(resolved_path, exists)`.
-    pub(crate) fn authorize_run_log_read(
+    pub fn authorize_run_log_read(
         &self,
         plugin_id: &str,
         project_root: &std::path::Path,

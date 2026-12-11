@@ -2,7 +2,7 @@ use ide_core::Range;
 use ide_lsp::types::{InlayHint, InlayKind};
 use ide_plugin::PluginInlayHint;
 
-pub(crate) fn merge(server: Vec<InlayHint>, plugin: Vec<PluginInlayHint>, range: Range) -> Vec<InlayHint> {
+pub fn merge(server: Vec<InlayHint>, plugin: Vec<PluginInlayHint>, range: Range) -> Vec<InlayHint> {
     let inside = |h: &PluginInlayHint| {
         let at = (h.position.line, h.position.col);
         (range.start.line, range.start.col) <= at && at <= (range.end.line, range.end.col)

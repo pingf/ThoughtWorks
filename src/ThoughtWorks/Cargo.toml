@@ -54,7 +54,10 @@ ide-fonts = { path = "crates/ide-fonts" }
 ide-ssh = { path = "crates/ide-ssh" }
 ide-remote = { path = "crates/ide-remote" }
 ide-host = { path = "crates/ide-host" }
+ide-host-automations = { path = "crates/ide-host-automations" }
 ide-host-mcp = { path = "crates/ide-host-mcp" }
+ide-host-menu = { path = "crates/ide-host-menu" }
+ide-host-plugins = { path = "crates/ide-host-plugins" }
 ide-host-web = { path = "crates/ide-host-web" }
 ide-command = { path = "crates/ide-command" }
 ide-mcp = { path = "crates/ide-mcp" }

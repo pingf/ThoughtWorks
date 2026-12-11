@@ -88,7 +88,7 @@ pub(super) fn append(events: &mut Vec<WorkbenchEvent>, incoming: Vec<WorkbenchEv
 }
 
 impl PluginHost {
-    pub(crate) fn post_files_changed(
+    pub fn post_files_changed(
         &self,
         client: &str,
         root: &Path,
@@ -114,6 +114,11 @@ impl PluginHost {
             vec![WorkbenchEvent::FilesChanged(batch)],
             Some(Source { active: Arc::downgrade(active) }),
         );
+    }
+
+    #[doc(hidden)]
+    pub fn has_queued_events(&self) -> bool {
+        !self.queues.lock().is_empty()
     }
 }
 
@@ -560,40 +565,6 @@ mod tests {
         ) -> Result<(), ide_plugin::HostError> {
             Ok(())
         }
-    }
-
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn host_shutdown_discards_queued_filesystem_batches() {
-        use super::super::Consent;
-        let tmp = tempfile::tempdir().unwrap();
-        let root = dunce::canonicalize(tmp.path()).unwrap().join("project");
-        std::fs::create_dir(&root).unwrap();
-        let backend = crate::Host::new(crate::HostConfig {
-            config_dir: tmp.path().join("config"),
-            data_dir: tmp.path().join("data"),
-            local_data_dir: tmp.path().join("data"),
-            languages: Arc::new(ide_language::LanguageRegistry::load(None).unwrap()),
-            syntax: Arc::default(),
-            sink_for: Box::new(|_| Arc::new(ide_core::NullSink)),
-            owner: |window| window,
-            runtime: tokio::runtime::Handle::current(),
-            project_environment: false,
-        });
-        backend.open_project("main", &root).unwrap();
-        let active = backend.project("main").unwrap().files_events_active.clone();
-        let plugins =
-            PluginHost::new(tmp.path().join("plugins"), Arc::new(|_: Option<&str>, _| {}), Default::default()).unwrap();
-        plugins.set_workspace(Some(Arc::new(Workspace(root.clone()))));
-        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ide-plugin/tests/fixtures/files-events");
-        plugins.install_from_dir(&fixture, &Consent::all()).unwrap();
-        let batch = ide_vfs::FsBatch { created: vec![root.join("new.rs")], ..Default::default() };
-        plugins.post_files_changed("main", &root, &active, &batch);
-        assert!(!plugins.queues.lock().is_empty());
-        backend.shutdown().await;
-        plugins.flush_events();
-        assert_eq!(plugins.instances(), 0, "host shutdown must discard queued filesystem batches");
-        plugins.post_files_changed("main", &root, &active, &batch);
-        assert!(plugins.queues.lock().is_empty(), "a retained watcher cannot post after host shutdown");
     }
 
     #[test]

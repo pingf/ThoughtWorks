@@ -4,7 +4,7 @@ use ide_core::{IdeResult, Pos, Range};
 use ide_plugin::{ProviderDocument, language_features::*};
 use std::{path::Path, sync::Arc};
 
-pub(crate) fn valid_range(doc: &ProviderDocument, range: Range) -> bool {
+pub fn valid_range(doc: &ProviderDocument, range: Range) -> bool {
     valid_range_in(&ide_text::Document::new(&doc.text), range)
 }
 pub(super) fn valid_range_in(text: &ide_text::Document, range: Range) -> bool {
@@ -346,7 +346,7 @@ impl PluginHost {
 }
 
 impl PluginHost {
-    pub(crate) fn run_language_command(
+    pub fn run_language_command(
         &self,
         plugin: &str,
         command: &str,
@@ -365,7 +365,7 @@ impl PluginHost {
     /// `servers` handed to the client (`[[contributes.serverCommands]]`): the plugin
     /// and its command id. A plugin counts while it holds `lsp:<server>`; when several
     /// claim the same server and command, the first one loaded keeps it.
-    pub(crate) fn server_command(&self, servers: &[String], command: &str) -> Option<(String, String)> {
+    pub fn server_command(&self, servers: &[String], command: &str) -> Option<(String, String)> {
         let mut claims = self.ui.items(super::ui_points::SERVER_COMMANDS, None).into_iter().filter_map(|item| {
             let decl: super::ui_points::ServerCommandDecl = serde_json::from_value(item.decl).ok()?;
             let claimed = decl.command == command && servers.contains(&decl.server);
@@ -389,7 +389,7 @@ impl PluginHost {
     }
 }
 
-pub(crate) fn signature_help(h: SignatureHelp) -> ide_lsp::types::SignatureHelp {
+pub fn signature_help(h: SignatureHelp) -> ide_lsp::types::SignatureHelp {
     let signatures: Vec<_> = h
         .signatures
         .into_iter()
@@ -427,7 +427,7 @@ pub(crate) fn signature_help(h: SignatureHelp) -> ide_lsp::types::SignatureHelp 
     ide_lsp::types::SignatureHelp { signatures, active_signature, active_parameter }
 }
 
-pub(crate) fn outline(items: Vec<DocumentSymbol>) -> Vec<ide_core::OutlineItem> {
+pub fn outline(items: Vec<DocumentSymbol>) -> Vec<ide_core::OutlineItem> {
     // A parent must precede its child, ruling out cycles and unbounded recursion.
     let mut depths = vec![0usize; items.len()];
     let mut parents = vec![None; items.len()];

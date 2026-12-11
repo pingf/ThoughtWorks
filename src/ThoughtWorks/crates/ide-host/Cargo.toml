@@ -11,10 +11,8 @@ ide-command.workspace = true
 ide-core.workspace = true
 ide-mcp.workspace = true
 futures.workspace = true
-tokio-tungstenite.workspace = true
 ide-text.workspace = true
 ide-vfs.workspace = true
-regex-syntax.workspace = true
 regex-lite = "0.1"
 ide-workspace.workspace = true
 ide-store.workspace = true
@@ -51,18 +49,16 @@ ide-remote.workspace = true
 ide-web.workspace = true
 ide-jsonrpc.workspace = true
 ide-agent.workspace = true
+ide-host-automations.workspace = true
+ide-host-plugins.workspace = true
 ide-reverie.workspace = true
 ide-gateway.workspace = true
 ide-notebook.workspace = true
-ide-extension.workspace = true
-ide-plugin.workspace = true
 ide-tools = { path = "../ide-tools" }
 ide-scaffold.workspace = true
 ide-docker = { path = "../ide-docker" }
 ide-flutter = { path = "../ide-flutter" }
-semver = "1"
 serde.workspace = true
-jsonschema = { version = "0.33", default-features = false }
 serde_json = { workspace = true, features = ["raw_value"] }
 toml.workspace = true
 specta.workspace = true
@@ -70,27 +66,26 @@ specta-typescript.workspace = true
 bytes = "1"
 flate2.workspace = true
 tokio = { workspace = true, features = ["io-std", "net", "signal"] }
-tokio-util.workspace = true
 tracing.workspace = true
 url = "2"
-tracing-subscriber.workspace = true
 parking_lot.workspace = true
 notify.workspace = true
 dunce.workspace = true
 dirs.workspace = true
 uuid.workspace = true
 tempfile.workspace = true
-zip.workspace = true
-quick-xml = "0.42"
 dom_query = { version = "0.30", default-features = false }
 
 [dev-dependencies]
 http-body-util = "0.1"
 hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
+ide-extension.workspace = true
 ide-pair = { workspace = true, features = ["testing"] }
+ide-plugin.workspace = true
 ide-ssh = { workspace = true, features = ["testing"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "io-util", "test-util"] }
+zip.workspace = true
 criterion = { version = "0.5", default-features = false }
 
 [target.'cfg(unix)'.dependencies]

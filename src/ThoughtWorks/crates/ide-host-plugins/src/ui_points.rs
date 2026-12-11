@@ -2203,7 +2203,7 @@ mod tests {
     #[test]
     fn collections_validate_every_cell_and_keep_schema_order() {
         let schema =
-            parse_settings_schema(include_str!("../../../ide-plugin/tests/fixtures/settings-pages/llm.json")).unwrap();
+            parse_settings_schema(include_str!("../../ide-plugin/tests/fixtures/settings-pages/llm.json")).unwrap();
         let profiles = &schema[0];
         let item = profiles.items.as_ref().unwrap();
         assert_eq!(

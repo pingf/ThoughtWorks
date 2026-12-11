@@ -4934,6 +4934,8 @@ dependencies = [
  "ide-gateway",
  "ide-github",
  "ide-heap",
+ "ide-host-automations",
+ "ide-host-plugins",
  "ide-http",
  "ide-index",
  "ide-jsonrpc",
@@ -4965,31 +4967,43 @@ dependencies = [
  "ide-web",
  "ide-workspace",
  "ignore",
- "jsonschema",
  "notify",
  "parking_lot 0.12.5",
- "quick-xml 0.42.0",
  "regex-lite",
- "regex-syntax",
  "reqwest",
  "rustix",
  "rustls",
- "semver",
  "serde",
  "serde_json",
  "specta",
  "specta-typescript",
  "tempfile",
  "tokio",
- "tokio-tungstenite",
- "tokio-util",
  "toml",
  "tracing",
- "tracing-subscriber",
  "url",
  "uuid",
  "windows-sys 0.61.2",
  "zip",
+]
+
+[[package]]
+name = "ide-host-automations"
+version = "0.2.18"
+dependencies = [
+ "dunce",
+ "ide-agent",
+ "ide-core",
+ "ide-vfs",
+ "ide-workspace",
+ "parking_lot 0.12.5",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -5043,6 +5057,73 @@ dependencies = [
 ]
 
 [[package]]
+name = "ide-host-menu"
+version = "0.2.18"
+dependencies = [
+ "ide-workspace",
+ "serde",
+ "specta",
+]
+
+[[package]]
+name = "ide-host-plugins"
+version = "0.2.18"
+dependencies = [
+ "base64 0.22.1",
+ "blake3",
+ "bytes",
+ "dirs 6.0.0",
+ "dunce",
+ "encoding_rs",
+ "futures",
+ "getrandom 0.4.3",
+ "globset",
+ "ide-agent",
+ "ide-build",
+ "ide-core",
+ "ide-dap",
+ "ide-db",
+ "ide-extension",
+ "ide-http",
+ "ide-index",
+ "ide-language",
+ "ide-lsp",
+ "ide-mcp",
+ "ide-plugin",
+ "ide-remote",
+ "ide-run",
+ "ide-sdk",
+ "ide-ssh",
+ "ide-store",
+ "ide-terminal",
+ "ide-text",
+ "ide-tools",
+ "ide-vcs",
+ "ide-vfs",
+ "ide-workspace",
+ "ignore",
+ "jsonschema",
+ "parking_lot 0.12.5",
+ "quick-xml 0.42.0",
+ "regex-syntax",
+ "reqwest",
+ "rustix",
+ "semver",
+ "serde",
+ "serde_json",
+ "specta",
+ "tempfile",
+ "tokio",
+ "tokio-tungstenite",
+ "toml",
+ "tracing",
+ "url",
+ "uuid",
+ "windows-sys 0.61.2",
+ "zip",
+]
+
+[[package]]
 name = "ide-host-web"
 version = "0.2.18"
 dependencies = [
@@ -5054,6 +5135,7 @@ dependencies = [
  "getrandom 0.4.3",
  "ide-core",
  "ide-host",
+ "ide-host-menu",
  "ide-http",
  "ide-language",
  "ide-plugin",
@@ -11320,6 +11402,7 @@ dependencies = [
  "ide-gateway",
  "ide-host",
  "ide-host-mcp",
+ "ide-host-menu",
  "ide-host-web",
  "ide-http",
  "ide-index",

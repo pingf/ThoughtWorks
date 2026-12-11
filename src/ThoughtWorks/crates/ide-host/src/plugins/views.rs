@@ -6,7 +6,7 @@
 use super::{PluginEditor, PluginHost, PluginOutputLine};
 use ide_command::command;
 use ide_core::{DocId, IdeError, IdeResult};
-use ide_plugin::{EditorContext, Invocation, ServiceTab, View, ViewEvent, Viewport};
+use ide_host_plugins::ide_plugin::{EditorContext, Invocation, ServiceTab, View, ViewEvent, Viewport};
 use std::sync::Arc;
 
 /// The window's project, plus the editor the call is about: the document a

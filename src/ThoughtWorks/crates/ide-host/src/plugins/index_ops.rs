@@ -1,7 +1,7 @@
 use super::PluginHost;
 use ide_command::command;
 use ide_core::{IdeError, IdeResult};
-use ide_plugin::Invocation;
+use ide_host_plugins::ide_plugin::{self, Invocation};
 use std::{path::PathBuf, sync::Arc};
 #[derive(serde::Serialize, specta::Type)]
 pub struct NavigationFiles {

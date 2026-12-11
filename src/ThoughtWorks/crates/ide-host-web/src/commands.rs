@@ -8,8 +8,8 @@
 use ide_core::settings::Settings;
 use ide_core::{IdeError, IpcPath};
 use ide_host::catalogue::TrustClass::{self, Always, Trusted};
-use ide_host::menu;
 use ide_host::ops::project::ProjectInfo;
+use ide_host_menu as menu;
 use ide_host::rpc::Dispatcher;
 use ide_host::{Host, Project};
 use ide_language::LanguageInfo;

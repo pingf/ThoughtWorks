@@ -27,7 +27,7 @@ pub(super) struct State {
 }
 
 /// One incarnation of one project's documents, shared by all its editors.
-pub(crate) struct Diagnostics {
+pub struct Diagnostics {
     state: Arc<Mutex<State>>,
     sink: SharedSink,
     runtime: tokio::runtime::Handle,

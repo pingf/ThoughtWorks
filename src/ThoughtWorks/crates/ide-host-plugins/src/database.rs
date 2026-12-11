@@ -1,7 +1,7 @@
 //! Database ownership stays on the project host; credentials never pass back to guests.
 use super::api::PluginApi;
 use super::{PluginHost, WindowRequest};
-use ide_core::{CancellationToken, IdeError, IdeEvent, IdeResult};
+use ide_core::{CancellationToken, IdeError, IdeResult};
 use ide_db::{DataSource, DbDriver, DbProperty, DbTableKind};
 use ide_plugin::{
     HostError, PluginConnectedDataSource, PluginDataSource, PluginDatabaseQueryColumn, PluginDatabaseQueryResult,
@@ -91,7 +91,10 @@ pub(super) fn settings(source: PluginDataSource) -> Result<DataSource, HostError
 }
 
 impl PluginApi {
-    pub(super) fn database_host(&self, root: &Path) -> Result<(Arc<crate::Host>, Arc<ide_db::DbManager>), HostError> {
+    pub(super) fn database_workspace(
+        &self,
+        root: &Path,
+    ) -> Result<(Arc<dyn super::PluginWorkspace>, tokio::runtime::Handle, Arc<ide_db::DbManager>), HostError> {
         let workspace = self.shared.workspace().ok_or(HostError::Cancelled)?;
         if !workspace.projects().iter().any(|r| r == root) {
             return Err(HostError::NotFound("project is not open".into()));
@@ -102,11 +105,14 @@ impl PluginApi {
         // Plugin sources are written to the project database: it must resolve inside the root.
         ide_plugin::resolve_new_in_root(root, &format!(".thoughtworks/{}", ide_store::PROJECT_DB))
             .map_err(HostError::Invalid)?;
-        let host = workspace
-            .database_host()
+        if !workspace.database_available() {
+            return Err(HostError::Invalid("Database subsystem is unavailable on this host".into()));
+        }
+        let runtime = workspace
+            .host_runtime()
             .ok_or_else(|| HostError::Invalid("Database subsystem is unavailable on this host".into()))?;
-        let db = host.projects().into_iter().find(|p| p.root == root).ok_or(HostError::Cancelled)?.db.clone();
-        Ok((host, db))
+        let db = workspace.database_manager(root, None, None).ok_or(HostError::Cancelled)?;
+        Ok((workspace, runtime, db))
     }
     pub(super) fn remember_database_project(&self, root: &Path, id: &str) -> Result<(), HostError> {
         let file = self.shared.data_dir.join(".database-projects").join(format!("{}.json", self.pkg.id()));
@@ -133,7 +139,7 @@ impl PluginApi {
         cancel: &CancellationToken,
         timeout: Duration,
     ) -> Result<(), HostError> {
-        let (_, db) = self.database_host(root)?;
+        let (_, _, db) = self.database_workspace(root)?;
         if self.shared.project_of(client).as_deref() != Some(root) {
             return Err(HostError::Invalid("requires this project's invoking window".into()));
         }
@@ -142,11 +148,6 @@ impl PluginApi {
     }
 }
 
-pub(super) fn changed(host: &crate::Host, root: &Path) {
-    for project in host.projects().into_iter().filter(|p| p.root == root) {
-        project.sink.emit(IdeEvent::DbSourcesChanged);
-    }
-}
 impl PluginHost {
     pub(super) fn remove_database_sources(&self, plugin: &str) -> IdeResult<()> {
         let file = self.shared.data_dir.join(".database-projects").join(format!("{plugin}.json"));
@@ -155,15 +156,21 @@ impl PluginHost {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
             Err(e) => return Err(e.into()),
         };
-        let host = self
+        let workspace = self
             .shared
             .workspace()
-            .and_then(|w| w.database_host())
+            .filter(|w| w.database_available())
+            .ok_or_else(|| IdeError::unavailable("Database subsystem is unavailable on this host"))?;
+        let data_dir = workspace
+            .host_data_dir()
+            .ok_or_else(|| IdeError::unavailable("Database subsystem is unavailable on this host"))?;
+        let runtime = workspace
+            .host_runtime()
             .ok_or_else(|| IdeError::unavailable("Database subsystem is unavailable on this host"))?;
         for project in projects {
             let root = project.root;
             let removed = ide_db::plugin::remove_all(&root, plugin)?;
-            let store = ide_db::secrets::SecretStore::new(host.data_dir.join("db-passwords.json"), &root);
+            let store = ide_db::secrets::SecretStore::new(data_dir.join("db-passwords.json"), &root);
             let ids: std::collections::BTreeSet<_> = project
                 .sources
                 .iter()
@@ -173,11 +180,11 @@ impl PluginHost {
             for id in ids {
                 store.delete(&id);
                 store.delete(&ide_db::secrets::ssh_key(&id));
-                for project in host.projects().into_iter().filter(|p| p.root == root) {
-                    host.runtime.block_on(project.db.forget_plugin_source(&id));
+                for db in workspace.database_managers(&root) {
+                    runtime.block_on(db.forget_plugin_source(&id));
                 }
             }
-            changed(&host, &root);
+            workspace.notify_db_sources_changed(&root);
         }
         std::fs::remove_file(file)?;
         Ok(())

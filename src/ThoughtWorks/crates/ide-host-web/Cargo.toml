@@ -14,6 +14,7 @@ futures.workspace = true
 getrandom.workspace = true
 ide-core.workspace = true
 ide-host.workspace = true
+ide-host-menu.workspace = true
 ide-http.workspace = true
 ide-language.workspace = true
 ide-plugin.workspace = true

@@ -6,7 +6,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-pub(super) const CALL_BUDGET: Duration = Duration::from_secs(2);
+pub const CALL_BUDGET: Duration = Duration::from_secs(2);
 const GUEST_BUDGET: Duration = Duration::from_millis(300);
 const MAX_CHILDREN: usize = 4096;
 const MAX_PATH: usize = 16 * 1024;
@@ -29,7 +29,7 @@ pub(super) fn resolve_path(root: &Path, path: &str) -> Result<PathBuf, HostError
     };
     native_path(root)
         .or_else(|project_error| {
-            crate::project::workspace_member_roots(root)
+            crate::workspace_member_roots(root)
                 .iter()
                 .find_map(|member| native_path(member).ok())
                 .ok_or(project_error)
@@ -91,7 +91,7 @@ fn valid_result(nodes: &[ProjectViewProjectionNode]) -> bool {
     true
 }
 
-pub(super) struct ModifyProjectView {
+pub struct ModifyProjectView {
     pub view: String,
     pub parent: ProjectViewNativeNode,
     pub children: Vec<ProjectViewNativeNode>,
@@ -99,7 +99,7 @@ pub(super) struct ModifyProjectView {
 }
 
 impl PluginHost {
-    pub(super) fn modify_project_view(
+    pub fn modify_project_view(
         self: &Arc<Self>,
         plugin: &str,
         invocation: Invocation,

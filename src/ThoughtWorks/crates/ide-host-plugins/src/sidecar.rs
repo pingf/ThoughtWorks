@@ -496,7 +496,7 @@ impl super::api::Shared {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
-    use crate::plugins::{Consent, PluginEvent};
+    use crate::{Consent, PluginEvent};
     use std::os::unix::fs::PermissionsExt;
 
     const PLUGIN: &str = "test.sidecar";

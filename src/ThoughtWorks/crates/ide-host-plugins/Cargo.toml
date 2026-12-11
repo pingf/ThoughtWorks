@@ -1,0 +1,68 @@
+[package]
+name = "ide-host-plugins"
+description = "ThoughtWorks plugin host: extension registry, grant ledger, Wasm runtime, sidecars, marketplace, and UI extension points"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+base64.workspace = true
+blake3.workspace = true
+bytes = "1"
+dirs.workspace = true
+dunce.workspace = true
+encoding_rs.workspace = true
+futures.workspace = true
+getrandom.workspace = true
+globset.workspace = true
+ide-agent.workspace = true
+ide-build.workspace = true
+ide-core.workspace = true
+ide-dap.workspace = true
+ide-db.workspace = true
+ide-extension.workspace = true
+ide-http.workspace = true
+ide-index.workspace = true
+ide-language.workspace = true
+ide-lsp.workspace = true
+ide-mcp.workspace = true
+ide-plugin.workspace = true
+ide-remote.workspace = true
+ide-run.workspace = true
+ide-sdk.workspace = true
+ide-ssh.workspace = true
+ide-store.workspace = true
+ide-terminal.workspace = true
+ide-text.workspace = true
+ide-tools = { path = "../ide-tools" }
+ide-vcs.workspace = true
+ide-vfs.workspace = true
+ide-workspace.workspace = true
+ignore.workspace = true
+jsonschema = { version = "0.33", default-features = false }
+parking_lot.workspace = true
+quick-xml = "0.42"
+regex-syntax.workspace = true
+reqwest.workspace = true
+semver = "1"
+serde.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+specta.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["io-std", "net", "signal"] }
+tokio-tungstenite.workspace = true
+toml.workspace = true
+tracing.workspace = true
+url = "2"
+uuid.workspace = true
+zip.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1", features = ["fs", "process", "system"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
+
+[dev-dependencies]
+ide-ssh = { workspace = true, features = ["testing"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "io-util", "test-util"] }

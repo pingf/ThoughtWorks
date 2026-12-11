@@ -6,7 +6,99 @@
 pub mod boot;
 pub mod peer;
 
-use crate::Host;
+/// Minimal projection of an open IDE project needed by [`AutomationService`].
+pub struct AutomationProject {
+    pub root: PathBuf,
+    pub light: bool,
+    pub agents: Arc<AgentManager>,
+    pub settings: Arc<ide_workspace::SettingsStore>,
+    pub sink: ide_core::SharedSink,
+}
+
+/// Host capabilities required by [`AutomationService`] (implemented by `ide_host::Host`).
+pub trait AutomationHost: Send + Sync + 'static {
+    fn data_dir(&self) -> &Path;
+    fn config_dir(&self) -> &Path;
+    fn home_dir(&self) -> Option<PathBuf>;
+    fn runtime(&self) -> &tokio::runtime::Handle;
+    fn automation_settings(&self) -> ide_core::settings::AgentAutomationSettings;
+    fn reload_automation_settings(&self) -> ide_core::settings::AgentAutomationSettings;
+    fn reload_trust(&self);
+    fn window_trusted(&self, root: &Path) -> Option<bool>;
+    fn require_trust(&self, window: &str) -> IdeResult<()>;
+    fn project_for_window(&self, window: &str) -> IdeResult<AutomationProject>;
+    fn window_project(&self, root: &Path) -> Option<(String, AutomationProject)>;
+    fn all_projects(&self) -> Vec<AutomationProject>;
+    fn project_key(&self, root: &Path) -> String;
+    fn sink_for(&self, window: &str) -> ide_core::SharedSink;
+    fn create_agent_manager(
+        &self,
+        root: &Path,
+        project_key: &str,
+        settings: &Arc<ide_workspace::SettingsStore>,
+        sink: &ide_core::SharedSink,
+        force_git_enabled: Option<bool>,
+    ) -> Arc<AgentManager>;
+}
+
+impl<H: AutomationHost> AutomationHost for Arc<H> {
+    fn data_dir(&self) -> &Path {
+        (**self).data_dir()
+    }
+    fn config_dir(&self) -> &Path {
+        (**self).config_dir()
+    }
+    fn home_dir(&self) -> Option<PathBuf> {
+        (**self).home_dir()
+    }
+    fn runtime(&self) -> &tokio::runtime::Handle {
+        (**self).runtime()
+    }
+    fn automation_settings(&self) -> ide_core::settings::AgentAutomationSettings {
+        (**self).automation_settings()
+    }
+    fn reload_automation_settings(&self) -> ide_core::settings::AgentAutomationSettings {
+        (**self).reload_automation_settings()
+    }
+    fn reload_trust(&self) {
+        (**self).reload_trust()
+    }
+    fn window_trusted(&self, root: &Path) -> Option<bool> {
+        (**self).window_trusted(root)
+    }
+    fn require_trust(&self, window: &str) -> IdeResult<()> {
+        (**self).require_trust(window)
+    }
+    fn project_for_window(&self, window: &str) -> IdeResult<AutomationProject> {
+        (**self).project_for_window(window)
+    }
+    fn window_project(&self, root: &Path) -> Option<(String, AutomationProject)> {
+        (**self).window_project(root)
+    }
+    fn all_projects(&self) -> Vec<AutomationProject> {
+        (**self).all_projects()
+    }
+    fn project_key(&self, root: &Path) -> String {
+        (**self).project_key(root)
+    }
+    fn sink_for(&self, window: &str) -> ide_core::SharedSink {
+        (**self).sink_for(window)
+    }
+    fn create_agent_manager(
+        &self,
+        root: &Path,
+        project_key: &str,
+        settings: &Arc<ide_workspace::SettingsStore>,
+        sink: &ide_core::SharedSink,
+        force_git_enabled: Option<bool>,
+    ) -> Arc<AgentManager> {
+        (**self).create_agent_manager(root, project_key, settings, sink, force_git_enabled)
+    }
+}
+
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> IdeResult<T> + Send + 'static) -> IdeResult<T> {
+    tokio::task::spawn_blocking(f).await.map_err(|e| IdeError::internal(e.to_string()))?
+}
 use boot::BootServiceManager;
 use ide_agent::{
     AgentAutomation, AgentEntry, AgentEvent, AgentManager, AgentPrompt, AgentSink, AgentStatus, AgentTask,
@@ -99,10 +191,10 @@ pub struct AutomationTaskScope {
 }
 
 impl AutomationTaskScope {
-    pub fn for_window(host: &Host, window: &str) -> Self {
-        if let Some(p) = host.project(window).ok().filter(|p| !p.light) {
-            let _ = host.trust.reload();
-            let trusted = host.trust.window_trusted(&p.root).unwrap_or(false);
+    pub fn for_window<H: AutomationHost>(host: &H, window: &str) -> Self {
+        if let Some(p) = host.project_for_window(window).ok().filter(|p| !p.light) {
+            host.reload_trust();
+            let trusted = host.window_trusted(&p.root).unwrap_or(false);
             let mut roots = vec![canonical(&p.root)];
             if let Ok(Some(ws)) = ide_workspace::workspace::Workspace::load(&p.root) {
                 for member in ws.projects {
@@ -192,7 +284,7 @@ impl AutomationService {
         self.owner.worker_stop_requested()
     }
 
-    pub(crate) fn ensure_owner_active(self: &Arc<Self>, host: &Arc<Host>) {
+    pub fn ensure_owner_active<H: AutomationHost>(self: &Arc<Self>, host: &Arc<H>) {
         let svc_for_mgr = self.clone();
         let weak_host_mgr = Arc::downgrade(host);
         let resolve_mgr: peer::ResolveManagerFn = Arc::new(move |task_id| {
@@ -211,7 +303,7 @@ impl AutomationService {
 
         self.owner.start_server(
             &self.dir,
-            &host.runtime,
+            host.runtime(),
             self.shutdown.clone(),
             resolve_mgr,
             list_live,
@@ -246,7 +338,7 @@ impl AutomationService {
     }
 
     /// Starts the background scheduler loop on `host.runtime` (idempotent).
-    pub fn start(self: &Arc<Self>, host: &Arc<Host>) {
+    pub fn start<H: AutomationHost>(self: &Arc<Self>, host: &Arc<H>) {
         if self.started.swap(true, Ordering::AcqRel) {
             return;
         }
@@ -255,7 +347,7 @@ impl AutomationService {
         self.sync_boot_service(host);
         let svc = self.clone();
         let weak_host = Arc::downgrade(host);
-        host.runtime.spawn(async move {
+        host.runtime().spawn(async move {
             svc.scheduler_loop(weak_host).await;
         });
     }
@@ -312,8 +404,8 @@ impl AutomationService {
     }
 
     /// Whether `openidea-server --daemon` should stay alive while disconnected.
-    pub fn keeps_remote_daemon_alive(&self, host: &Host) -> bool {
-        if !host.global_settings.effective().agents.automations.keep_remote_daemon_alive {
+    pub fn keeps_remote_daemon_alive<H: AutomationHost>(&self, host: &H) -> bool {
+        if !host.automation_settings().keep_remote_daemon_alive {
             return false;
         }
         self.has_enabled_schedules() || self.has_running_runs()
@@ -324,15 +416,15 @@ impl AutomationService {
     /// Independent of `auto_start_service` (the opt-in OS login service that runs `--scheduler`
     /// after the desktop app quits). Covers both active schedules and in-flight runs (such as a
     /// manual run or an already-fired one-shot run) so closing the last window does not abort them.
-    pub fn keeps_local_host_alive(&self, host: &Host) -> bool {
-        if !host.global_settings.effective().agents.automations.keep_alive_in_background {
+    pub fn keeps_local_host_alive<H: AutomationHost>(&self, host: &H) -> bool {
+        if !host.automation_settings().keep_alive_in_background {
             return false;
         }
         self.has_enabled_schedules() || self.has_running_runs()
     }
 
     pub fn has_running_runs(&self) -> bool {
-        self.reconcile_abandoned_claims(None);
+        self.reconcile_abandoned_claims_inner();
         self.reload_from_disk();
         let state = self.state.lock();
         state.runs.iter().any(|r| matches!(r.status, AutomationRunStatus::Running | AutomationRunStatus::NeedsInput))
@@ -341,7 +433,7 @@ impl AutomationService {
 
     /// Whether `root` currently has an active automation run or unpaused session schedule.
     pub fn has_active_work_for(&self, root: &Path) -> bool {
-        self.reconcile_abandoned_claims(None);
+        self.reconcile_abandoned_claims_inner();
         self.reload_from_disk();
         let canon = canonical(root);
         let state = self.state.lock();
@@ -355,7 +447,13 @@ impl AutomationService {
 
     /// Reconciles any `Running` / `NeedsInput` `AutomationRun`s or in-flight `SessionSchedule`
     /// claims whose owning host process has exited or crashed without settling them.
-    pub fn reconcile_abandoned_claims(&self, host: Option<&Host>) {
+    pub fn reconcile_abandoned_claims<H: AutomationHost>(&self, host: Option<&H>) {
+        if self.reconcile_abandoned_claims_inner() && let Some(h) = host {
+            self.broadcast_changed(h);
+        }
+    }
+
+    fn reconcile_abandoned_claims_inner(&self) -> bool {
         self.reload_from_disk();
         let needs_reconcile = {
             // Strict lock order: `self.state` -> `self.in_flight`.
@@ -372,7 +470,7 @@ impl AutomationService {
             dead_run || dead_sess
         };
         if !needs_reconcile {
-            return;
+            return false;
         }
         let now = self.now_ms();
         let changed = self
@@ -381,9 +479,7 @@ impl AutomationService {
                 Ok((mutated, mutated))
             })
             .unwrap_or(false);
-        if changed && let Some(h) = host {
-            self.broadcast_changed(h);
-        }
+        changed
     }
 
     fn is_claim_owner_live(&self, owner_id: Option<&str>, item_id: &str, local_in_flight: &HashSet<String>) -> bool {
@@ -442,9 +538,9 @@ impl AutomationService {
     }
 
     /// Adopts an existing headless [`AgentManager`] when opening a project window, or constructs a new one.
-    pub(crate) fn take_or_build_project_agents(
+    pub fn take_or_build_project_agents<H: AutomationHost>(
         &self,
-        host: &Host,
+        host: &H,
         root: &Path,
         project_key: &str,
         settings: &Arc<ide_workspace::SettingsStore>,
@@ -458,9 +554,9 @@ impl AutomationService {
     }
 
     /// Retains a closing window's [`AgentManager`] headlessly when an automation run or session loop is active.
-    pub(crate) fn retain_on_window_close(
+    pub fn retain_on_window_close<H: AutomationHost>(
         &self,
-        host: &Host,
+        host: &H,
         root: &Path,
         agents: &Arc<AgentManager>,
         reason: ide_agent::AgentShutdownReason,
@@ -468,7 +564,7 @@ impl AutomationService {
         if reason != ide_agent::AgentShutdownReason::WindowClose {
             return false;
         }
-        if !host.global_settings.effective().agents.automations.keep_alive_in_background {
+        if !host.automation_settings().keep_alive_in_background {
             return false;
         }
         if !self.has_active_work_for(root) {
@@ -478,10 +574,10 @@ impl AutomationService {
         true
     }
 
-    pub fn sync_boot_service(&self, host: &Host) {
-        self.reconcile_abandoned_claims(None);
+    pub fn sync_boot_service<H: AutomationHost>(&self, host: &H) {
+        self.reconcile_abandoned_claims_inner();
         self.reload_from_disk();
-        let settings = host.global_settings.reload().agents.automations;
+        let settings = host.reload_automation_settings();
         let (has_enabled, has_live_claims) = {
             // Strict lock order: `self.state` -> `self.in_flight`.
             let state = self.state.lock();
@@ -505,20 +601,20 @@ impl AutomationService {
         }
 
         let should_register = settings.auto_start_service && has_enabled;
-        let base_dir = host.data_dir.parent().unwrap_or(&host.data_dir);
+        let base_dir = host.data_dir().parent().unwrap_or_else(|| host.data_dir());
         if let Err(e) = self.boot.sync(host.home_dir().as_deref(), base_dir, should_register) {
             tracing::warn!("failed to synchronize scheduler login service: {e}");
         }
         if !settings.auto_start_service {
             let peers = peer::list_live_peer_endpoints(&self.dir, &self.owner.instance_id);
             if !peers.is_empty() {
-                peer::notify_peers_stop_if_headless(&host.runtime, peers);
+                peer::notify_peers_stop_if_headless(host.runtime(), peers);
             }
         }
     }
 
-    pub fn host_status(&self, host: &Host, remote: bool, host_label: String) -> SchedulerHostStatus {
-        self.reconcile_abandoned_claims(None);
+    pub fn host_status<H: AutomationHost>(&self, host: &H, remote: bool, host_label: String) -> SchedulerHostStatus {
+        self.reconcile_abandoned_claims_inner();
         self.reload_from_disk();
         let boot_state = self.boot.status(host.home_dir().as_deref(), remote);
         let state = self.state.lock();
@@ -550,9 +646,9 @@ impl AutomationService {
         }
     }
 
-    pub fn snapshot(
+    pub fn snapshot<H: AutomationHost>(
         &self,
-        host: &Host,
+        host: &H,
         project_root: Option<&Path>,
         remote: bool,
         host_label: String,
@@ -561,9 +657,9 @@ impl AutomationService {
         self.snapshot_scoped(host, roots.as_deref(), true, remote, host_label)
     }
 
-    pub fn snapshot_scoped(
+    pub fn snapshot_scoped<H: AutomationHost>(
         &self,
-        host: &Host,
+        host: &H,
         allowed_roots: Option<&[PathBuf]>,
         include_chat_only: bool,
         remote: bool,
@@ -646,7 +742,7 @@ impl AutomationService {
             .collect()
     }
 
-    pub fn save(&self, host: &Arc<Host>, input: SaveAutomationInput) -> IdeResult<AgentAutomation> {
+    pub fn save<H: AutomationHost>(&self, host: &Arc<H>, input: SaveAutomationInput) -> IdeResult<AgentAutomation> {
         let name = input.name.trim().to_owned();
         if name.is_empty() {
             return Err(IdeError::invalid("automation name cannot be empty"));
@@ -790,7 +886,7 @@ impl AutomationService {
         Ok(saved)
     }
 
-    pub fn set_enabled(&self, host: &Arc<Host>, id: &str, enabled: bool) -> IdeResult<AgentAutomation> {
+    pub fn set_enabled<H: AutomationHost>(&self, host: &Arc<H>, id: &str, enabled: bool) -> IdeResult<AgentAutomation> {
         let now = self.now_ms();
         let updated = self.with_mutated_state(|state| {
             let Some(auto) = state.automations.iter_mut().find(|a| a.id == id) else {
@@ -831,14 +927,14 @@ impl AutomationService {
         Ok(updated)
     }
 
-    pub fn pause_all(&self, host: &Arc<Host>, project_root: Option<&Path>) -> IdeResult<u32> {
+    pub fn pause_all<H: AutomationHost>(&self, host: &Arc<H>, project_root: Option<&Path>) -> IdeResult<u32> {
         let roots = project_root.map(|p| vec![canonical(p)]);
         self.pause_all_scoped(host, roots.as_deref(), true)
     }
 
-    pub fn pause_all_scoped(
+    pub fn pause_all_scoped<H: AutomationHost>(
         &self,
-        host: &Arc<Host>,
+        host: &Arc<H>,
         allowed_roots: Option<&[PathBuf]>,
         include_chat_only: bool,
     ) -> IdeResult<u32> {
@@ -886,7 +982,7 @@ impl AutomationService {
         Ok(count)
     }
 
-    pub fn delete(&self, host: &Arc<Host>, id: &str) -> IdeResult<()> {
+    pub fn delete<H: AutomationHost>(&self, host: &Arc<H>, id: &str) -> IdeResult<()> {
         self.with_mutated_state(|state| {
             if state.runs.iter().any(|r| {
                 r.automation_id == id
@@ -956,13 +1052,13 @@ impl AutomationService {
         AutomationRunsPage { runs, next_cursor }
     }
 
-    pub fn mark_read(&self, host: &Host, run_id: Option<&str>, automation_id: Option<&str>) -> IdeResult<()> {
+    pub fn mark_read<H: AutomationHost>(&self, host: &H, run_id: Option<&str>, automation_id: Option<&str>) -> IdeResult<()> {
         self.mark_read_scoped(host, None, true, run_id, automation_id)
     }
 
-    pub fn mark_read_scoped(
+    pub fn mark_read_scoped<H: AutomationHost>(
         &self,
-        host: &Host,
+        host: &H,
         allowed_roots: Option<&[PathBuf]>,
         include_chat_only: bool,
         run_id: Option<&str>,
@@ -1012,9 +1108,9 @@ impl AutomationService {
         export_markdown(auto)
     }
 
-    pub fn import_markdown(
+    pub fn import_markdown<H: AutomationHost>(
         &self,
-        host: &Arc<Host>,
+        host: &Arc<H>,
         markdown: &str,
         workspace: AutomationWorkspace,
         provider: String,
@@ -1065,8 +1161,8 @@ impl AutomationService {
 
     /// Resolves a live per-session MCP capability nonce across all in-memory [`AgentManager`]s of
     /// `host` without touching disk or running claim reconciliation.
-    pub fn resolve_mcp_caller(&self, host: &Host, session_nonce: &str) -> Option<ide_agent::McpCallerSession> {
-        for p in host.projects() {
+    pub fn resolve_mcp_caller<H: AutomationHost>(&self, host: &H, session_nonce: &str) -> Option<ide_agent::McpCallerSession> {
+        for p in host.all_projects() {
             if let Some(caller) = p.agents.resolve_mcp_session_nonce(session_nonce) {
                 return Some(caller);
             }
@@ -1091,9 +1187,9 @@ impl AutomationService {
     /// (`next_run_override_ms` + `next_prompt_override`) consumed on the next firing. `done: true`
     /// clears any pending override and lets the regular `trigger` continue, leaving `Manual`
     /// automations idle.
-    pub fn schedule_next_run_from_agent(
+    pub fn schedule_next_run_from_agent<H: AutomationHost>(
         &self,
-        host: &Arc<Host>,
+        host: &Arc<H>,
         caller: &ide_agent::McpCallerSession,
         schedule: Option<SelfScheduleTime>,
         next_prompt: Option<String>,
@@ -1178,9 +1274,9 @@ impl AutomationService {
     // In-Session Schedules (`Send Later` and `/loop`)
     // -----------------------------------------------------------------------
 
-    pub fn create_session_schedule(
+    pub fn create_session_schedule<H: AutomationHost>(
         &self,
-        host: &Arc<Host>,
+        host: &Arc<H>,
         project_root: PathBuf,
         input: CreateSessionScheduleInput,
     ) -> IdeResult<SessionSchedule> {
@@ -1207,8 +1303,8 @@ impl AutomationService {
             }
         };
         let canon_root = dunce::canonicalize(&project_root).unwrap_or(project_root);
-        let _ = host.trust.reload();
-        if !host.trust.window_trusted(&canon_root).unwrap_or(false) {
+        host.reload_trust();
+        if !host.window_trusted(&canon_root).unwrap_or(false) {
             return Err(IdeError::invalid("Trust the project before scheduling turns in it"));
         }
         let schedule = SessionSchedule {
@@ -1235,15 +1331,15 @@ impl AutomationService {
         Ok(schedule)
     }
 
-    pub fn set_session_schedule_paused(&self, host: &Arc<Host>, id: &str, paused: bool) -> IdeResult<SessionSchedule> {
+    pub fn set_session_schedule_paused<H: AutomationHost>(&self, host: &Arc<H>, id: &str, paused: bool) -> IdeResult<SessionSchedule> {
         let now = self.now_ms();
         let updated = self.with_mutated_state(|state| {
             let Some(item) = state.session_schedules.iter_mut().find(|s| s.id == id) else {
                 return Err(IdeError::not_found(format!("unknown session schedule '{id}'")));
             };
             if !paused {
-                let _ = host.trust.reload();
-                if !host.trust.window_trusted(&item.project_root.0).unwrap_or(false) {
+                host.reload_trust();
+                if !host.window_trusted(&item.project_root.0).unwrap_or(false) {
                     return Err(IdeError::invalid("Trust the project before resuming a scheduled message"));
                 }
             }
@@ -1262,7 +1358,7 @@ impl AutomationService {
         Ok(updated)
     }
 
-    pub fn delete_session_schedule(&self, host: &Arc<Host>, id: &str) -> IdeResult<()> {
+    pub fn delete_session_schedule<H: AutomationHost>(&self, host: &Arc<H>, id: &str) -> IdeResult<()> {
         self.with_mutated_state(|state| {
             let before = state.session_schedules.len();
             state.session_schedules.retain(|s| s.id != id);
@@ -1276,7 +1372,7 @@ impl AutomationService {
         Ok(())
     }
 
-    pub async fn run_session_schedule_now(self: &Arc<Self>, host: &Arc<Host>, id: &str) -> IdeResult<()> {
+    pub async fn run_session_schedule_now<H: AutomationHost>(self: &Arc<Self>, host: &Arc<H>, id: &str) -> IdeResult<()> {
         self.ensure_owner_active(host);
         let now = self.now_ms();
         let claimed = self.with_mutated_state_and_claims(|state, in_flight, delta| {
@@ -1309,7 +1405,7 @@ impl AutomationService {
 
     /// Manually runs automation `id` immediately. If a non-parallelizable run of `id` is
     /// already active (`Local` checkout or `SameTask`), returns that active run idempotently.
-    pub async fn run_now(self: &Arc<Self>, host: &Arc<Host>, id: &str) -> IdeResult<AutomationRun> {
+    pub async fn run_now<H: AutomationHost>(self: &Arc<Self>, host: &Arc<H>, id: &str) -> IdeResult<AutomationRun> {
         self.ensure_owner_active(host);
         match self.claim_manual_run(id)? {
             ManualClaimOutcome::ExistingActive(active) => Ok(*active),
@@ -1319,9 +1415,9 @@ impl AutomationService {
 
     /// Evaluates one scheduler tick immediately, claiming due runs and advancing schedules
     /// atomically inside a single `state.lock` transaction keyed by occurrence ID.
-    pub async fn tick_once(self: &Arc<Self>, host: &Arc<Host>) {
+    pub async fn tick_once<H: AutomationHost>(self: &Arc<Self>, host: &Arc<H>) {
         if self.headless_worker_mode.load(Ordering::Acquire)
-            && (self.worker_stop_requested() || !host.global_settings.reload().agents.automations.auto_start_service)
+            && (self.worker_stop_requested() || !host.reload_automation_settings().auto_start_service)
         {
             self.release_lease();
             return;
@@ -1335,7 +1431,7 @@ impl AutomationService {
         self.ensure_owner_active(host);
 
         let now = self.now_ms();
-        let default_misfire = host.global_settings.effective().agents.automations.misfire_policy;
+        let default_misfire = host.automation_settings().misfire_policy;
         let misfire_threshold = self.misfire_threshold_ms.load(Ordering::Acquire) as f64;
 
         let tick_claim = self.with_mutated_state_and_claims(|state, in_flight, delta| {
@@ -1476,16 +1572,16 @@ impl AutomationService {
         self.sweep_idle_headless_agents(host);
     }
 
-    async fn deliver_claimed_session_schedule(
+    async fn deliver_claimed_session_schedule<H: AutomationHost>(
         &self,
-        host: &Arc<Host>,
+        host: &Arc<H>,
         sess: SessionSchedule,
         is_manual: bool,
     ) -> IdeResult<()> {
         let sess_id = sess.id.clone();
         // Re-read persisted trust right before dispatching Send Later or /loop.
-        let _ = host.trust.reload();
-        if !host.trust.window_trusted(&sess.project_root.0).unwrap_or(false) {
+        host.reload_trust();
+        if !host.window_trusted(&sess.project_root.0).unwrap_or(false) {
             let reason = format!("Paused: project {} is not trusted (Restricted Mode).", sess.project_root.0.display());
             let _ = self.with_mutated_state_and_claims(|state, _, delta| {
                 delta.remove_sessions.push(sess_id.clone());
@@ -1614,9 +1710,9 @@ impl AutomationService {
         }
     }
 
-    fn release_session_claim_on_error(
+    fn release_session_claim_on_error<H: AutomationHost>(
         &self,
-        host: &Arc<Host>,
+        host: &Arc<H>,
         sess: &SessionSchedule,
         err_msg: &str,
         pause_loop_too: bool,
@@ -1653,10 +1749,10 @@ impl AutomationService {
     /// Pauses the owning automation or session schedule when a queued scheduled turn is blocked at
     /// dispatch time (e.g. project entered Restricted Mode while the previous turn was still running,
     /// or the provider rejected the required approval ceiling).
-    pub fn pause_blocked_scheduled_turn(&self, host: &Host, meta: &ScheduledTurnMeta, reason: &str) {
+    pub fn pause_blocked_scheduled_turn<H: AutomationHost>(&self, host: &H, meta: &ScheduledTurnMeta, reason: &str) {
         self.pause_blocked_scheduled_turn_raw(
-            &host.config_dir,
-            &host.data_dir,
+            host.config_dir(),
+            host.data_dir(),
             host.home_dir().as_deref(),
             None,
             meta,
@@ -1798,14 +1894,14 @@ impl AutomationService {
         })
     }
 
-    async fn execute_claimed_run(self: &Arc<Self>, host: &Arc<Host>, work: ClaimedRunWork) -> IdeResult<AutomationRun> {
+    async fn execute_claimed_run<H: AutomationHost>(self: &Arc<Self>, host: &Arc<H>, work: ClaimedRunWork) -> IdeResult<AutomationRun> {
         let ClaimedRunWork { auto, run, evicted_worktree_tasks } = work;
         self.broadcast_changed(host);
 
         if !evicted_worktree_tasks.is_empty() {
             let svc = self.clone();
             let weak_host = Arc::downgrade(host);
-            host.runtime.spawn(async move {
+            host.runtime().spawn(async move {
                 if let Some(h) = weak_host.upgrade() {
                     for (proj_root, tid) in evicted_worktree_tasks {
                         if let Some(root) = proj_root
@@ -2036,9 +2132,9 @@ impl AutomationService {
         }
     }
 
-    fn attach_run_task(
+    fn attach_run_task<H: AutomationHost>(
         &self,
-        host: &Host,
+        host: &H,
         automation_id: &str,
         run_id: &str,
         task_id: &str,
@@ -2063,9 +2159,9 @@ impl AutomationService {
         Ok(updated)
     }
 
-    fn spawn_run_watcher(
+    fn spawn_run_watcher<H: AutomationHost>(
         self: &Arc<Self>,
-        host: &Arc<Host>,
+        host: &Arc<H>,
         agents: Arc<AgentManager>,
         auto: AgentAutomation,
         run_id: String,
@@ -2081,7 +2177,7 @@ impl AutomationService {
         );
         let svc = self.clone();
         let weak_host = Arc::downgrade(host);
-        host.runtime.spawn(async move {
+        host.runtime().spawn(async move {
             // Check initial snapshot first in case a fast mock/local agent finished before subscribe.
             if let Some(initial) = initial_tasks.into_iter().find(|t| t.id == task_id)
                 && svc.handle_watched_task(&weak_host, &agents, &auto, &run_id, &initial).await
@@ -2108,9 +2204,9 @@ impl AutomationService {
     }
 
     /// Returns `true` when the run has reached a terminal state.
-    async fn handle_watched_task(
+    async fn handle_watched_task<H: AutomationHost>(
         self: &Arc<Self>,
-        weak_host: &Weak<Host>,
+        weak_host: &Weak<H>,
         agents: &Arc<AgentManager>,
         auto: &AgentAutomation,
         run_id: &str,
@@ -2170,7 +2266,7 @@ impl AutomationService {
                         } => {
                             *auto_clean_worktree
                                 && weak_host.upgrade().is_none_or(|h| {
-                                    h.global_settings.effective().agents.automations.auto_clean_worktrees
+                                    h.automation_settings().auto_clean_worktrees
                                 })
                         }
                         _ => false,
@@ -2241,15 +2337,15 @@ impl AutomationService {
         }
     }
 
-    async fn prune_excess_dirty_worktrees(
+    async fn prune_excess_dirty_worktrees<H: AutomationHost>(
         &self,
-        host: &Host,
+        host: &H,
         agents: &Arc<AgentManager>,
         automation_id: &str,
         incoming_retained: usize,
     ) {
         self.reload_from_disk();
-        let cap = host.global_settings.effective().agents.automations.max_dirty_worktrees.clamp(1, 50) as usize;
+        let cap = host.automation_settings().max_dirty_worktrees.clamp(1, 50) as usize;
         let keep_existing = cap.saturating_sub(incoming_retained);
         let to_clean: Vec<(String, String)> = {
             let state = self.state.lock();
@@ -2301,9 +2397,9 @@ impl AutomationService {
         }
     }
 
-    fn update_live_run_status(
+    fn update_live_run_status<H: AutomationHost>(
         &self,
-        weak_host: &Weak<Host>,
+        weak_host: &Weak<H>,
         run_id: &str,
         status: AutomationRunStatus,
         mark_unread: bool,
@@ -2330,9 +2426,9 @@ impl AutomationService {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn finish_run_host(
+    fn finish_run_host<H: AutomationHost>(
         &self,
-        host: &Host,
+        host: &H,
         run_id: &str,
         status: AutomationRunStatus,
         error: Option<String>,
@@ -2375,9 +2471,9 @@ impl AutomationService {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn finish_run(
+    fn finish_run<H: AutomationHost>(
         &self,
-        weak_host: &Weak<Host>,
+        weak_host: &Weak<H>,
         run_id: &str,
         status: AutomationRunStatus,
         error: Option<String>,
@@ -2423,7 +2519,7 @@ impl AutomationService {
         );
     }
 
-    fn resolve_project_agents(&self, host: &Host, root: &Path) -> IdeResult<Arc<AgentManager>> {
+    fn resolve_project_agents<H: AutomationHost>(&self, host: &H, root: &Path) -> IdeResult<Arc<AgentManager>> {
         let canon = dunce::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
         if let Some((_, project)) = host.window_project(&canon) {
             project.settings.reload();
@@ -2434,21 +2530,21 @@ impl AutomationService {
             self.bridge_manager_events(&existing, Some(canon));
             return Ok(existing);
         }
-        let settings = Arc::new(ide_workspace::SettingsStore::load(&host.config_dir, Some(&canon)));
-        let key = crate::project::project_key(&canon);
+        let settings = Arc::new(ide_workspace::SettingsStore::load(host.config_dir(), Some(&canon)));
+        let key = host.project_key(&canon);
         let sink: ide_core::SharedSink = Arc::new(ide_core::NullSink);
         let mgr = host.create_agent_manager(&canon, &key, &settings, &sink, None);
         // Re-read settings from disk on headless managers so interactive policy changes in the
         // desktop app take effect immediately even without an open window file watcher.
         {
-            let cfg_dir = host.config_dir.clone();
+            let cfg_dir = host.config_dir().to_path_buf();
             let proj_root = canon.clone();
             mgr.set_new_task_approvals_hook(Arc::new(move || {
                 ide_workspace::SettingsStore::load(&cfg_dir, Some(&proj_root)).effective().agents.new_task_approvals
             }));
         }
         {
-            let cfg_dir = host.config_dir.clone();
+            let cfg_dir = host.config_dir().to_path_buf();
             let proj_root = canon.clone();
             mgr.set_security_hook(Arc::new(move || {
                 ide_workspace::SettingsStore::load(&cfg_dir, Some(&proj_root)).effective().agent_security
@@ -2459,24 +2555,24 @@ impl AutomationService {
         Ok(mgr)
     }
 
-    fn resolve_chat_agents(&self, host: &Host) -> IdeResult<Arc<AgentManager>> {
+    fn resolve_chat_agents<H: AutomationHost>(&self, host: &H) -> IdeResult<Arc<AgentManager>> {
         if let Some(existing) = self.chat_agents.lock().clone() {
             self.bridge_manager_events(&existing, None);
             return Ok(existing);
         }
         let chat_dir = self.dir.join(CHAT_WORKSPACE_DIR);
         std::fs::create_dir_all(&chat_dir)?;
-        let settings = Arc::new(ide_workspace::SettingsStore::load(&host.config_dir, None));
+        let settings = Arc::new(ide_workspace::SettingsStore::load(host.config_dir(), None));
         let sink: ide_core::SharedSink = Arc::new(ide_core::NullSink);
         let mgr = host.create_agent_manager(&chat_dir, "__chat_automations__", &settings, &sink, Some(false));
         {
-            let cfg_dir = host.config_dir.clone();
+            let cfg_dir = host.config_dir().to_path_buf();
             mgr.set_new_task_approvals_hook(Arc::new(move || {
                 ide_workspace::SettingsStore::load(&cfg_dir, None).effective().agents.new_task_approvals
             }));
         }
         {
-            let cfg_dir = host.config_dir.clone();
+            let cfg_dir = host.config_dir().to_path_buf();
             mgr.set_security_hook(Arc::new(move || {
                 ide_workspace::SettingsStore::load(&cfg_dir, None).effective().agent_security
             }));
@@ -2514,8 +2610,8 @@ impl AutomationService {
 
     /// Internal resolver used ONLY by this process's authenticated peer RPC server (`OwnerNode`)
     /// to service incoming verified requests for live runs owned by this process.
-    fn any_local_manager_for_owned_task(&self, host: &Host, task_id: &str) -> Option<Arc<AgentManager>> {
-        for proj in host.projects() {
+    fn any_local_manager_for_owned_task<H: AutomationHost>(&self, host: &H, task_id: &str) -> Option<Arc<AgentManager>> {
+        for proj in host.all_projects() {
             if proj.agents.has_task(task_id) {
                 return Some(proj.agents.clone());
             }
@@ -2536,19 +2632,19 @@ impl AutomationService {
     /// Resolves an in-process [`AgentManager`] for `task_id` ONLY after verifying that `window` is
     /// authorized for the workspace owning `task_id` (and that the workspace is trusted when
     /// `require_trust` is `true`). Rejects cross-project task IDs with an error.
-    pub fn authorized_local_manager(
+    pub fn authorized_local_manager<H: AutomationHost>(
         &self,
-        host: &Host,
+        host: &H,
         window: &str,
         task_id: &str,
         require_trust: bool,
     ) -> IdeResult<Option<Arc<AgentManager>>> {
-        if let Ok(proj) = host.project(window)
+        if let Ok(proj) = host.project_for_window(window)
             && !proj.light
             && proj.agents.has_task(task_id)
         {
             if require_trust {
-                proj.require_trust()?;
+                host.require_trust(window)?;
             }
             return Ok(Some(proj.agents.clone()));
         }
@@ -2556,15 +2652,15 @@ impl AutomationService {
         let scope = AutomationTaskScope::for_window(host, window);
 
         // Check workspace-member projects open in other windows or retained headlessly.
-        for proj in host.projects() {
+        for proj in host.all_projects() {
             if !proj.light && proj.agents.has_task(task_id) {
                 let c = canonical(&proj.root);
                 if !scope.allowed_roots.iter().any(|w| w == &c) {
                     return Err(IdeError::invalid("task belongs to another project"));
                 }
                 if require_trust {
-                    let _ = host.trust.reload();
-                    if !host.trust.window_trusted(&c).unwrap_or(false) {
+                    host.reload_trust();
+                    if !host.window_trusted(&c).unwrap_or(false) {
                         return Err(IdeError::invalid("project is not trusted"));
                     }
                 }
@@ -2578,8 +2674,8 @@ impl AutomationService {
                     return Err(IdeError::invalid("task belongs to another project"));
                 }
                 if require_trust {
-                    let _ = host.trust.reload();
-                    if !host.trust.window_trusted(&c).unwrap_or(false) {
+                    host.reload_trust();
+                    if !host.window_trusted(&c).unwrap_or(false) {
                         return Err(IdeError::invalid("project is not trusted"));
                     }
                 }
@@ -2592,7 +2688,7 @@ impl AutomationService {
         let has_in_chat = if let Some(chat) = &chat_loaded {
             chat.has_task(task_id)
         } else {
-            host.data_dir.join("agents").join("__chat_automations__").join(format!("{task_id}.json")).is_file()
+            host.data_dir().join("agents").join("__chat_automations__").join(format!("{task_id}.json")).is_file()
         };
         if has_in_chat {
             if !scope.include_chat_only {
@@ -2610,9 +2706,9 @@ impl AutomationService {
         Ok(None)
     }
 
-    fn collect_local_live_tasks(
+    fn collect_local_live_tasks<H: AutomationHost>(
         &self,
-        host: &Host,
+        host: &H,
         allowed_roots: &[PathBuf],
         include_chat_only: bool,
     ) -> Vec<AgentTask> {
@@ -2639,7 +2735,7 @@ impl AutomationService {
                 }
             }
         };
-        for proj in host.projects() {
+        for proj in host.all_projects() {
             collect_from(&proj.agents, Some(proj.root.clone()));
         }
         for (root, mgr) in self.headless_agents.lock().clone() {
@@ -2651,9 +2747,9 @@ impl AutomationService {
         out
     }
 
-    fn authorized_peer_endpoint(
+    fn authorized_peer_endpoint<H: AutomationHost>(
         &self,
-        host: &Host,
+        host: &H,
         window: &str,
         task_id: &str,
         require_trust: bool,
@@ -2686,8 +2782,8 @@ impl AutomationService {
                     return Err(IdeError::invalid("task belongs to another project"));
                 }
                 if require_trust {
-                    let _ = host.trust.reload();
-                    if !host.trust.window_trusted(&cand).unwrap_or(false) {
+                    host.reload_trust();
+                    if !host.window_trusted(&cand).unwrap_or(false) {
                         return Err(IdeError::invalid("project is not trusted"));
                     }
                 }
@@ -2701,16 +2797,16 @@ impl AutomationService {
 
     /// Subscribes `subscriber` ONLY to permitted roots (`scope.allowed_roots`) and `ChatOnly`
     /// (when `scope.include_chat_only`), never using a wildcard filter.
-    pub fn subscribe_window_extras(
+    pub fn subscribe_window_extras<H: AutomationHost>(
         &self,
-        host: &Host,
+        host: &H,
         scope: &AutomationTaskScope,
         subscriber: &str,
         sink: AgentSink,
     ) -> Vec<AgentTask> {
         let mut out = Vec::new();
         if scope.include_chat_only {
-            let chat_store = host.data_dir.join("agents").join("__chat_automations__");
+            let chat_store = host.data_dir().join("agents").join("__chat_automations__");
             let has_chat_files = self.chat_agents.lock().is_some()
                 || std::fs::read_dir(&chat_store).ok().is_some_and(|mut d| {
                     d.any(|e| e.ok().is_some_and(|f| f.path().extension().is_some_and(|x| x == "json")))
@@ -2728,7 +2824,7 @@ impl AutomationService {
             let sink_c = sink.clone();
             let proj_mgr_c = primary_mgr.clone();
             let initial = peer::attach_peer_stream(
-                &host.runtime,
+                host.runtime(),
                 ep,
                 scope.allowed_roots.clone(),
                 scope.include_chat_only,
@@ -2774,9 +2870,9 @@ impl AutomationService {
         }
     }
 
-    pub async fn route_entries(
+    pub async fn route_entries<H: AutomationHost>(
         &self,
-        host: &Host,
+        host: &H,
         window: &str,
         task: String,
         subagent: Option<String>,
@@ -2786,7 +2882,7 @@ impl AutomationService {
             && mgr.has_live_session_or_permission(&task)
         {
             let m = mgr.clone();
-            return host.blocking(move || m.entries(&task, subagent)).await;
+            return blocking(move || m.entries(&task, subagent)).await;
         }
         if let Some(ep) = self.authorized_peer_endpoint(host, window, &task, false)?
             && let Ok(entries) = peer::peer_entries(&ep, task.clone(), subagent.clone()).await
@@ -2794,15 +2890,15 @@ impl AutomationService {
             return Ok(entries);
         }
         if let Some(mgr) = local {
-            return host.blocking(move || mgr.entries(&task, subagent)).await;
+            return blocking(move || mgr.entries(&task, subagent)).await;
         }
-        let agents = host.project(window)?.agents.clone();
-        host.blocking(move || agents.entries(&task, subagent)).await
+        let agents = host.project_for_window(window)?.agents.clone();
+        blocking(move || agents.entries(&task, subagent)).await
     }
 
-    pub fn route_respond(
+    pub fn route_respond<H: AutomationHost>(
         &self,
-        host: &Host,
+        host: &H,
         window: &str,
         task: String,
         permission: u32,
@@ -2815,18 +2911,18 @@ impl AutomationService {
             return mgr.respond(&task, permission, option);
         }
         if let Some(ep) = self.authorized_peer_endpoint(host, window, &task, true)? {
-            return peer::peer_respond(&host.runtime, ep, task, permission, option);
+            return peer::peer_respond(host.runtime(), ep, task, permission, option);
         }
         if let Some(mgr) = local {
             return mgr.respond(&task, permission, option);
         }
         host.require_trust(window)?;
-        host.project(window)?.agents.respond(&task, permission, option)
+        host.project_for_window(window)?.agents.respond(&task, permission, option)
     }
 
-    pub async fn route_answer_question(
+    pub async fn route_answer_question<H: AutomationHost>(
         &self,
-        host: &Host,
+        host: &H,
         window: &str,
         task: String,
         question: String,
@@ -2845,10 +2941,10 @@ impl AutomationService {
             return mgr.answer_question(&task, &question, answer).await;
         }
         host.require_trust(window)?;
-        host.project(window)?.agents.answer_question(&task, &question, answer).await
+        host.project_for_window(window)?.agents.answer_question(&task, &question, answer).await
     }
 
-    pub fn route_cancel(&self, host: &Host, window: &str, task: String, subagent: Option<String>) -> IdeResult<()> {
+    pub fn route_cancel<H: AutomationHost>(&self, host: &H, window: &str, task: String, subagent: Option<String>) -> IdeResult<()> {
         let local = self.authorized_local_manager(host, window, &task, false)?;
         if let Some(mgr) = &local
             && mgr.has_live_session_or_permission(&task)
@@ -2856,17 +2952,17 @@ impl AutomationService {
             return mgr.cancel(&task, subagent);
         }
         if let Some(ep) = self.authorized_peer_endpoint(host, window, &task, false)? {
-            return peer::peer_cancel(&host.runtime, ep, task, subagent);
+            return peer::peer_cancel(host.runtime(), ep, task, subagent);
         }
         if let Some(mgr) = local {
             return mgr.cancel(&task, subagent);
         }
-        host.project(window)?.agents.cancel(&task, subagent)
+        host.project_for_window(window)?.agents.cancel(&task, subagent)
     }
 
-    pub async fn route_stop_background(
+    pub async fn route_stop_background<H: AutomationHost>(
         &self,
-        host: &Host,
+        host: &H,
         window: &str,
         task: String,
         background: String,
@@ -2883,12 +2979,12 @@ impl AutomationService {
         if let Some(mgr) = local {
             return mgr.stop_background(&task, &background).await;
         }
-        host.project(window)?.agents.stop_background(&task, &background).await
+        host.project_for_window(window)?.agents.stop_background(&task, &background).await
     }
 
-    pub async fn route_prompt(
+    pub async fn route_prompt<H: AutomationHost>(
         &self,
-        host: &Host,
+        host: &H,
         window: &str,
         task: String,
         prompt: AgentPrompt,
@@ -2907,10 +3003,10 @@ impl AutomationService {
             return mgr.prompt(&task, prompt, now).await;
         }
         host.require_trust(window)?;
-        host.project(window)?.agents.prompt(&task, prompt, now).await
+        host.project_for_window(window)?.agents.prompt(&task, prompt, now).await
     }
 
-    fn sweep_idle_headless_agents(&self, host: &Host) {
+    fn sweep_idle_headless_agents<H: AutomationHost>(&self, host: &H) {
         let mut guard = self.headless_agents.lock();
         guard.retain(|root, mgr| {
             if host.window_project(root).is_some() {
@@ -2924,7 +3020,7 @@ impl AutomationService {
         });
     }
 
-    async fn scheduler_loop(self: Arc<Self>, weak_host: Weak<Host>) {
+    async fn scheduler_loop<H: AutomationHost>(self: Arc<Self>, weak_host: Weak<H>) {
         loop {
             if self.shutdown.is_cancelled() {
                 break;
@@ -3088,16 +3184,16 @@ impl AutomationService {
         Ok(())
     }
 
-    pub fn broadcast_changed(&self, host: &Host) {
-        for project in host.projects() {
+    pub fn broadcast_changed<H: AutomationHost>(&self, host: &H) {
+        for project in host.all_projects() {
             project.sink.emit(IdeEvent::AutomationsChanged);
         }
-        (host.sink_for)("main").emit(IdeEvent::AutomationsChanged);
+        host.sink_for("main").emit(IdeEvent::AutomationsChanged);
     }
 
-    fn emit_root_notify(
+    fn emit_root_notify<H: AutomationHost>(
         &self,
-        host: &Host,
+        host: &H,
         root: Option<&Path>,
         level: NotifyLevel,
         title: String,
@@ -3110,12 +3206,12 @@ impl AutomationService {
             proj.sink.emit(ev);
             return;
         }
-        (host.sink_for)("main").emit(ev);
+        host.sink_for("main").emit(ev);
     }
 
-    fn emit_project_notify(
+    fn emit_project_notify<H: AutomationHost>(
         &self,
-        host: &Host,
+        host: &H,
         auto: &AgentAutomation,
         level: NotifyLevel,
         title: String,
@@ -3129,17 +3225,17 @@ impl AutomationService {
     }
 }
 
-pub fn check_workspace_trust(host: &Host, workspace: &AutomationWorkspace) -> Result<(), String> {
+pub fn check_workspace_trust<H: AutomationHost>(host: &H, workspace: &AutomationWorkspace) -> Result<(), String> {
     let AutomationWorkspace::Project { root, isolation, .. } = workspace else {
         return Ok(());
     };
-    let _ = host.trust.reload();
-    if !host.trust.window_trusted(&root.0).unwrap_or(false) {
+    host.reload_trust();
+    if !host.window_trusted(&root.0).unwrap_or(false) {
         return Err(format!("Paused: project {} is not trusted (Restricted Mode).", root.0.display()));
     }
     if *isolation == Isolation::Worktree
         && let Ok(Some(canon_repo)) = canonical_repo_root(&root.0)
-        && !host.trust.window_trusted(&canon_repo).unwrap_or(false)
+        && !host.window_trusted(&canon_repo).unwrap_or(false)
     {
         return Err(format!(
             "Paused: Git repository {} is not trusted (trust the repository root before running worktree automations).",

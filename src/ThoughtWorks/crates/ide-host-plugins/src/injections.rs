@@ -77,7 +77,7 @@ impl PluginHost {
     }
 }
 
-pub(crate) fn virtual_text(doc: &ProviderDocument, ranges: &[Injection], language: &str) -> String {
+pub fn virtual_text(doc: &ProviderDocument, ranges: &[Injection], language: &str) -> String {
     let ranges: Vec<_> = ranges.iter().filter(|i| i.language == language).map(|i| i.range).collect();
     let mut index = 0;
     let mut at = Pos::default();
@@ -119,7 +119,7 @@ pub(super) fn providers_changed() {
     }
 }
 
-pub(crate) fn configure_lsp(lsp: &Arc<ide_lsp::LspManager>) {
+pub fn configure_lsp(lsp: &Arc<ide_lsp::LspManager>) {
     LSP_PROJECTS.lock().push(Arc::downgrade(lsp));
     lsp.set_injection_provider(Arc::new(|path, language, version, text| {
         let Some(plugins) = super::editor_plugin_host() else { return Vec::new() };

@@ -82,6 +82,7 @@ ide-ssh.workspace = true
 ide-remote.workspace = true
 ide-host.workspace = true
 ide-host-mcp.workspace = true
+ide-host-menu.workspace = true
 ide-command.workspace = true
 ide-mcp.workspace = true
 ide-notebook.workspace = true

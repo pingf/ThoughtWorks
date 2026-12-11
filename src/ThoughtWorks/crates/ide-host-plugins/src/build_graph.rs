@@ -126,14 +126,14 @@ fn active_sdk_path(root: &Path, settings: &Settings, kind: SdkKind) -> Option<Pa
 /// Discovers installed SDKs / toolchains relevant to the project at `root`,
 /// marking the active configured selection per kind.
 pub fn discover_sdks(
-    host: &crate::Host,
+    apply_added_jdks: impl FnOnce(),
     root: &Path,
     settings: &Settings,
     kind: Option<&str>,
 ) -> Result<Vec<SdkInfo>, HostError> {
     let kinds = parse_sdk_kind_list(kind)?;
     if kinds.iter().any(|(_, k)| *k == SdkKind::Jdk) {
-        host.apply_added_jdks();
+        apply_added_jdks();
     }
     let mut out = Vec::new();
     for (kind_name, sdk_kind) in kinds {

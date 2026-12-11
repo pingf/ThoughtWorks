@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-pub(super) trait Service: Send + Sync {
+pub trait Service: Send + Sync {
     fn begin(&self, plugin: &str, window: &str, path: &str) -> Result<(u64, String), HostError>;
     fn wait(
         &self,

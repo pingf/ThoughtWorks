@@ -113,7 +113,7 @@ pub struct WebPtyCommand {
 
 pub(super) struct WebPtySession {
     id: ide_core::TerminalId,
-    host: std::sync::Weak<crate::Host>,
+    host: std::sync::Weak<dyn super::PluginTerminalHost>,
     window: String,
 }
 
@@ -130,14 +130,14 @@ pub struct WebFile {
 impl PluginHost {
     /// Uses the normal PTY backend, without user shell fallback or startup commands.
     #[allow(clippy::too_many_arguments)]
-    pub fn spawn_web_pty(
+    pub fn spawn_web_pty<H: super::PluginTerminalHost>(
         &self,
-        host: &std::sync::Arc<crate::Host>,
+        host: &std::sync::Arc<H>,
         plugin_id: &str,
         view: &str,
         window: &str,
         command: WebPtyCommand,
-        output: crate::ops::Emit<String>,
+        output: super::Emit<String>,
     ) -> IdeResult<ide_terminal::TerminalInfo> {
         self.spawn_plugin_pty(host, plugin_id, window, output, None, || {
             self.web_pty_options(plugin_id, view, window, command)
@@ -148,15 +148,15 @@ impl PluginHost {
     /// in `window` (`views.open-log-tab`), with the toggles in `on`: the UI
     /// names the tab, never what runs.
     #[allow(clippy::too_many_arguments)]
-    pub fn spawn_log_tab_pty(
+    pub fn spawn_log_tab_pty<H: super::PluginTerminalHost>(
         &self,
-        host: &std::sync::Arc<crate::Host>,
+        host: &std::sync::Arc<H>,
         plugin_id: &str,
         key: &str,
         window: &str,
         on: &[String],
         (cols, rows): (u16, u16),
-        output: crate::ops::Emit<String>,
+        output: super::Emit<String>,
     ) -> IdeResult<ide_terminal::TerminalInfo> {
         self.spawn_plugin_pty(host, plugin_id, window, output, None, || {
             self.log_tab_pty_options(plugin_id, key, window, on, (cols, rows))
@@ -166,12 +166,12 @@ impl PluginHost {
     /// The PTY of a plugin, counted against its sessions and ended with its
     /// window, project or permission; `options` authorizes it.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn spawn_plugin_pty(
+    pub(super) fn spawn_plugin_pty<H: super::PluginTerminalHost>(
         &self,
-        host: &std::sync::Arc<crate::Host>,
+        host: &std::sync::Arc<H>,
         plugin_id: &str,
         window: &str,
-        output: crate::ops::Emit<String>,
+        output: super::Emit<String>,
         completion: Option<ide_terminal::TerminalExitHook>,
         options: impl FnOnce() -> IdeResult<ide_terminal::TerminalOptions>,
     ) -> IdeResult<ide_terminal::TerminalInfo> {
@@ -182,27 +182,22 @@ impl PluginHost {
         }
         let options = options()?;
         let entries = sessions.entry(plugin_id.to_owned()).or_default();
-        entries.retain(|s| s.host.upgrade().is_some_and(|h| h.terminals.contains(s.id)));
+        entries.retain(|s| s.host.upgrade().is_some_and(|h| h.contains_terminal(s.id)));
         if entries.len() >= 8 {
             return Err(IdeError::invalid("a plugin may own at most 8 PTYs"));
         }
         let cwd = options.cwd.0.clone();
-        let info = host.terminals.spawn_program(
-            options,
-            (host.terminal_key(window), host.owner_window(window).to_owned()),
-            host.window_sink(window),
-            Box::new(move |data| output(data)),
-            completion,
-        )?;
+        let info = host.spawn_terminal_program(window, options, output, completion)?;
         if !self
             .shared
             .workspace()
             .is_some_and(|workspace| workspace.project_of(window).as_ref() == Some(&cwd) && workspace.trusted(&cwd))
         {
-            let _ = host.terminals.kill(info.id);
+            let _ = host.kill_terminal(info.id);
             return Err(IdeError::cancelled());
         }
-        entries.push(WebPtySession { id: info.id, host: std::sync::Arc::downgrade(host), window: window.to_owned() });
+        let host_dyn: std::sync::Arc<dyn super::PluginTerminalHost> = host.clone();
+        entries.push(WebPtySession { id: info.id, host: std::sync::Arc::downgrade(&host_dyn), window: window.to_owned() });
         Ok(info)
     }
 
@@ -214,7 +209,7 @@ impl PluginHost {
                     return true;
                 }
                 if let Some(host) = session.host.upgrade() {
-                    let _ = host.terminals.kill(session.id);
+                    let _ = host.kill_terminal(session.id);
                 }
                 false
             });
@@ -226,7 +221,7 @@ impl PluginHost {
         if let Some(sessions) = self.web_ptys.lock().remove(plugin) {
             for session in sessions {
                 if let Some(host) = session.host.upgrade() {
-                    let _ = host.terminals.kill(session.id);
+                    let _ = host.kill_terminal(session.id);
                 }
             }
         }

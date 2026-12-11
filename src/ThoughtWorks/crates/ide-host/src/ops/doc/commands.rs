@@ -1,6 +1,7 @@
 use crate::Host;
 pub use crate::ops::blocking;
 use crate::project::Project;
+use ide_host_plugins::ide_plugin;
 use ide_command::command;
 use ide_core::{DocId, IdeEvent, IdeResult, OutlineItem, Range, TextEdit};
 use ide_language::{FoldRange, SyntaxHighlights};

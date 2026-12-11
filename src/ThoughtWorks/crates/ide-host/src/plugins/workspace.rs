@@ -6,10 +6,10 @@ use std::time::{Duration, Instant};
 
 use ide_core::ipc_path::to_ipc;
 use ide_core::{CancellationToken, TextEdit};
-use ide_plugin::HostError;
+use ide_host_plugins::ide_plugin::{self, HostError};
 use parking_lot::Mutex;
 
-use super::{PluginWorkspace, failed};
+use super::{PluginWorkspace, api_failed as failed};
 
 /// [`PluginWorkspace`] over the desktop host's open projects.
 pub struct HostWorkspace(pub std::sync::Weak<crate::Host>);
@@ -49,11 +49,245 @@ impl HostWorkspace {
     fn open_document(&self, path: &Path) -> Option<(Arc<crate::project::Project>, ide_core::DocId)> {
         self.projects().into_iter().find_map(|p| p.documents.by_path(path).map(|doc| (p, doc)))
     }
+    fn open_semantic_doc(
+        &self,
+        root: &Path,
+        path: &str,
+        allow_virtual_jdt: bool,
+    ) -> Result<(Arc<crate::Host>, Arc<crate::project::Project>, SemanticDocGuard), HostError> {
+        let host = self.0.upgrade().ok_or_else(|| HostError::Failed("semantic queries unavailable on this host".into()))?;
+        let project = self.project_covering(root).ok_or_else(|| HostError::NotFound("the project is no longer open".into()))?;
+        if allow_virtual_jdt && path.starts_with("jdt://") {
+            let vd = host.runtime.block_on(project.lsp.virtual_document(path)).map_err(map_lsp_err)?;
+            let doc = project
+                .documents
+                .open_virtual(&vd.uri, vd.language_id, &vd.text, &vd.encoding, vd.has_bom, vd.can_reload_encoding)
+                .map_err(failed)?;
+            return Ok((host, project.clone(), SemanticDocGuard(project, doc.id, PathBuf::from(&vd.uri))));
+        }
+        let mut roots = vec![root.to_path_buf()];
+        roots.extend(self.member_roots(root));
+        let resolved = ide_plugin::resolve_in_roots(&roots, path).map_err(HostError::Invalid)?;
+        let doc = project.documents.open(&resolved).map_err(failed)?;
+        Ok((host, project.clone(), SemanticDocGuard(project, doc.id, resolved)))
+    }
+}
+
+struct SemanticDocGuard(Arc<crate::project::Project>, ide_core::DocId, PathBuf);
+impl Drop for SemanticDocGuard {
+    fn drop(&mut self) {
+        self.0.documents.close(self.1);
+    }
+}
+
+fn location_allowed_for_semantics(root: &Path, project: &crate::project::Project, loc: &ide_core::Location) -> bool {
+    if loc.uri.as_deref().is_some_and(|u| u.starts_with("jdt://")) || loc.path.0.to_string_lossy().starts_with("jdt://")
+    {
+        return true;
+    }
+    let mut roots = vec![root.to_path_buf()];
+    roots.extend(crate::project::workspace_member_roots(&project.root));
+    ide_plugin::inside_roots(&roots, &loc.path.0.to_string_lossy()).unwrap_or(false)
+}
+
+fn flatten_outline_symbols(
+    path: &Path,
+    container: Option<&str>,
+    items: &[ide_core::OutlineItem],
+    out: &mut Vec<ide_plugin::SymbolInfo>,
+) {
+    for item in items {
+        let kind = serde_json::to_value(item.kind)
+            .ok()
+            .and_then(|v| v.as_str().map(str::to_owned))
+            .unwrap_or_else(|| "unknown".into());
+        out.push(ide_plugin::SymbolInfo {
+            name: item.name.clone(),
+            kind,
+            container: container.map(str::to_owned),
+            location: ide_plugin::Location { path: path.to_path_buf(), range: item.range },
+        });
+        flatten_outline_symbols(path, Some(&item.name), &item.children, out);
+    }
+}
+
+fn map_lsp_err(e: ide_core::IdeError) -> HostError {
+    use ide_core::error::ErrorKind;
+    match e.kind {
+        ErrorKind::NotFound | ErrorKind::Unavailable => HostError::NotFound(e.message),
+        ErrorKind::InvalidInput => HostError::Invalid(e.message),
+        ErrorKind::Cancelled => HostError::Cancelled,
+        ErrorKind::PermissionDenied => HostError::Denied(e.message),
+        _ => HostError::Failed(e.message),
+    }
 }
 
 impl PluginWorkspace for HostWorkspace {
-    fn database_host(&self) -> Option<Arc<crate::Host>> {
-        self.0.upgrade()
+    fn database_available(&self) -> bool {
+        self.0.upgrade().is_some()
+    }
+    fn database_manager(
+        &self,
+        root: &Path,
+        client: Option<&str>,
+        source_id: Option<&str>,
+    ) -> Option<Arc<ide_db::DbManager>> {
+        let host = self.0.upgrade()?;
+        // Connections belong to windows, even when several windows open the same root.
+        // Prefer the invoking window; background calls may use any matching connected instance.
+        client
+            .and_then(|client| host.project(client).ok())
+            .filter(|project| project.root == root)
+            .map(|project| project.db.clone())
+            .or_else(|| {
+                let target = source_id?;
+                host.projects()
+                    .into_iter()
+                    .find(|project| project.root == root && project.db.is_connected(target))
+                    .map(|project| project.db.clone())
+            })
+            .or_else(|| host.projects().into_iter().find(|p| p.root == root).map(|p| p.db.clone()))
+    }
+    fn database_managers(&self, root: &Path) -> Vec<Arc<ide_db::DbManager>> {
+        self.0
+            .upgrade()
+            .map(|host| host.projects().into_iter().filter(|p| p.root == root).map(|p| p.db.clone()).collect())
+            .unwrap_or_default()
+    }
+    fn host_data_dir(&self) -> Option<PathBuf> {
+        self.0.upgrade().map(|h| h.data_dir.clone())
+    }
+    fn host_runtime(&self) -> Option<tokio::runtime::Handle> {
+        self.0.upgrade().map(|h| h.runtime.clone())
+    }
+    fn notify_db_sources_changed(&self, root: &Path) {
+        if let Some(host) = self.0.upgrade() {
+            for project in host.projects().into_iter().filter(|p| p.root == root) {
+                project.sink.emit(ide_core::IdeEvent::DbSourcesChanged);
+            }
+        }
+    }
+    fn notify_agents_changed(&self) {
+        if let Some(host) = self.0.upgrade() {
+            for p in host.projects() {
+                p.agents.reload_providers();
+            }
+        }
+    }
+    fn notify_skills_changed(&self) {
+        if let Some(host) = self.0.upgrade() {
+            for p in host.projects() {
+                p.agents.notify_mcp_servers_changed();
+                p.sink.emit(ide_core::IdeEvent::SettingsChanged { key: "agents.skills".into() });
+            }
+        }
+    }
+    fn notify_mcp_tools_changed(&self) {
+        if let Some(host) = self.0.upgrade() {
+            for p in host.projects() {
+                p.agents.notify_mcp_servers_changed();
+                p.sink.emit(ide_core::IdeEvent::SettingsChanged { key: "mcpServer.tools".into() });
+            }
+        }
+    }
+    fn mcp_stdio_command(&self, client: &str) -> Option<Vec<String>> {
+        let host = self.0.upgrade()?;
+        let root = host.project(client).ok()?.root.clone();
+        host.mcp_executable.read().as_ref().map(|exe| ide_mcp::stdio_command(exe, &root))
+    }
+    fn lsp_semantic_goto(
+        &self,
+        root: &Path,
+        path: &str,
+        at: ide_core::Pos,
+        kind: ide_lsp::types::GotoKind,
+        cancel: &CancellationToken,
+        timeout: Duration,
+    ) -> Result<Vec<ide_plugin::Location>, HostError> {
+        let (host, project, doc) = self.open_semantic_doc(root, path, true)?;
+        let res = host.runtime.block_on(async {
+            let fut = project.lsp.goto(doc.1, at, kind);
+            tokio::select! {
+                _ = cancel.cancelled() => Err(ide_core::IdeError::cancelled()),
+                out = tokio::time::timeout(timeout, fut) => out.map_err(|_| ide_core::IdeError::cancelled())?,
+            }
+        });
+        drop(doc);
+        let locs = res.map_err(map_lsp_err)?;
+        Ok(locs
+            .into_iter()
+            .filter(|l| location_allowed_for_semantics(root, &project, l))
+            .map(|l| ide_plugin::Location { path: l.path.0, range: l.range })
+            .collect())
+    }
+    fn lsp_semantic_references(
+        &self,
+        root: &Path,
+        path: &str,
+        at: ide_core::Pos,
+        limit: usize,
+        cancel: &CancellationToken,
+        timeout: Duration,
+    ) -> Result<Vec<ide_plugin::Location>, HostError> {
+        let (host, project, doc) = self.open_semantic_doc(root, path, true)?;
+        let res = host.runtime.block_on(async {
+            let fut = project.lsp.references_streaming(doc.1, at, true, true, false, cancel.clone(), None);
+            tokio::select! {
+                _ = cancel.cancelled() => Err(ide_core::IdeError::cancelled()),
+                out = tokio::time::timeout(timeout, fut) => out.map_err(|_| ide_core::IdeError::cancelled())?,
+            }
+        });
+        drop(doc);
+        let refs = res.map_err(map_lsp_err)?;
+        Ok(refs
+            .locations
+            .into_iter()
+            .filter(|l| location_allowed_for_semantics(root, &project, l))
+            .take(limit)
+            .map(|l| ide_plugin::Location { path: l.path.0, range: l.range })
+            .collect())
+    }
+    fn lsp_semantic_hover(
+        &self,
+        root: &Path,
+        path: &str,
+        at: ide_core::Pos,
+        cancel: &CancellationToken,
+        timeout: Duration,
+    ) -> Result<Option<String>, HostError> {
+        let (host, project, doc) = self.open_semantic_doc(root, path, true)?;
+        let res = host.runtime.block_on(async {
+            let fut = project.lsp.hover(doc.1, at, cancel.clone());
+            tokio::select! {
+                _ = cancel.cancelled() => Err(ide_core::IdeError::cancelled()),
+                out = tokio::time::timeout(timeout, fut) => out.map_err(|_| ide_core::IdeError::cancelled())?,
+            }
+        });
+        drop(doc);
+        let hover = res.map_err(map_lsp_err)?;
+        Ok(hover.map(|h| h.contents.value))
+    }
+    fn lsp_semantic_document_symbols(
+        &self,
+        root: &Path,
+        path: &str,
+        cancel: &CancellationToken,
+        timeout: Duration,
+    ) -> Result<Vec<ide_plugin::SymbolInfo>, HostError> {
+        let (host, project, doc) = self.open_semantic_doc(root, path, true)?;
+        let resolved_path = doc.2.clone();
+        let res = host.runtime.block_on(async {
+            let fut = project.lsp.document_symbols(doc.1);
+            tokio::select! {
+                _ = cancel.cancelled() => Err(ide_core::IdeError::cancelled()),
+                out = tokio::time::timeout(timeout, fut) => out.map_err(|_| ide_core::IdeError::cancelled())?,
+            }
+        });
+        drop(doc);
+        let items = res.map_err(map_lsp_err)?.unwrap_or_default();
+        let mut out = Vec::new();
+        flatten_outline_symbols(&resolved_path, None, &items, &mut out);
+        Ok(out)
     }
     fn run_configuration(&self, client: &str, plugin: &str, config: &str) -> Result<ide_run::RunConfig, HostError> {
         let host = self.0.upgrade().ok_or(HostError::Cancelled)?;
@@ -431,7 +665,7 @@ impl PluginWorkspace for HostWorkspace {
         let project = HostWorkspace::project_covering(self, root)
             .ok_or_else(|| HostError::NotFound("the project is no longer open".into()))?;
         let settings = project.settings.effective();
-        crate::plugins::build_graph::discover_sdks(&host, &project.root, &settings, kind)
+        crate::plugins::build_graph::discover_sdks(|| host.apply_added_jdks(), &project.root, &settings, kind)
     }
 
     fn artifacts(&self, root: &Path) -> Result<Vec<ide_plugin::ArtifactInfo>, HostError> {

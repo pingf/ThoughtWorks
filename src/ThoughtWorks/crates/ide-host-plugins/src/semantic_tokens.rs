@@ -2,7 +2,7 @@ use ide_lsp::types::SemanticTokens;
 use ide_plugin::SemanticToken;
 use std::collections::HashMap;
 
-pub(crate) fn merge(server: Option<SemanticTokens>, plugin: Vec<SemanticToken>) -> SemanticTokens {
+pub fn merge(server: Option<SemanticTokens>, plugin: Vec<SemanticToken>) -> SemanticTokens {
     let mut out = server.unwrap_or_else(|| SemanticTokens {
         data: Vec::new(),
         token_types: Vec::new(),

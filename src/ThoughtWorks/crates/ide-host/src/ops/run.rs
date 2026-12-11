@@ -1,5 +1,6 @@
 use super::{Channel, Emit};
 use crate::Host;
+use ide_host_plugins::ide_plugin;
 use ide_command::command;
 use ide_core::remote_settings::RunTargetKind;
 use ide_core::{IdeError, IdeResult, RunId};

@@ -6,7 +6,7 @@ use ide_command::command;
 use ide_core::error::ErrorKind;
 use ide_core::{DocId, IdeError, IdeResult, Location, Pos, Range, RequestId, ServerId, TextEdit, WorkspaceEdit};
 use ide_lsp::types::*;
-use ide_plugin::ProviderDocument;
+use ide_host_plugins::ide_plugin::{self, ProviderDocument};
 use std::path::Path;
 
 /// Select an embedded server only for point requests; formatting and rename keep the host.

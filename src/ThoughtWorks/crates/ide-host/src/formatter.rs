@@ -1,6 +1,7 @@
 //! Select the document's formatting provider before executing it on this host.
 
 use crate::Host;
+use ide_host_plugins::ide_plugin;
 use ide_core::event::NotifyLevel;
 use ide_core::settings::{BIOME_LANGUAGES, ExternalFormatter, LanguagesSettings, Settings};
 use ide_core::{

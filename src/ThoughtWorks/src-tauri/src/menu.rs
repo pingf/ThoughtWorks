@@ -17,7 +17,7 @@
 //! a spec accelerator fire natively for keys the keymap never binds: Quit and
 //! window cycling, next to the macOS clipboard/undo roles that text inputs need.
 
-pub use ide_host::menu::*;
+pub use ide_host_menu::*;
 use parking_lot::Mutex;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};

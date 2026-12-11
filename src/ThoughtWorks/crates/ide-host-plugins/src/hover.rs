@@ -1,7 +1,7 @@
 use ide_lsp::types::{Hover, Markup};
 use ide_plugin::PluginHover;
 
-pub(crate) fn merge(server: Option<Hover>, plugin: Vec<PluginHover>) -> Option<Hover> {
+pub fn merge(server: Option<Hover>, plugin: Vec<PluginHover>) -> Option<Hover> {
     if plugin.is_empty() {
         return server;
     }
