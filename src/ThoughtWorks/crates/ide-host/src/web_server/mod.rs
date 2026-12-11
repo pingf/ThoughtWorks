@@ -261,16 +261,21 @@ struct ServerState {
 pub async fn start(config: WebServerConfig, base: PathBuf) -> IdeResult<RunningWebServer> {
     let (config_dir, data_dir) = (base.join("config"), base.join("data"));
     for dir in [&config_dir, &data_dir] {
-        std::fs::create_dir_all(dir)
+        tokio::fs::create_dir_all(dir)
+            .await
             .map_err(|e| IdeError::internal(format!("cannot create {}: {e}", dir.display())))?;
     }
-    let web_dir = dunce::canonicalize(&config.web_dir).map_err(|e| {
-        IdeError::invalid(format!(
-            "web assets directory {} is not readable: {e} (build the frontend with `pnpm build` or pass --web-dir)",
-            config.web_dir.display()
-        ))
-    })?;
-    if !web_dir.join("index.html").is_file() {
+    let raw_web_dir = config.web_dir.clone();
+    let web_dir = tokio::task::spawn_blocking(move || dunce::canonicalize(&raw_web_dir))
+        .await
+        .map_err(|e| IdeError::internal(format!("web assets directory task failed: {e}")))?
+        .map_err(|e| {
+            IdeError::invalid(format!(
+                "web assets directory {} is not readable: {e} (build the frontend with `pnpm build` or pass --web-dir)",
+                config.web_dir.display()
+            ))
+        })?;
+    if !tokio::fs::metadata(web_dir.join("index.html")).await.is_ok_and(|m| m.is_file()) {
         return Err(IdeError::invalid(format!(
             "web assets directory {} does not contain index.html (build the frontend with `pnpm build`)",
             web_dir.display()
@@ -307,7 +312,14 @@ pub async fn start(config: WebServerConfig, base: PathBuf) -> IdeResult<RunningW
         tracing::warn!("cannot trust {}: {e}", root.to_string_lossy());
     }
 
-    let default_project = config.project.as_ref().map(|p| dunce::canonicalize(p).unwrap_or_else(|_| p.clone()));
+    let default_project = match config.project.clone() {
+        Some(p) => Some(
+            tokio::task::spawn_blocking(move || dunce::canonicalize(&p).unwrap_or(p))
+                .await
+                .map_err(|e| IdeError::internal(format!("project canonicalize task failed: {e}")))?,
+        ),
+        None => None,
+    };
     if config.trust_project
         && let Some(ref root) = default_project
         && let Err(e) = host.trust.inherit(root)
@@ -731,7 +743,12 @@ async fn handle_http(req: Request<Incoming>, state: Arc<ServerState>) -> Respons
     let gzip = accepts_gzip(&req);
 
     // Resolve static assets inside `web_dir` (supporting reverse-proxy subpaths even when rewrite=false).
-    if let Some((file_path, rel_path)) = resolve_static_asset(&state.web_dir, &effective_path) {
+    let resolved_asset = {
+        let web_dir = state.web_dir.clone();
+        let path = effective_path.clone();
+        tokio::task::spawn_blocking(move || resolve_static_asset(&web_dir, &path)).await.ok().flatten()
+    };
+    if let Some((file_path, rel_path)) = resolved_asset {
         if rel_path != "index.html" {
             return serve_static_file(&file_path, &rel_path, head_only, gzip).await;
         }

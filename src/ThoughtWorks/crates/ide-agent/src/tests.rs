@@ -9585,6 +9585,83 @@ async fn change_reads_of_a_task_coalesce_and_never_answer_with_an_older_read() {
     assert!(flights.flights.lock().is_empty());
     // A later request reads again.
     assert_eq!(read(flights.clone(), reads.clone(), gate.clone()).await, 3);
+    assert!(flights.flights.lock().is_empty());
+}
+
+#[tokio::test]
+async fn read_flights_cleans_up_entries_on_cancellation_and_preserves_coalescing() {
+    let flights = Arc::new(ReadFlights::<u32>::default());
+    let reads = Arc::new(AtomicU32::new(0));
+    let (release, gate) = tokio::sync::watch::channel(false);
+
+    // 1. Single in-flight read cancelled mid-flight must not leak its key.
+    let started = Arc::new(tokio::sync::Notify::new());
+    let started_clone = started.clone();
+    let flights_clone = flights.clone();
+    let reads_clone = reads.clone();
+    let mut gate_clone = gate.clone();
+    let aborted = tokio::spawn(async move {
+        let _ = flights_clone
+            .read("cancelled-only", async move {
+                reads_clone.fetch_add(1, Ordering::SeqCst);
+                started_clone.notify_one();
+                gate_clone.wait_for(|open| *open).await.unwrap();
+                Ok(1)
+            })
+            .await;
+    });
+    started.notified().await;
+    assert_eq!(flights.flights.lock().len(), 1);
+    aborted.abort();
+    assert!(aborted.await.unwrap_err().is_cancelled());
+    assert!(flights.flights.lock().is_empty());
+
+    // 2. Active read + cancelled waiter + surviving waiter: entry stays alive while any caller
+    //    remains, coalescing still shares the second read, and map empties once all finish.
+    let (release2, gate2) = tokio::sync::watch::channel(false);
+    let started2 = Arc::new(tokio::sync::Notify::new());
+    let s2 = started2.clone();
+    let f2 = flights.clone();
+    let r2 = reads.clone();
+    let mut g2 = gate2.clone();
+    let leader = tokio::spawn(async move {
+        f2.read("shared-key", async move {
+            let n = r2.fetch_add(1, Ordering::SeqCst) + 1;
+            s2.notify_one();
+            g2.wait_for(|open| *open).await.unwrap();
+            Ok(n)
+        })
+        .await
+        .unwrap()
+    });
+    started2.notified().await;
+
+    let f_wait_cancel = flights.clone();
+    let r_wait_cancel = reads.clone();
+    let cancelled_waiter = tokio::spawn(async move {
+        let _ = f_wait_cancel
+            .read("shared-key", async move { Ok(r_wait_cancel.fetch_add(1, Ordering::SeqCst) + 1) })
+            .await;
+    });
+    let f_wait_ok = flights.clone();
+    let r_wait_ok = reads.clone();
+    let surviving_waiter = tokio::spawn(async move {
+        f_wait_ok
+            .read("shared-key", async move { Ok(r_wait_ok.fetch_add(1, Ordering::SeqCst) + 1) })
+            .await
+            .unwrap()
+    });
+    tokio::task::yield_now().await;
+    cancelled_waiter.abort();
+    assert!(cancelled_waiter.await.unwrap_err().is_cancelled());
+    // Leader and surviving waiter still hold the entry.
+    assert_eq!(flights.flights.lock().len(), 1);
+
+    release2.send(true).unwrap();
+    assert_eq!(leader.await.unwrap(), 2);
+    assert_eq!(surviving_waiter.await.unwrap(), 3);
+    assert!(flights.flights.lock().is_empty());
+    drop(release);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

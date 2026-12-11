@@ -24,6 +24,23 @@ pub async fn clipboard_write_text(app: AppHandle, window: WebviewWindow, text: S
     with_clipboard(app, move || ide_clipboard::set_text(&text, owner).map_err(ide_core::IdeError::from)).await
 }
 
+/// Upper bound on raw PNG bytes accepted by `clipboard_write_image_raw` (~90 MiB base64).
+const MAX_CLIPBOARD_PNG_BYTES: usize = 68 * 1024 * 1024;
+
+async fn write_clipboard_png_bytes(app: AppHandle, window: WebviewWindow, bytes: Vec<u8>) -> IdeResult<()> {
+    if bytes.len() > MAX_CLIPBOARD_PNG_BYTES {
+        return Err(ide_core::IdeError::invalid("Clipboard image is too large"));
+    }
+    #[cfg(windows)]
+    let owner = window.hwnd().map_err(|error| ide_core::IdeError::internal(error.to_string()))?.0 as usize;
+    #[cfg(not(windows))]
+    let owner = {
+        let _ = window;
+        0
+    };
+    with_clipboard(app, move || ide_clipboard::set_png(&bytes, owner).map_err(ide_core::IdeError::from)).await
+}
+
 /// Copies image pixels to this computer's clipboard, including from remote project windows.
 #[desktop_command(trust = always)]
 #[tauri::command]
@@ -36,14 +53,30 @@ pub async fn clipboard_write_image(app: AppHandle, window: WebviewWindow, png: S
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(png)
         .map_err(|_| ide_core::IdeError::invalid("Invalid clipboard image"))?;
-    #[cfg(windows)]
-    let owner = window.hwnd().map_err(|error| ide_core::IdeError::internal(error.to_string()))?.0 as usize;
-    #[cfg(not(windows))]
-    let owner = {
-        let _ = window;
-        0
+    write_clipboard_png_bytes(app, window, bytes).await
+}
+
+/// Raw binary counterpart of [`clipboard_write_image`]: accepts PNG bytes directly via
+/// `application/octet-stream` without base64 encode/decode overhead.
+#[desktop_command(trust = always, bindings = none)]
+#[tauri::command]
+pub async fn clipboard_write_image_raw(
+    app: AppHandle,
+    window: WebviewWindow,
+    request: tauri::ipc::Request<'_>,
+) -> IdeResult<()> {
+    let bytes = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) => {
+            if bytes.len() > MAX_CLIPBOARD_PNG_BYTES {
+                return Err(ide_core::IdeError::invalid("Clipboard image is too large"));
+            }
+            bytes.clone()
+        }
+        tauri::ipc::InvokeBody::Json(_) => {
+            return Err(ide_core::IdeError::invalid("Invalid clipboard image"));
+        }
     };
-    with_clipboard(app, move || ide_clipboard::set_png(&bytes, owner).map_err(ide_core::IdeError::from)).await
+    write_clipboard_png_bytes(app, window, bytes).await
 }
 
 /// The clipboard's plain text, read natively as [`clipboard_write_text`] writes it: a Paste
@@ -123,16 +156,7 @@ pub fn clipboard_has_image() -> bool {
     ide_clipboard::has_image()
 }
 
-/// The clipboard's image as a PNG data URL: for a paste whose event carried no files
-/// (WebKitGTK leaves `clipboardData` empty for a raw image, a screenshot), and for
-/// the project view's Paste, which has no paste event. None when it holds no image.
-#[desktop_command(trust = always)]
-#[tauri::command]
-#[specta::specta]
-pub async fn clipboard_image(app: AppHandle) -> IdeResult<Option<String>> {
-    use base64::Engine;
-    let data_url =
-        |bytes: Vec<u8>| format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes));
+async fn read_clipboard_png_bytes(app: AppHandle) -> IdeResult<Option<Vec<u8>>> {
     #[cfg(target_os = "linux")]
     {
         let (tx, rx) = tokio::sync::oneshot::channel();
@@ -148,12 +172,33 @@ pub async fn clipboard_image(app: AppHandle) -> IdeResult<Option<String>> {
         .map_err(|error| {
             ide_core::IdeError::internal(format!("Cannot dispatch clipboard access to the main thread: {error}"))
         })?;
-        Ok(rx.await.ok().flatten().map(data_url))
+        Ok(rx.await.ok().flatten())
     }
     #[cfg(not(target_os = "linux"))]
     {
-        Ok(with_clipboard(app, || Ok(ide_clipboard::png())).await?.map(data_url))
+        with_clipboard(app, || Ok(ide_clipboard::png())).await
     }
+}
+
+/// The clipboard's image as a PNG data URL: for a paste whose event carried no files
+/// (WebKitGTK leaves `clipboardData` empty for a raw image, a screenshot), and for
+/// the project view's Paste, which has no paste event. None when it holds no image.
+#[desktop_command(trust = always)]
+#[tauri::command]
+#[specta::specta]
+pub async fn clipboard_image(app: AppHandle) -> IdeResult<Option<String>> {
+    use base64::Engine;
+    Ok(read_clipboard_png_bytes(app)
+        .await?
+        .map(|bytes| format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))))
+}
+
+/// Raw binary counterpart of [`clipboard_image`]: returns raw PNG bytes via `tauri::ipc::Response`
+/// (an empty buffer when the clipboard holds no image) without base64/JSON overhead.
+#[desktop_command(trust = always, bindings = none)]
+#[tauri::command]
+pub async fn clipboard_image_raw(app: AppHandle) -> IdeResult<tauri::ipc::Response> {
+    Ok(tauri::ipc::Response::new(read_clipboard_png_bytes(app).await?.unwrap_or_default()))
 }
 
 /// AppKit and WebKit share the general pasteboard, so a worker-side mutex cannot

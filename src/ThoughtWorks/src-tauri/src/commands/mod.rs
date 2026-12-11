@@ -221,8 +221,15 @@ fn catalogue() -> (tauri_specta::Commands<tauri::Wry>, Vec<Command>) {
         desktop window_group;
         desktop wsl;
         host;
-        // Its raw response isn't a JSON type: `lib.rs` registers it outside the bindings.
-        raw [fonts::user_font_data, plugin::plugin_media_next]
+        // Raw binary commands aren't JSON/Specta types: `lib.rs` registers them outside the bindings.
+        raw [
+            clipboard::clipboard_image_raw,
+            clipboard::clipboard_write_image_raw,
+            fonts::user_font_data,
+            fs::fs_read_image_raw,
+            fs::fs_read_range_raw,
+            plugin::plugin_media_next
+        ]
     );
     (commands, declarations.to_vec())
 }
@@ -263,7 +270,7 @@ mod tests {
     /// WebView's own read (WebKit's Paste callout on macOS), so Restricted Mode allows all of them.
     #[test]
     fn restricted_mode_allows_clipboard_reads() {
-        for name in ["clipboard_text", "clipboard_image", "clipboard_file_list"] {
+        for name in ["clipboard_text", "clipboard_image", "clipboard_image_raw", "clipboard_file_list"] {
             assert_eq!(super::trust_of(name), Some(super::TrustClass::Always), "{name}");
         }
     }

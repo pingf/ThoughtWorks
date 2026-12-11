@@ -72,7 +72,7 @@ ide-streams = { path = "crates/ide-streams" }
 # serialization & IPC typing
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-toml = "0.9"
+toml = "1"
 toml_edit = "0.25"
 specta = { version = "=2.0.0-rc.25", features = ["derive"] }
 specta-typescript = "0.0.12"
@@ -88,7 +88,6 @@ tokio-tungstenite = { version = "0.28", default-features = false, features = ["c
 
 # errors & diagnostics
 thiserror = "2"
-anyhow = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 
@@ -141,6 +140,7 @@ oracledb = "=26.0.0-beta.5"
 bb8 = "0.9"
 
 uuid = { version = "1", features = ["v4"] }
+getrandom = "0.4"
 # OS credential stores
 keyring = "4.2"
 keyring-core = "1"

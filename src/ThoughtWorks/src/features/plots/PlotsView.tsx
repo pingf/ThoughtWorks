@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from "react";
 import clsx from "clsx";
-import { call, commands } from "@/platform/ipc";
+import { readImageObjectUrl, type ImageUrlHandle } from "@/platform/binaryIpc";
 import { tx } from "@/platform/i18n";
 import { T } from "@/ui";
 import { IconButton } from "dishui/host";
@@ -16,11 +16,20 @@ function Thumbnail({ path, index, selected }: { path: string; index: number; sel
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
     let current = true;
-    call(commands.fsReadImage(path))
-      .then((url) => current && setSrc(url))
+    let handle: ImageUrlHandle | null = null;
+    readImageObjectUrl(path)
+      .then((loaded) => {
+        if (!current) {
+          loaded.revoke();
+          return;
+        }
+        handle = loaded;
+        setSrc(loaded.url);
+      })
       .catch(() => {});
     return () => {
       current = false;
+      handle?.revoke();
     };
   }, [path]);
   const n = index + 1;

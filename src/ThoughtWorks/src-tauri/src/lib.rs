@@ -219,12 +219,23 @@ pub fn run() {
     let early_opens: Arc<Mutex<Option<Vec<PathBuf>>>> = Arc::default();
     let setup_opens = early_opens.clone();
     let typed_invoke = builder.invoke_handler();
-    // Raw Response is not a JSON/Specta type; keep the binary command out of generated bindings.
-    let raw_invoke: fn(tauri::ipc::Invoke) -> bool =
-        tauri::generate_handler![commands::fonts::user_font_data, commands::plugin::plugin_media_next];
+    // Raw Response/Request payloads are not JSON/Specta types; keep binary commands out of generated bindings.
+    let raw_invoke: fn(tauri::ipc::Invoke) -> bool = tauri::generate_handler![
+        commands::clipboard::clipboard_image_raw,
+        commands::clipboard::clipboard_write_image_raw,
+        commands::fonts::user_font_data,
+        commands::fs::fs_read_image_raw,
+        commands::fs::fs_read_range_raw,
+        commands::plugin::plugin_media_next
+    ];
     let invoke = Arc::new(move |request: tauri::ipc::Invoke| {
         match request.message.command() {
-            "user_font_data" | "plugin_media_next" => raw_invoke(request),
+            "clipboard_image_raw"
+            | "clipboard_write_image_raw"
+            | "user_font_data"
+            | "fs_read_image_raw"
+            | "fs_read_range_raw"
+            | "plugin_media_next" => raw_invoke(request),
             _ => typed_invoke(request),
         }
     });

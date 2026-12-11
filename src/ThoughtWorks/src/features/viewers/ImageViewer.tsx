@@ -16,6 +16,7 @@ import {
 } from "react";
 import clsx from "clsx";
 import { create } from "zustand";
+import { readImageObjectUrl, type ImageUrlHandle } from "@/platform/binaryIpc";
 import { call, commands } from "@/platform/ipc";
 import { setContext } from "@/platform/context";
 import { editorService, notifications, type EditorInput } from "@/workbench/contributions";
@@ -122,15 +123,29 @@ export function ImageViewer({ input, source }: { input: EditorInput; source?: st
   useEffect(() => {
     if (live) return;
     let current = true;
-    Promise.all([call(commands.fsReadImage(path)), call(commands.fsProbe(path))])
-      .then(([url, probe]) => {
+    let handle: ImageUrlHandle | null = null;
+    const imagePromise = readImageObjectUrl(path).then((loaded) => {
+      if (!current) {
+        loaded.revoke();
+      } else {
+        handle = loaded;
+      }
+      return loaded;
+    });
+    Promise.all([imagePromise, call(commands.fsProbe(path))])
+      .then(([loaded, probe]) => {
         if (!current) return;
-        setSrc(url);
+        setSrc(loaded.url);
         setSize(probe.size);
       })
-      .catch((e: unknown) => current && setError(e instanceof Error ? e.message : String(e)));
+      .catch((e: unknown) => {
+        handle?.revoke();
+        handle = null;
+        if (current) setError(e instanceof Error ? e.message : String(e));
+      });
     return () => {
       current = false;
+      handle?.revoke();
     };
   }, [path, reload, live]);
 

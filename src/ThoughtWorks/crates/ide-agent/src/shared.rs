@@ -981,11 +981,38 @@ impl<T> Default for ReadFlights<T> {
     }
 }
 
+/// Removes an idle [`Flight`] entry when the last caller referencing it finishes, cancels, or unwinds.
+struct FlightGuard<'a, 'k, T> {
+    flights: &'a Mutex<HashMap<String, Arc<Flight<T>>>>,
+    key: &'k str,
+    flight: Arc<Flight<T>>,
+}
+
+impl<T> Drop for FlightGuard<'_, '_, T> {
+    fn drop(&mut self) {
+        // Nobody else waits on it: drop the kept result with the entry.
+        let mut flights = self.flights.lock();
+        if flights.get(self.key).is_some_and(|f| Arc::ptr_eq(f, &self.flight) && Arc::strong_count(f) == 2) {
+            flights.remove(self.key);
+        }
+    }
+}
+
 impl<T: Clone> ReadFlights<T> {
     pub(crate) async fn read(&self, key: &str, read: impl std::future::Future<Output = IdeResult<T>>) -> IdeResult<T> {
         let asked = self.started.load(Ordering::SeqCst);
-        let flight = self.flights.lock().entry(key.to_owned()).or_default().clone();
-        let mut last = flight.lock().await;
+        let flight = {
+            let mut flights = self.flights.lock();
+            if let Some(existing) = flights.get(key) {
+                existing.clone()
+            } else {
+                let flight = Arc::default();
+                flights.insert(key.to_owned(), Arc::clone(&flight));
+                flight
+            }
+        };
+        let guard = FlightGuard { flights: &self.flights, key, flight };
+        let mut last = guard.flight.lock().await;
         let out = match &*last {
             Some((started, result)) if *started > asked => result.clone(),
             _ => {
@@ -996,11 +1023,7 @@ impl<T: Clone> ReadFlights<T> {
             }
         };
         drop(last);
-        // Nobody else waits on it: drop the kept result with the entry.
-        let mut flights = self.flights.lock();
-        if flights.get(key).is_some_and(|f| Arc::ptr_eq(f, &flight) && Arc::strong_count(f) == 2) {
-            flights.remove(key);
-        }
+        drop(guard);
         out
     }
 }

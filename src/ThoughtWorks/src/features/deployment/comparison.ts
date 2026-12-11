@@ -1,4 +1,5 @@
 /** Read-only remote snapshots for the deployment comparison; project files are never downloaded over. */
+import { bytesEqual, canUseRawLocalFsIpc, readFileRange } from "@/platform/binaryIpc";
 import { call, commands, type SyncEntry } from "@/platform/ipc";
 import { tx } from "@/platform/i18n";
 import { deploymentConnection, deploymentSecretKey, type DeploymentServerValid } from "@/platform/remoteSettings";
@@ -71,17 +72,29 @@ export function createDeploymentComparison(server: DeploymentServerValid, root: 
       if (!entry.local || !entry.remote || entry.local.size !== entry.remote.size) return false;
       const remote = await remoteSnapshot(entry);
       signal.throwIfAborted();
+      const useRaw = canUseRawLocalFsIpc();
       // Read once for empty files too, to detect files changed since the listing.
       for (let offset = 0; offset === 0 || offset < entry.local.size; offset += BLOCK_SIZE) {
         signal.throwIfAborted();
-        // oxlint-disable-next-line no-await-in-loop -- bounded reads are ordered: abort is rechecked per block and a size change must stop before reading further blocks.
-        const [a, b] = await Promise.all(
-          [localPath(entry), remote].map((path) => call(commands.fsReadRange(path, offset, BLOCK_SIZE))),
-        );
-        signal.throwIfAborted();
-        if (a!.total !== entry.local.size || b!.total !== entry.remote.size)
-          throw new Error("A file changed during comparison. Refresh and compare again.");
-        if (a!.data !== b!.data) return false;
+        if (useRaw) {
+          // oxlint-disable-next-line no-await-in-loop -- bounded reads are ordered: abort is rechecked per block and a size change must stop before reading further blocks.
+          const [a, b] = await Promise.all(
+            [localPath(entry), remote].map((path) => readFileRange(path, offset, BLOCK_SIZE)),
+          );
+          signal.throwIfAborted();
+          if (a!.total !== entry.local.size || b!.total !== entry.remote.size)
+            throw new Error("A file changed during comparison. Refresh and compare again.");
+          if (!bytesEqual(a!.data, b!.data)) return false;
+        } else {
+          // oxlint-disable-next-line no-await-in-loop -- bounded reads are ordered: abort is rechecked per block and a size change must stop before reading further blocks.
+          const [a, b] = await Promise.all(
+            [localPath(entry), remote].map((path) => call(commands.fsReadRange(path, offset, BLOCK_SIZE))),
+          );
+          signal.throwIfAborted();
+          if (a!.total !== entry.local.size || b!.total !== entry.remote.size)
+            throw new Error("A file changed during comparison. Refresh and compare again.");
+          if (a!.data !== b!.data) return false;
+        }
         if (entry.local.size === 0) break;
       }
       return true;

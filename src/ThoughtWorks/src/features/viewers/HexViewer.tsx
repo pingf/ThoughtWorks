@@ -15,8 +15,8 @@ import {
 } from "react";
 import clsx from "clsx";
 import { executeAction, getAction } from "@/platform/actions";
+import { readFileRange } from "@/platform/binaryIpc";
 import { canOpenWithSystemApp } from "@/platform/fileManager";
-import { call, commands } from "@/platform/ipc";
 import { editorService, type EditorInput } from "@/workbench/contributions";
 import { T } from "@/platform/i18n/T";
 import { Icon } from "dishui/host";
@@ -25,7 +25,6 @@ import {
   BYTES_PER_ROW,
   PAGE_SIZE,
   asciiChar,
-  decodeBase64,
   formatOffset,
   hexByte,
   hexViewport,
@@ -153,10 +152,9 @@ export function HexViewer({ input }: { input: EditorInput }) {
     (page: number) => {
       if (requested.current.has(page)) return;
       requested.current.add(page);
-      call(commands.fsReadRange(path, page * PAGE_SIZE, PAGE_SIZE))
+      readFileRange(path, page * PAGE_SIZE, PAGE_SIZE)
         .then((r) => {
-          const bytes = decodeBase64(r.data);
-          setPages((prev) => new Map(prev).set(page, bytes));
+          setPages((prev) => new Map(prev).set(page, r.data));
           setTotal(r.total);
         })
         .catch((e: unknown) => {

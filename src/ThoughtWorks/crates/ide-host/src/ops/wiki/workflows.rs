@@ -44,25 +44,48 @@ fn extract(bytes: &[u8], html: bool) -> IdeResult<String> {
     if !html {
         return Ok(text.trim_start_matches('\u{feff}').to_owned());
     }
-    let doc = scraper::Html::parse_document(text);
+    let doc = dom_query::Document::from(text);
     let mut out = String::new();
-    for node in doc.root_element().descendants() {
-        if node.ancestors().any(|a| {
-            a.value()
-                .as_element()
-                .is_some_and(|e| matches!(e.name(), "script" | "style" | "noscript" | "template" | "head"))
-        }) {
+    let mut stack = vec![doc.root()];
+    while let Some(node) = stack.pop() {
+        let skip = node.query_or(false, |inner| match &inner.data {
+            dom_query::NodeData::Element(element) => {
+                let name = element.name.local.as_ref();
+                if matches!(name, "script" | "style" | "noscript" | "template" | "head") {
+                    return true;
+                }
+                if matches!(
+                    name,
+                    "p" | "div"
+                        | "br"
+                        | "li"
+                        | "h1"
+                        | "h2"
+                        | "h3"
+                        | "h4"
+                        | "h5"
+                        | "h6"
+                        | "section"
+                        | "article"
+                        | "tr"
+                ) {
+                    out.push('\n');
+                }
+                false
+            }
+            dom_query::NodeData::Text { contents } => {
+                out.push_str(contents);
+                false
+            }
+            _ => false,
+        });
+        if skip {
             continue;
         }
-        if let Some(element) = node.value().as_element() {
-            if matches!(
-                element.name(),
-                "p" | "div" | "br" | "li" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "section" | "article" | "tr"
-            ) {
-                out.push('\n');
-            }
-        } else if let Some(text) = node.value().as_text() {
-            out.push_str(text);
+        let mut child = node.last_child();
+        while let Some(c) = child {
+            stack.push(c);
+            child = c.prev_sibling();
         }
     }
     Ok(out.lines().map(str::trim).filter(|line| !line.is_empty()).collect::<Vec<_>>().join("\n"))
@@ -390,7 +413,7 @@ mod tests {
     use super::*;
     #[test]
     fn extracts_html_without_executable_or_hidden_source() {
-        let text = extract(b"<html><head><title>Hidden</title></head><body><h1>A &amp; B</h1><p>First <b>fact</b>.</p><script>delete_everything()</script><style>secret</style><p>Second</p></body></html>", true).unwrap();
+        let text = extract(b"<html><head><title>Hidden</title></head><body><h1>A &amp; B</h1><p>First <b>fact</b>.</p><script>delete_everything()</script><style>secret</style><noscript>fallback</noscript><template><p>tpl</p></template><!-- comment --><p>Second</p></body></html>", true).unwrap();
         assert_eq!(text, "A & B\nFirst fact.\nSecond");
     }
     #[test]

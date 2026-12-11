@@ -1,3 +1,4 @@
+import { canUseRawDesktopIpc, readClipboardImageBytes, writeClipboardImageBytes } from "./binaryIpc";
 import { call, commands, isTauri } from "./ipc";
 import { ipcPath } from "./paths";
 import { toBase64 } from "./base64";
@@ -17,7 +18,7 @@ export async function writeClipboardPng(png: Promise<Blob>): Promise<void> {
   void png.catch(() => {});
   if (isDesktop()) {
     const bytes = new Uint8Array(await (await png).arrayBuffer());
-    await call(commands.clipboardWriteImage(toBase64(bytes)));
+    await writeClipboardImageBytes(bytes);
   } else {
     if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined")
       throw new Error("Image clipboard is unavailable");
@@ -43,6 +44,10 @@ export async function readClipboardPlainText(): Promise<string> {
 /** The clipboard's image as base64 PNG, read natively; null when it holds none or outside the desktop app. */
 export async function readClipboardPng(): Promise<string | null> {
   if (!isDesktop()) return null;
+  if (canUseRawDesktopIpc()) {
+    const bytes = await readClipboardImageBytes();
+    return bytes ? toBase64(bytes) : null;
+  }
   const url = await call(commands.clipboardImage());
   return url ? url.slice(url.indexOf(",") + 1) : null;
 }

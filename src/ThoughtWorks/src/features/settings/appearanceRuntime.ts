@@ -8,6 +8,7 @@
 import { executeAction, type Action } from "@/platform/actions";
 import { editorPrefs } from "@/platform/editorSettings";
 import { uiFontFamily, uiIconFaces } from "@/platform/fonts";
+import { canUseRawLocalFsIpc, readImageBlob } from "@/platform/binaryIpc";
 import { call, commands, isTauri } from "@/platform/ipc";
 import { usePlatform } from "@/platform/platformInfo";
 import { useProject } from "@/platform/project";
@@ -122,9 +123,13 @@ export function applyBackgroundImage(bg: BackgroundImageValid, root: HTMLElement
   bgPath = bg.path;
   const load = ++bgLoad;
   setBackgroundUrl(root, null);
-  call(commands.fsReadImage(bg.path))
-    .then((url) => {
-      if (load === bgLoad) setBackgroundUrl(root, blobUrlOf(url));
+  const request = canUseRawLocalFsIpc()
+    ? readImageBlob(bg.path).then((blob) => (load === bgLoad ? URL.createObjectURL(blob) : null))
+    : call(commands.fsReadImage(bg.path)).then((url) => (load === bgLoad ? blobUrlOf(url) : null));
+  request
+    .then((objectUrl) => {
+      if (load === bgLoad && objectUrl) setBackgroundUrl(root, objectUrl);
+      else if (objectUrl) URL.revokeObjectURL(objectUrl);
     })
     .catch((e) => {
       if (load === bgLoad) console.warn("cannot load the background image", e);

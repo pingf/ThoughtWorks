@@ -83,16 +83,49 @@ function readAttr(tag: string, name: string): string | null {
   return m ? (m[1] ?? m[2] ?? m[3] ?? null) : null;
 }
 
+const SVG_HEAD_BYTES = 16384;
+const svgHeadDecoder = typeof TextDecoder !== "undefined" ? new TextDecoder() : null;
+const svgBlobSizes = new Map<string, { w: number; h: number } | null>();
+
+function parseSvgHead(head: string): { w: number; h: number } | null {
+  const withoutComments = head.replace(/<!--[\s\S]*?-->/g, "");
+  const open = /<svg\b((?:"[^"]*"|'[^']*'|[^'">])*)>/i.exec(withoutComments);
+  if (!open) return null;
+  const attrs = open[1]!;
+  return resolveSvgDims(
+    readAttr(attrs, "style"),
+    readAttr(attrs, "width"),
+    readAttr(attrs, "height"),
+    readAttr(attrs, "viewBox"),
+  );
+}
+
 /**
- * Intrinsic CSS pixel size of a `data:image/svg+xml` URL from its `<svg>` header.
- * Decodes only the leading chunk so large `.excalidraw.svg` scenes stay cheap.
+ * Caches the intrinsic CSS pixel size of an SVG `blob:` URL from its leading raw bytes
+ * (at most 16 KiB) so large `.excalidraw.svg` scenes avoid base64 and full-file decoding.
+ */
+export function registerSvgBlobSize(blobUrl: string, bytes: Uint8Array): void {
+  if (!svgHeadDecoder) return;
+  const head = svgHeadDecoder.decode(bytes.subarray(0, SVG_HEAD_BYTES));
+  svgBlobSizes.set(blobUrl, parseSvgHead(head));
+}
+
+/** Drops cached intrinsic dimensions when an SVG `blob:` URL is revoked. */
+export function unregisterSvgBlobSize(blobUrl: string): void {
+  svgBlobSizes.delete(blobUrl);
+}
+
+/**
+ * Intrinsic CSS pixel size of a `data:image/svg+xml` URL (or a registered SVG `blob:` URL)
+ * from its `<svg>` header. Decodes only the leading chunk so large `.excalidraw.svg` scenes stay cheap.
  */
 export function svgDataUrlSize(url: string): { w: number; h: number } | null {
+  if (url.startsWith("blob:")) return svgBlobSizes.get(url) ?? null;
   const comma = url.indexOf(",");
   if (comma < 0) return null;
   const header = url.slice(0, comma);
   if (!/^data:image\/svg\+xml\b/i.test(header)) return null;
-  const payload = url.slice(comma + 1, comma + 1 + 16384);
+  const payload = url.slice(comma + 1, comma + 1 + SVG_HEAD_BYTES);
   let head: string;
   try {
     if (/;base64\b/i.test(header)) {
@@ -106,16 +139,7 @@ export function svgDataUrlSize(url: string): { w: number; h: number } | null {
   } catch {
     return null;
   }
-  const withoutComments = head.replace(/<!--[\s\S]*?-->/g, "");
-  const open = /<svg\b((?:"[^"]*"|'[^']*'|[^'">])*)>/i.exec(withoutComments);
-  if (!open) return null;
-  const attrs = open[1]!;
-  return resolveSvgDims(
-    readAttr(attrs, "style"),
-    readAttr(attrs, "width"),
-    readAttr(attrs, "height"),
-    readAttr(attrs, "viewBox"),
-  );
+  return parseSvgHead(head);
 }
 
 const formatPx = (n: number) => `${Number(n.toFixed(2))}px`;

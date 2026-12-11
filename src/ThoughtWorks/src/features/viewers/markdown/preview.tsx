@@ -17,7 +17,7 @@ import {
 } from "react";
 import clsx from "clsx";
 import Markdown, { markdownSanitizeSchema, type SanitizeSchema } from "dishui/markdown";
-import { call, commands } from "@/platform/ipc";
+import { readImageObjectUrl, type ImageUrlHandle } from "@/platform/binaryIpc";
 import { fontsLoaded } from "@/platform/fonts";
 import { applyImageZoomWidth, svgDataUrlSize } from "@/ui/svgSize";
 import { useMarkdownSoftLineBreaks } from "@/platform/languageSettings";
@@ -36,19 +36,26 @@ const SANITIZE: SanitizeSchema = {
   },
 };
 
-/** Loaded local images by absolute path (data URLs), shared by all previews. */
-const imageCache = new Map<string, Promise<string>>();
+/** Loaded local images by absolute path (blob or data URLs), shared by all previews. */
+const imageCache = new Map<string, Promise<ImageUrlHandle>>();
 const IMAGE_CACHE_LIMIT = 64;
 
 function imageUrl(path: string): Promise<string> {
   let p = imageCache.get(path);
   if (!p) {
-    p = call(commands.fsReadImage(path));
-    p.catch(() => imageCache.delete(path));
-    if (imageCache.size >= IMAGE_CACHE_LIMIT) imageCache.delete(imageCache.keys().next().value!);
+    p = readImageObjectUrl(path);
+    p.catch(() => {
+      if (imageCache.get(path) === p) imageCache.delete(path);
+    });
+    if (imageCache.size >= IMAGE_CACHE_LIMIT) {
+      const oldestKey = imageCache.keys().next().value!;
+      const evicted = imageCache.get(oldestKey);
+      imageCache.delete(oldestKey);
+      void evicted?.then((h) => h.revoke()).catch(() => {});
+    }
     imageCache.set(path, p);
   }
-  return p;
+  return p.then((h) => h.url);
 }
 
 type ImgProps = ComponentProps<"img"> & { node?: unknown };

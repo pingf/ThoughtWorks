@@ -10,6 +10,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Reac
 import clsx from "clsx";
 import { shortcutLabel } from "@/platform/keymap";
 import { usePlatform } from "@/platform/platformInfo";
+import { readImageObjectUrl, type ImageUrlHandle } from "@/platform/binaryIpc";
 import { call, commands, isTauri } from "@/platform/ipc";
 import type { LocalDataInfo } from "@/bindings";
 import { notifications } from "@/workbench/contributions";
@@ -521,12 +522,21 @@ function BackgroundImageRows() {
   useEffect(() => {
     if (!bg.path || !isTauri()) return;
     let live = true;
-    call(commands.fsReadImage(bg.path)).then(
-      (url) => live && setPreview({ path: bg.path, url }),
+    let handle: ImageUrlHandle | null = null;
+    readImageObjectUrl(bg.path).then(
+      (loaded) => {
+        if (!live) {
+          loaded.revoke();
+          return;
+        }
+        handle = loaded;
+        setPreview({ path: bg.path, url: loaded.url });
+      },
       (e: unknown) => live && setPreview({ path: bg.path, error: e instanceof Error ? e.message : String(e) }),
     );
     return () => {
       live = false;
+      handle?.revoke();
     };
   }, [bg.path]);
   const shown = preview?.path === bg.path ? preview : null;

@@ -1,3 +1,4 @@
+import { readFileRange } from "@/platform/binaryIpc";
 import { useProject } from "@/platform/project";
 /**
  * Plugin host backend: `plugin_*` IPC + a `plugin_subscribe` event channel in the desktop
@@ -436,8 +437,8 @@ export const tauriPluginsBackend: PluginsBackend = {
   },
   readFileBytes: async (path) => fromBase64(await call(commands.pluginWebReadFile(path))),
   readFileRange: async (path, offset, length) => {
-    const { total, data } = await call(commands.fsReadRange(path, offset, length));
-    return { total, data: fromBase64(data) };
+    const { total, data } = await readFileRange(path, offset, length);
+    return { total, data };
   },
   secrets: (pluginId) => call(commands.pluginSecrets(pluginId)),
   setSecret: async (pluginId, name, value) => {

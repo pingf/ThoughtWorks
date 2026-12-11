@@ -7,7 +7,7 @@ import { resolveTokenColor, toRgb } from "./cssColor";
 export const MDX_FRAME_CSP =
   "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:";
 
-export const SANDBOX_FRAME_TAG = "openidea-view";
+export const SANDBOX_FRAME_TAG = "thoughtworks-view";
 
 export const MDX_FRAME_HOST_PATH = ".mdx-frame";
 
@@ -49,7 +49,7 @@ const safeCssValue = (v: string) => v.length <= 400 && !/[<>{};\\]/.test(v);
 
 export function sandboxFrameUrl(path: string, windows = /windows/i.test(navigator.userAgent)): string {
   const encoded = path.split("/").map(encodeURIComponent).join("/");
-  return windows ? `http://openidea-plugin.localhost/${encoded}` : `openidea-plugin://localhost/${encoded}`;
+  return windows ? `http://thoughtworks-plugin.localhost/${encoded}` : `thoughtworks-plugin://localhost/${encoded}`;
 }
 
 export function sandboxFrameTheme(root: HTMLElement = document.documentElement): SandboxFrameTheme {

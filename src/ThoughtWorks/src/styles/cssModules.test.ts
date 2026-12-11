@@ -34,17 +34,13 @@ function resolveCssSpec(fromFile: string, spec: string): string {
 
 /**
  * Pre-existing legacy `src/ui/*.module.css` files left over after host UI migration to `dishui/host`
- * (outside the initial 4-file cleanup batch):
- * - Menu/Popup/Tabs: zero references anywhere in the repo (pending removal approval)
+ * that are still referenced exclusively by tests:
  * - Feedback: only imported by `features/agents/{automations,unread}.test.tsx`
  * - SourcePreview: only read by path in `editor/core/fileTextViews.test.tsx`
  */
 const KNOWN_LEGACY_ORPHAN_CSS_MODULES = new Set([
   "ui/Feedback.module.css",
-  "ui/Menu.module.css",
-  "ui/Popup.module.css",
   "ui/SourcePreview.module.css",
-  "ui/Tabs.module.css",
 ]);
 
 const definedCache = new Map<string, Set<string>>();

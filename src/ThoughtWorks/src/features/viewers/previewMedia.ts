@@ -1,4 +1,5 @@
 import { editorsFor } from "@/editor/api";
+import { readFileRange } from "@/platform/binaryIpc";
 import { call, commands, isTauri } from "@/platform/ipc";
 import { opensOtherShare } from "@/platform/paths";
 
@@ -66,15 +67,6 @@ export function isMediaPath(path: string): boolean {
   return mediaMime(path) !== null;
 }
 
-function decodeBase64Into(b64: string, target: Uint8Array, offset: number): number {
-  const bin = atob(b64);
-  const end = Math.min(bin.length, target.length - offset);
-  for (let i = 0; i < end; i++) {
-    target[offset + i] = bin.charCodeAt(i);
-  }
-  return end;
-}
-
 function decodeDataUrlMedia(raw: string, fallbackMime: string): LoadedMedia | null {
   const comma = raw.indexOf(",");
   if (!raw.startsWith("data:") || comma < 0) return null;
@@ -130,8 +122,9 @@ export async function loadMediaUncached(absPath: string): Promise<LoadedMedia> {
       const off = offsets[cursor++]!;
       const len = Math.min(RANGE_CHUNK_SIZE, total - off);
       // oxlint-disable-next-line no-await-in-loop -- bounded worker pool reading range slices
-      const chunk = await call(commands.fsReadRange(absPath, off, len));
-      decodeBase64Into(chunk.data, bytes, chunk.offset);
+      const chunk = await readFileRange(absPath, off, len);
+      const copyLen = Math.min(chunk.data.byteLength, bytes.length - chunk.offset);
+      if (copyLen > 0) bytes.set(chunk.data.subarray(0, copyLen), chunk.offset);
     }
   });
   await Promise.all(workers);

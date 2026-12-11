@@ -12,13 +12,14 @@
  * the same to scripts (canvas drawing, say).
  */
 import { resolveTokenColor, toRgb } from "@/platform/cssColor";
+import { SANDBOX_FRAME_TAG } from "@/platform/sandboxFrame";
 import BRIDGE_SOURCE from "./frame-bridge.js?raw";
 
 export const FRAME_CSP =
   "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:";
 
 /** Marks frame ↔ workbench messages. */
-export const FRAME_TAG = "thoughtworks-view";
+export const FRAME_TAG = SANDBOX_FRAME_TAG;
 
 /**
  * The page of the `thoughtworks-plugin` scheme that a rendered document is written into

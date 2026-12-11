@@ -192,9 +192,11 @@ clipboard_file_list                          always             desktop      bin
 clipboard_has_files                          always             desktop      bindings sync
 clipboard_has_image                          always             desktop      bindings sync
 clipboard_image                              always             desktop      bindings async
+clipboard_image_raw                          always             desktop      -        async
 clipboard_set_file_list                      always             desktop      bindings async
 clipboard_text                               always             desktop      bindings async
 clipboard_write_image                        always             desktop      bindings async
+clipboard_write_image_raw                    always             desktop      -        async
 clipboard_write_text                         always             desktop      bindings async
 close_project                                always             project_host bindings spawn
 cmake_cache                                  always             project_host bindings async
@@ -421,7 +423,9 @@ fs_open_with_system                          always             desktop      bin
 fs_probe                                     always             project_host bindings async
 fs_read_dir                                  always             project_host bindings async
 fs_read_image                                always             project_host bindings async
+fs_read_image_raw                            always             desktop      -        async
 fs_read_range                                always             project_host bindings async
+fs_read_range_raw                            always             desktop      -        async
 fs_read_text                                 always             project_host bindings async
 fs_read_texts                                always             project_host bindings async
 fs_real_project_path                         always             project_host bindings async

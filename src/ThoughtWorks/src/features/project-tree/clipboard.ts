@@ -5,6 +5,7 @@
  * `CF_HDROP`), so the backend owns it; a plain browser has nothing to exchange
  * and every call degrades to "no files".
  */
+import { readClipboardImageBytes } from "@/platform/binaryIpc";
 import { call, commands, isTauri } from "@/platform/ipc";
 
 export interface OsClipboard {
@@ -56,10 +57,7 @@ const native: OsClipboard = {
 
   async image() {
     if (!isTauri()) return null;
-    const url = await call(commands.clipboardImage());
-    if (!url) return null;
-    const binary = atob(url.slice(url.indexOf(",") + 1));
-    return Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    return readClipboardImageBytes();
   },
 };
 
