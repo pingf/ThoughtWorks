@@ -60,7 +60,7 @@ jobs:
             exit 1
           fi
       - name: Server version matches release
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         with:
           script: |
             const fs = await import('node:fs');
@@ -70,7 +70,7 @@ jobs:
       # Development may carry a newer API; a release tag must freeze it before any uploads.
       # github-script v8 uses Node 24, which can import this dependency-free TypeScript module.
       - name: Plugin API snapshot matches wit/
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         with:
           script: |
             const { pathToFileURL } = await import("node:url");
@@ -160,7 +160,7 @@ jobs:
       run:
         working-directory: src/ThoughtWorks
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with: { ref: "${{ env.TAG }}" }
       - name: Short Windows build path
         if: runner.os == 'Windows'
@@ -173,16 +173,16 @@ jobs:
       - name: Enable x64 execution on Apple Silicon
         if: runner.os == 'macOS' && matrix.target == 'x86_64-apple-darwin'
         run: if [ "$(uname -m)" = arm64 ]; then softwareupdate --install-rosetta --agree-to-license; fi
-      - uses: pnpm/action-setup@v5
+      - uses: pnpm/action-setup@v6.1.1
         with: { version: 11 }
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 22
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: "${{ matrix.target }}" }
-      - uses: mozilla-actions/sccache-action@v0.0.9
+      - uses: mozilla-actions/sccache-action@v0.0.11
       - uses: Swatinem/rust-cache@v2
         with:
           key: "${{ matrix.target }}-libduckdb-sys-${{ needs.create-release.outputs.duckdb }}"
@@ -195,7 +195,7 @@ jobs:
       - run: pnpm install --frozen-lockfile --filter thoughtworks...
       # The installer bundles this target's DuckDB extensions (bundle.resources): `pnpm tauri build
       # --target` fetches exactly those (scripts/tauri.ts), into the cache below on a miss.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: src/ThoughtWorks/src-tauri/resources/duckdb
           key: duckdb-ext-${{ matrix.target }}-${{ hashFiles('src/ThoughtWorks/scripts/duckdb/extensions.lock.json') }}
@@ -211,7 +211,7 @@ jobs:
           node scripts/duckdb/fetch-extensions.ts --platform "$platform"
           cargo run --locked --release -p ide-store --example extension_smoke --target '${{ matrix.target }}' -- src-tauri/resources/duckdb/extensions
       # Both musl architectures are usable offline; macOS servers remain available on demand.
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: server-linux-*
           path: src/ThoughtWorks/src-tauri/resources
@@ -341,7 +341,7 @@ jobs:
       run:
         working-directory: src/ThoughtWorks
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with: { ref: "${{ env.TAG }}" }
       - name: Default Cargo target dir (GitHub-hosted)
         if: runner.environment != 'self-hosted'
@@ -350,16 +350,16 @@ jobs:
       - name: Enable x64 execution on Apple Silicon
         if: runner.os == 'macOS' && matrix.target == 'x86_64-apple-darwin'
         run: if [ "$(uname -m)" = arm64 ]; then softwareupdate --install-rosetta --agree-to-license; fi
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7.2.0
         with: { node-version: 22 }
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: src/ThoughtWorks/src-tauri/resources/duckdb
           key: duckdb-ext-${{ matrix.duckdb }}-${{ hashFiles('src/ThoughtWorks/scripts/duckdb/extensions.lock.json') }}
       - run: node scripts/duckdb/fetch-extensions.ts --platform ${{ matrix.duckdb }}
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: "${{ matrix.target }}" }
-      - uses: mozilla-actions/sccache-action@v0.0.9
+      - uses: mozilla-actions/sccache-action@v0.0.11
       - uses: Swatinem/rust-cache@v2
         with:
           key: "server-${{ matrix.target }}-libduckdb-sys-${{ needs.create-release.outputs.duckdb }}"
@@ -441,7 +441,7 @@ jobs:
             echo "| $EXT_ASSET | $(size "$EXT_ASSET") |"
           } | tee -a "$GITHUB_STEP_SUMMARY"
           gh release upload "$TAG" "$ASSET" "$ASSET.sha256" "$EXT_ASSET" "$EXT_ASSET.sha256" --clobber
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: server-${{ matrix.os }}-${{ matrix.arch }}
           path: ${{ runner.temp }}/bundled-server/
@@ -548,7 +548,7 @@ jobs:
     needs: [create-release, build]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/github-script@v8
+      - uses: actions/github-script@v9
         env:
           RELEASE_ID: ${{ needs.create-release.outputs.release_id }}
         with:
