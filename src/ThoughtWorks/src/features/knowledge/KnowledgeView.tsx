@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import clsx from "clsx";
 import { Button, EmptyState, Icon, Input, SearchField, Select } from "dishui/host";
 import type { WikiConnections, WikiLintReport, WikiLogEntry, WikiRevision } from "@/bindings";
@@ -70,7 +71,24 @@ function CommaField({
 }
 
 export function KnowledgeView() {
-  const state = useKnowledge();
+  const state = useKnowledge(
+    useShallow((s) => ({
+      spaces: s.spaces,
+      space: s.space,
+      pages: s.pages,
+      hits: s.hits,
+      query: s.query,
+      page: s.page,
+      draft: s.draft,
+      dirty: s.dirty,
+      stale: s.stale,
+      loading: s.loading,
+      saving: s.saving,
+      error: s.error,
+      tab: s.tab,
+      graphFocus: s.graphFocus,
+    })),
+  );
   const projectRoot = useProject((s) => s.project?.root);
   const trusted = useProject((s) => s.project?.trusted ?? false);
   const writable = state.space === "global" || trusted;

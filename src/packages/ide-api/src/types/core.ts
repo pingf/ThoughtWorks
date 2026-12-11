@@ -33,6 +33,8 @@ export type ErrorKind =
   /** Document version mismatch; the UI must resync the full text. */
   | "outOfSync"
   | "cancelled"
+  /** A request or operation exceeded its time limit. */
+  | "timedOut"
   /** A required external tool (language server, git, debugger) is unavailable. */
   | "unavailable"
   | "io"
@@ -47,11 +49,42 @@ export const ERROR_KINDS: readonly ErrorKind[] = Object.freeze([
   "invalidInput",
   "outOfSync",
   "cancelled",
+  "timedOut",
   "unavailable",
   "io",
   "protocol",
   "internal",
 ]);
+
+export type PushRefStatus = "fastForward" | "forced" | "created" | "upToDate" | "deleted";
+
+export type PushRefResult = {
+  reference: string;
+  status: PushRefStatus;
+  commits: number | null;
+};
+
+export type PushDivergence = {
+  source: string;
+  remote: string;
+  target: string;
+  localTip: string;
+  remoteTip: string;
+  remoteCommits: number;
+};
+
+export type PushReport = {
+  remote: string | null;
+  refs: PushRefResult[];
+};
+
+export type ErrorData =
+  | { type: "tool"; tool: string; missing: boolean }
+  | { type: "pushRejected"; source: string; upstream: string; divergence: PushDivergence | null; report?: PushReport | null }
+  | { type: "pushPartiallyApplied"; report: PushReport }
+  | { type: "amendConflict"; commit: string }
+  | { type: "javaBuildProblems"; problems: string[] }
+  | { type: "remoteBackendBusy" };
 
 /**
  * The single error type that crosses the IPC boundary.
@@ -62,6 +95,7 @@ export const ERROR_KINDS: readonly ErrorKind[] = Object.freeze([
 export type IdeError = {
   kind: ErrorKind;
   message: string;
+  data?: ErrorData | null;
 };
 
 /** A 0-based line / UTF-16 column position. */

@@ -43,14 +43,17 @@ export type DocumentInfo = {
   version: number;
   language: LanguageId;
   encoding: string;
+  hasBom: boolean;
   lineEnding: LineEnding;
   readOnly: boolean;
   dirty: boolean;
+  canReloadEncoding: boolean;
   /**
    * Larger than `ide_vfs::LARGE_FILE_THRESHOLD`: language servers, syntax
    * structure and folding are disabled; the editor should drop heavy features.
    */
   large?: boolean;
+  tooLarge?: boolean;
   /** Effective `.editorconfig` properties, when any section applies. */
   editorconfig?: EditorConfigProps | null;
   /**

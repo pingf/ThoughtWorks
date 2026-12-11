@@ -4,6 +4,7 @@ import { branchesByRepo } from "./multiRoot";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import clsx from "clsx";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import type { Branch } from "@/bindings";
 import { executeAction, useActions } from "@/platform/actions";
 import { useContextKeys } from "@/platform/context";
@@ -342,7 +343,13 @@ function isNewBranchStroke(stroke: string | null): boolean {
 
 function OptionsButton({ hasTags }: { hasTags: boolean }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const options = usePopupOptions();
+  const options = usePopupOptions(
+    useShallow((s) => ({
+      groupByPrefix: s.groupByPrefix,
+      showRecent: s.showRecent,
+      showTags: hasTags ? s.showTags : false,
+    })),
+  );
   const items: MenuItem[] = [
     { label: "Group by Prefix", checked: options.groupByPrefix, run: () => toggleOption("groupByPrefix") },
     { label: "Show Recent Branches", checked: options.showRecent, run: () => toggleOption("showRecent") },
@@ -439,19 +446,20 @@ function BranchesPopup({ anchor, onClose }: { anchor: PopupAnchor; onClose: () =
   const kinds = useVcs((s) => s.kinds);
   const menu = useGitBranchActions((s) => s["git.branches.popup"]);
   const registered = useActions((s) => s.actions);
-  const context = useContextKeys();
+  const gitRoots = useMemo(() => roots.filter((root) => (kinds[root] ?? "git") === "git"), [roots, kinds]);
+  const pluginActionsKey = useContextKeys((ctx) => {
+    if (!gitRoots.length || !menu.length) return "";
+    return gitBranchPopupActions(gitRoots, menu, registered, ctx)
+      .map((a) => `${a.id}:${a.disabled ? 1 : 0}`)
+      .join("\0");
+  });
   const actions = useMemo(
     () => [
       ...POPUP_ACTIONS,
       ...extensionPopupActions(extensions),
-      ...gitBranchPopupActions(
-        roots.filter((root) => (kinds[root] ?? "git") === "git"),
-        menu,
-        registered,
-        context,
-      ),
+      ...(pluginActionsKey ? gitBranchPopupActions(gitRoots, menu, registered, useContextKeys.getState()) : []),
     ],
-    [extensions, roots, kinds, menu, registered, context],
+    [extensions, gitRoots, menu, registered, pluginActionsKey],
   );
   // ⌥⌘N is also Inline (enabled while a popup is open over an editor): the search field handles it here.
   useEffect(() => registerKeyClaim((_e, stroke) => isNewBranchStroke(stroke)), []);
@@ -565,7 +573,9 @@ function BranchesPanel({ onClose, actions: baseActions, worktreeFor, root, fallb
   const op = useVcs((s) => inProgress(root ? s.operations[root] : s.branch?.operation));
   const conflicts = useVcs((s) => s.status.filter((f) => f.unstaged === "conflicted").length);
   const actions = useMemo(() => [...operationActions(op, conflicts), ...baseActions], [op, conflicts, baseActions]);
-  const options = usePopupOptions();
+  const options = usePopupOptions(
+    useShallow((s) => ({ groupByPrefix: s.groupByPrefix, showRecent: s.showRecent, showTags: s.showTags })),
+  );
   const [expanded, setOpen] = useExpanded("single", root);
   const rows = useMemo(
     () => buildBranchRows(branches, recent, query, actions, favorites, tags, { ...options, expanded }),
@@ -766,7 +776,9 @@ function MultiRepoPanel({
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [expanded, setOpen] = useExpanded("multi");
-  const options = usePopupOptions();
+  const options = usePopupOptions(
+    useShallow((s) => ({ groupByPrefix: s.groupByPrefix, showRecent: s.showRecent, showTags: s.showTags })),
+  );
   const sync = useWorkflowSettings((s) => s.vcs.git.syncBranchOperations);
   const kinds = useVcs((s) => s.kinds);
   // Branch operations on all repositories are Git's (a working copy switches lines its own way).

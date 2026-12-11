@@ -1,5 +1,6 @@
 /** Duplicates tool window: clone groups, and the selected group's fragments side by side. */
 import { useCallback, useMemo, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import type { DuplicateGroup, Fragment } from "@/platform/ipc";
 import { basename } from "@/platform/project";
 import { editorService } from "@/workbench/contributions";
@@ -64,7 +65,15 @@ function FragmentPane({ fragment }: { fragment: Fragment }) {
 
 export function DuplicatesView() {
   const iconRowHeight = useIconRowHeight();
-  const { running, report, scopeLabel, error, selected } = useDuplicates();
+  const { running, report, scopeLabel, error, selected } = useDuplicates(
+    useShallow((s) => ({
+      running: s.running,
+      report: s.report,
+      scopeLabel: s.scopeLabel,
+      error: s.error,
+      selected: s.selected,
+    })),
+  );
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const roots = useMemo<Node[]>(
     () => (report?.groups ?? []).map((group, index) => ({ kind: "group", key: `g${index}`, index, group })),

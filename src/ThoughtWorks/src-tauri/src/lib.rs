@@ -290,19 +290,11 @@ pub fn run() {
         let menu_state = menu::MenuState::default();
         menu::install(app.handle(), &menu_state, &state.recent.list());
         app.manage(state);
-        mobile::start_if_paired(app.handle());
-        {
-            let state = app.state::<AppState>();
-            state.host.mcp.apply(&state.host);
-            let port = state.host.global_settings.effective().debugger.built_in_server_port;
-            state.built_in_server.apply(app.handle().clone(), state.host.clone(), port);
-        }
         #[cfg(windows)]
         if let Err(error) = windows::allow_external_launches(app.handle()) {
             windows::report_cli_error(app.handle(), error);
         }
         app.manage(application_focus::ApplicationFocus::default());
-        system_notifications::init(app.handle());
         #[cfg(target_os = "macos")]
         macos::intercept_system_quit(app.handle());
         #[cfg(target_os = "macos")]
@@ -312,12 +304,16 @@ pub fn run() {
         #[cfg(target_os = "macos")]
         application_focus::observe(app.handle());
         app.manage(menu_state);
-        cli::serve(app.handle(), &app.config().identifier);
         if let Some(paths) = setup_opens.lock().take() {
             windows::open_paths_at_launch(app.handle(), paths);
         }
         app.on_menu_event(on_menu_event);
         windows::create_main_window(app.handle())?;
+        // Non-blocking background services start only after the main window exists so
+        // disk I/O, socket binds, and OS scheduler sync do not delay first paint.
+        app.state::<AppState>().start_deferred_services();
+        system_notifications::init(app.handle());
+        cli::serve(app.handle(), &app.config().identifier);
         windows::ready_for_cli(app.handle());
         jump_list::refresh(app.handle(), app.state::<AppState>().recent.list());
         Ok(())
@@ -444,6 +440,7 @@ pub fn run() {
             let restart = app.try_state::<WindowsState>().is_some_and(|w| w.restart_requested());
             tracing::info!(restart, "exiting");
             if let Some(state) = app.try_state::<AppState>() {
+                state.mark_exiting();
                 let reason = if restart {
                     ide_agent::AgentShutdownReason::Restart
                 } else {

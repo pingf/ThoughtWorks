@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { EditorView } from "@codemirror/view";
 import { useStore } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import type { StagedText } from "@/bindings";
 import { attachDocument, type DocumentAttachment } from "@/editor/api";
 import { executeAction, getAction } from "@/platform/actions";
@@ -175,7 +176,10 @@ export function StagingDiff({
   const owner = transient ? `staging-diff:${token}` : (documentOwner ?? input.key);
   const indexPath = gitlink || metadataLoading ? null : currentStagedDiffPath(data, versions || undefined);
   const indexDoc = useStagedDiffDocument(indexPath, owner, transient);
-  const indexState = useStore(indexDoc?.status ?? emptyStagedStatus);
+  const indexState = useStore(
+    indexDoc?.status ?? emptyStagedStatus,
+    useShallow((s) => ({ base: s.base, text: s.text, error: s.error })),
+  );
   const full = useMemo(() => {
     if (metadataLoading || !loaded) return null;
     const [head, index, working] = loaded.model.texts;

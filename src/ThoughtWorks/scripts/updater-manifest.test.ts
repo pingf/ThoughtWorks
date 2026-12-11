@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, expect, it, vi } from "vitest";
 
-const workflow = readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8").replaceAll("\r\n", "\n");
+const workflow = readFileSync(new URL("../../../.github/workflows/release.yml", import.meta.url), "utf8").replaceAll("\r\n", "\n");
 const job = workflow.split("\n  updater-manifest:")[1]!.split("\n  publish:")[0]!;
 const script = job.split("          script: |\n")[1]!.replace(/^ {12}/gm, "");
 const run = new Function("github", "context", "core", `return (async () => {${script}\n})();`);

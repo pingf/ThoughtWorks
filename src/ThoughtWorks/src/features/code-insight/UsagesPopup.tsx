@@ -6,6 +6,7 @@ import { persistentState } from "@/platform/persistentState";
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import clsx from "clsx";
 import { EditorState, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, EditorView } from "@codemirror/view";
@@ -139,7 +140,16 @@ export function UsagesPopup() {
 const ROW = 24;
 
 function UsagesPopupInner() {
-  const { anchor, symbol, groups, note, loading, scope } = useUsagesPopup();
+  const { anchor, symbol, groups, note, loading, scope } = useUsagesPopup(
+    useShallow((s) => ({
+      anchor: s.anchor,
+      symbol: s.symbol,
+      groups: s.groups,
+      note: s.note,
+      loading: s.loading,
+      scope: s.scope,
+    })),
+  );
   const preview = useUsagesPopupPreview((s) => s.preview);
   const rowHeight = useRowHeight(ROW);
   const all = useMemo<Usage[]>(() => groups.flatMap((g) => g.usages), [groups]);
@@ -187,7 +197,9 @@ function UsagesPopupInner() {
   const columnWidths = useRef([0, 0, 0]);
   const [size, setSize] = useState<{ w: number; h: number; preview: number } | null>(null);
   const [filter, setFilter] = useState("");
-  const accessOptions = useUsageAccessOptions();
+  const accessOptions = useUsageAccessOptions(
+    useShallow((s) => ({ read: s.read, write: s.write, imports: s.imports })),
+  );
   const fileSet = useUsageFileSet(scope);
   const roots = useEffectiveRoots();
   const items = useMemo(

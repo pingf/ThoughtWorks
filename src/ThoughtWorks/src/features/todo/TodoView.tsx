@@ -204,7 +204,7 @@ useTodoViewOptions.subscribe((s) => {
 
 /** The TODO tool window's ⋮ menu entries. */
 export function useTodoHeaderMenu(): MenuItem[] {
-  const o = useTodoViewOptions();
+  const o = useTodoViewOptions(useShallow((s) => ({ preview: s.preview, autoscroll: s.autoscroll })));
   const review = useTodoView((state) => state.activeReview !== null);
   const items: MenuItem[] = [
     {
@@ -243,7 +243,14 @@ export function useTodoGroups(tab: ScopeTab, openPaths?: ReadonlySet<string>): T
   const scoped = useTodos((s) => s.scoped);
   const live = useTodos((s) => s.live);
   const hidden = useTodoView((s) => s.hidden);
-  const settings = useTodoSettings();
+  const settings = useTodoSettings(
+    useShallow((s) => ({
+      patterns: s.patterns,
+      filters: s.filters,
+      caseSensitive: s.caseSensitive,
+      commentsOnly: s.commentsOnly,
+    })),
+  );
   const selectedFilter = useTodoFilterSelection("view");
   const current = useEditorRegistry((s) => s.active?.ctx.path ?? null);
   const changed = useChangedPaths();
@@ -403,7 +410,14 @@ function TodoToolbar({ review, groups }: { review: boolean; groups: readonly Tod
     }
     setCollapsed(activeReview, next);
   };
-  const settings = useTodoSettings();
+  const settings = useTodoSettings(
+    useShallow((s) => ({
+      patterns: s.patterns,
+      filters: s.filters,
+      caseSensitive: s.caseSensitive,
+      commentsOnly: s.commentsOnly,
+    })),
+  );
   const hidden = useTodoView((s) => s.hidden);
   const toggleKeyword = useTodoView((s) => s.toggleKeyword);
   const showAll = useTodoView((s) => s.showAll);
@@ -561,7 +575,16 @@ export function TodoView() {
   const activeReview = useTodoView((s) => s.activeReview);
   const review = useTodoView((s) => s.reviewTabs.find(({ id }) => id === activeReview)?.review);
   const current = useEditorRegistry((s) => s.active?.ctx.path ?? null);
-  const { scanning, error, limitHit, scannedOnce, scopedScanning, scopedKey } = useTodos();
+  const { scanning, error, limitHit, scannedOnce, scopedScanning, scopedKey } = useTodos(
+    useShallow((s) => ({
+      scanning: s.scanning,
+      error: s.error,
+      limitHit: s.limitHit,
+      scannedOnce: s.scannedOnce,
+      scopedScanning: s.scopedScanning,
+      scopedKey: s.scopedKey,
+    })),
+  );
   const scope = useScopeQuery();
   const liveGroups = useTodoGroups(tab, scope.openPaths);
   useScopeScan(!review && tab === "scope", scope);

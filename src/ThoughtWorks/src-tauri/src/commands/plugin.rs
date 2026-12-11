@@ -134,11 +134,11 @@ fn seed_bundled_plugins(host: &PluginHost, plugins_dir: &Path, bundled_dir: &Pat
     }
 }
 
-/// Creates the host over `<app-data>/plugins` and loads installed plugins in
-/// the background (no Wasm is instantiated until an activation event).
+/// Creates the host over `<app-data>/plugins` and wires its synchronous host hooks
+/// (including `startup_frame()` for initial window background colour) without
+/// starting background disk loading yet. Call [`start_loader`] after the main
+/// window is created.
 pub fn create_host(app: &AppHandle, data_dir: &Path, project_host: &Arc<ide_host::Host>) -> IdeResult<Arc<PluginHost>> {
-    let bundled_dir = bundled_plugins_dir(app);
-    let plugins_dir = data_dir.join("plugins");
     let projects = Arc::downgrade(project_host);
     let app = app.clone();
     let sink = move |client: Option<&str>, event: PluginEvent| {
@@ -187,7 +187,15 @@ pub fn create_host(app: &AppHandle, data_dir: &Path, project_host: &Arc<ide_host
     host.set_project_policy(Arc::new(move |root| {
         weak.upgrade().is_some_and(|host| host.trust.trusted(root).unwrap_or(false))
     }));
-    let loader = Arc::downgrade(&host);
+    Ok(host)
+}
+
+/// Starts the background plugin loader, bundler seeder, and supervision loop.
+/// Invoked after the main window is created so plugin I/O does not compete with first paint.
+pub fn start_loader(app: &AppHandle, host: &Arc<PluginHost>, data_dir: &Path) -> std::io::Result<()> {
+    let bundled_dir = bundled_plugins_dir(app);
+    let plugins_dir = data_dir.join("plugins");
+    let loader = Arc::downgrade(host);
     std::thread::Builder::new().name("plugin-load".into()).spawn(move || {
         let Some(host) = loader.upgrade() else { return };
         host.load_all();
@@ -223,7 +231,7 @@ pub fn create_host(app: &AppHandle, data_dir: &Path, project_host: &Arc<ide_host
             }
         }
     })?;
-    Ok(host)
+    Ok(())
 }
 
 fn join_err(e: impl std::fmt::Display) -> IdeError {

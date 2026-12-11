@@ -4,6 +4,7 @@
  * checks and their options are edited in place.
  */
 import { useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import { useShallow } from "zustand/react/shallow";
 import type { RunConfig } from "@/bindings";
 import { executeAction, useRunningActions } from "@/platform/actions";
 import { call, commands, isTauri } from "@/platform/ipc";
@@ -68,7 +69,14 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function ConfigureTodoFilter({ disabled }: { disabled: boolean }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const settings = useTodoSettings();
+  const settings = useTodoSettings(
+    useShallow((s) => ({
+      patterns: s.patterns,
+      filters: s.filters,
+      caseSensitive: s.caseSensitive,
+      commentsOnly: s.commentsOnly,
+    })),
+  );
   const selectedId = useTodoFilterSelection("commit");
   const filter = settings.filters.find(({ id }) => id === selectedId);
   const items = todoFilterChoices(settings, filter?.id ?? null, (id) => {

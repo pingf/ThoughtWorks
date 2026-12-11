@@ -21,6 +21,7 @@ import {
 const dirs: string[] = [];
 afterEach(() => dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true })));
 const checkout = fileURLToPath(new URL("..", import.meta.url));
+const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
 const pkg = (version: string) => `package openidea:plugin@${version};\n`;
 
 function put(root: string, path: string, text: string): void {
@@ -299,33 +300,42 @@ describe("release-only snapshot gate", () => {
   });
 
   it.each([false, true])("executes the workflow gate only in a temp repo (prepared=%s)", (prepared) => {
-    const root = repo();
-    put(root, "scripts/release-prepare.ts", readFileSync(join(checkout, "scripts/release-prepare.ts"), "utf8"));
-    if (prepared) syncApiSnapshot(root);
-    const workflow = readFileSync(join(checkout, ".github/workflows/release.yml"), "utf8");
+    const workspace = mkdtempSync(join(tmpdir(), "release-prepare-ws-"));
+    dirs.push(workspace);
+    const appDir = join(workspace, "src/ThoughtWorks");
+    put(appDir, "wit/plugin.wit", pkg("1.4.0"));
+    put(appDir, "wit/types.wit", pkg("1.4.0"));
+    put(appDir, `${SDK_WIT}/plugin.wit`, pkg("1.4.0"));
+    put(appDir, `${SDK_WIT}/types.wit`, pkg("1.4.0"));
+    put(appDir, `${SNAPSHOT}/plugin.wit`, pkg("1.3.0"));
+    put(appDir, `${SNAPSHOT}/types.wit`, pkg("1.3.0"));
+    put(appDir, "scripts/release-prepare.ts", readFileSync(join(checkout, "scripts/release-prepare.ts"), "utf8"));
+    if (prepared) syncApiSnapshot(appDir);
+    const workflow = readFileSync(join(repoRoot, ".github/workflows/release.yml"), "utf8");
     const script = /- name: Plugin API snapshot matches wit\/\n[\s\S]*? {10}script: \|\n((?: {12}.*\n)+)/
       .exec(workflow)![1]!
       .replace(/^ {12}/gm, "");
-    const before = files(root);
+    const before = files(appDir);
     const result = spawnSync(process.execPath, ["--input-type=module", "--eval", script], {
-      cwd: root,
-      env: { ...process.env, GITHUB_WORKSPACE: root },
+      cwd: workspace,
+      env: { ...process.env, GITHUB_WORKSPACE: workspace },
       encoding: "utf8",
       timeout: 10_000,
     });
     expect(result.error).toBeUndefined();
     expect(result.status, result.stderr).toBe(prepared ? 0 : 1);
     if (!prepared) expect(result.stderr).toContain("ships without a snapshot");
-    expect(files(root)).toEqual(before);
+    expect(files(appDir)).toEqual(before);
   });
 
   it("runs the read-only gate before creating the draft release", () => {
-    const workflow = readFileSync(join(checkout, ".github/workflows/release.yml"), "utf8");
+    const workflow = readFileSync(join(repoRoot, ".github/workflows/release.yml"), "utf8");
     const gate = workflow.indexOf("- name: Plugin API snapshot matches wit/");
     expect(gate).toBeGreaterThan(0);
     expect(gate).toBeLessThan(workflow.indexOf("- id: release"));
     const block = workflow.slice(gate, workflow.indexOf("- id: plugin-keys", gate));
-    expect(block).toContain("checkReleaseSnapshot(process.env.GITHUB_WORKSPACE)");
+    expect(block).toContain("`${process.env.GITHUB_WORKSPACE}/src/ThoughtWorks`");
+    expect(block).toContain("checkReleaseSnapshot(appDir)");
     expect(block).not.toContain("prepareRelease(");
     expect(block).not.toContain("syncApiSnapshot(");
   });

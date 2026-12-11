@@ -7,6 +7,7 @@
  * fallback for the browser build and tests.
  */
 import { useMemo, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import clsx from "clsx";
 import { executeAction } from "@/platform/actions";
 import { useProject } from "@/platform/project";
@@ -282,7 +283,17 @@ function SettingsDialogInner() {
 export function SettingsLayout() {
   const iconRowHeight = useIconRowHeight();
   const pages = useSettingsPages((s) => s.pages);
-  const { pageId, query, staged, stagedSecrets, stagedExternal, saving, pagesLoading } = useSettingsDialog();
+  const { pageId, query, staged, stagedSecrets, stagedExternal, saving, pagesLoading } = useSettingsDialog(
+    useShallow((s) => ({
+      pageId: s.pageId,
+      query: s.query,
+      staged: s.staged,
+      stagedSecrets: s.stagedSecrets,
+      stagedExternal: s.stagedExternal,
+      saving: s.saving,
+      pagesLoading: s.pagesLoading,
+    })),
+  );
   const treeRef = useRef<TreeHandle>(null);
   const phone = useFormFactor((s) => s.formFactor === "phone");
   const [showPage, setShowPage] = useState(false);
@@ -442,7 +453,16 @@ export function SettingsLayout() {
 
 /** OK / Cancel / Apply, ordered per platform by the dialog primitive. */
 function useSettingsButtons(): DialogButton[] {
-  const { staged, stagedSecrets, stagedExternal, base, globalBase, saving } = useSettingsDialog();
+  const { staged, stagedSecrets, stagedExternal, base, globalBase, saving } = useSettingsDialog(
+    useShallow((s) => ({
+      staged: s.staged,
+      stagedSecrets: s.stagedSecrets,
+      stagedExternal: s.stagedExternal,
+      base: s.base,
+      globalBase: s.globalBase,
+      saving: s.saving,
+    })),
+  );
   const pending = useMemo(() => pendingChanges({ base, globalBase, staged }).length > 0, [base, globalBase, staged]);
   const ok = async () => {
     if (await applySettings()) closeSettings();

@@ -9,10 +9,12 @@ export type Result<T> = { status: "ok"; data: T } | { status: "error"; error: Id
 
 export class IpcError extends Error {
   readonly kind: IdeError["kind"];
+  readonly data?: IdeError["data"];
   constructor(error: IdeError) {
     super(error.message);
     this.name = "IpcError";
     this.kind = error.kind;
+    if (error.data !== undefined) this.data = error.data;
   }
 }
 
@@ -77,8 +79,8 @@ export async function typedError<T, E = IdeError>(
  * (from `signal.throwIfAborted()`) is `cancelled`, anything else `internal`.
  */
 export function toIdeError(e: unknown): IdeError {
-  if (e instanceof IpcError) return { kind: e.kind, message: e.message };
-  if (isIdeError(e)) return { kind: e.kind, message: e.message };
+  if (e instanceof IpcError) return e.data !== undefined ? { kind: e.kind, message: e.message, data: e.data } : { kind: e.kind, message: e.message };
+  if (isIdeError(e)) return e.data !== undefined ? { kind: e.kind, message: e.message, data: e.data } : { kind: e.kind, message: e.message };
   if (typeof e === "object" && e !== null && (e as { name?: unknown }).name === "AbortError") {
     return { kind: "cancelled", message: "cancelled" };
   }

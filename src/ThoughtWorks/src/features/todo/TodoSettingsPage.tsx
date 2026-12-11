@@ -1,5 +1,6 @@
 /** Settings › Editor › TODO: patterns, colours, matching options. */
 import { useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { Button, Checkbox, Dialog, IconButton, Input, Select } from "dishui/host";
 import { T } from "@/platform/i18n/T";
 import { useSettingsForm } from "@/workbench/contributions";
@@ -100,7 +101,14 @@ function TodoFilterDialog({
 
 export function TodoSettingsPage() {
   const form = useSettingsForm();
-  const saved = useTodoSettings();
+  const saved = useTodoSettings(
+    useShallow((s) => ({
+      patterns: s.patterns,
+      filters: s.filters,
+      caseSensitive: s.caseSensitive,
+      commentsOnly: s.commentsOnly,
+    })),
+  );
   const [editingFilter, setEditingFilter] = useState<TodoFilter | null>(null);
   const caseSensitive = form.useExternal("caseSensitive", saved.caseSensitive, async (value) => {
     updateTodoSettings({ caseSensitive: value });

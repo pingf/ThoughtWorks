@@ -3,6 +3,7 @@
  * default) with their jobs, and the selected job's log.
  */
 import { useEffect } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { useVcs } from "@/features/vcs/store";
 import { executeAction } from "@/platform/actions";
 import { tx } from "@/platform/i18n";
@@ -83,7 +84,17 @@ export function ActionsToolWindow() {
   const head = useVcs((s) => s.branch?.head ?? null);
   // Not checked yet, or reset by a project switch: check (again).
   const unchecked = useGhRepository((s) => !s.availability && !s.checking);
-  const state = useGhActions();
+  const state = useGhActions(
+    useShallow((s) => ({
+      branchOnly: s.branchOnly,
+      branch: s.branch,
+      runs: s.runs,
+      jobs: s.jobs,
+      loading: s.loading,
+      error: s.error,
+      selected: s.selected,
+    })),
+  );
   const { run, job } = selection(state);
   const active = anyActive(state);
 

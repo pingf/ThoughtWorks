@@ -1,5 +1,6 @@
 /** Settings › Editor › Postfix Completion. */
 import { useCallback, useMemo, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import clsx from "clsx";
 import { Checkbox, listNavigate } from "dishui/host";
 import { T } from "@/platform/i18n/T";
@@ -44,7 +45,14 @@ function PostfixPreview({ template }: { template: PostfixTemplate }) {
 }
 
 export function PostfixPage() {
-  const settings = usePostfixSettings();
+  const settings = usePostfixSettings(
+    useShallow((s) => ({
+      enabled: s.enabled,
+      expandWithTab: s.expandWithTab,
+      showInCompletion: s.showInCompletion,
+      disabled: s.disabled,
+    })),
+  );
   const disabled = useMemo(() => new Set(settings.disabled), [settings.disabled]);
   const [group, setGroup] = useState(POSTFIX_GROUPS[0]!.id);
   const [selections, setSelections] = useState<Record<string, string>>({});

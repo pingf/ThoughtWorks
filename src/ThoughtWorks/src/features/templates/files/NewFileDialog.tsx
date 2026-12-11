@@ -1,6 +1,7 @@
 /** "New ▸ <template>" dialog: template chooser, then name + kind (IDEA's New Class dialog). */
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import clsx from "clsx";
 import { relativePath, useProject } from "@/platform/project";
 import { isImeKey } from "@/platform/ime";
@@ -34,7 +35,7 @@ export function openNewFileDialog(r: Request) {
 const close = () => useNewFile.setState({ request: null });
 
 export function NewFileDialogHost() {
-  const { request, seq } = useNewFile();
+  const { request, seq } = useNewFile(useShallow((s) => ({ request: s.request, seq: s.seq })));
   const templates = useFileTemplates((s) => s.templates);
   const enabled = useMemo(() => templates.filter((t) => t.enabled !== false), [templates]);
   const [picked, setPicked] = useState<{ seq: number; id: string } | null>(null);

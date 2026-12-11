@@ -224,10 +224,10 @@ test("injected WebSocket: event and channel frames, exponential backoff", async 
     assert.equal(url.searchParams.get("window"), "main");
     sockets[0]!.open();
     await ready;
-    sockets[0]!.onmessage!({ data: JSON.stringify({ kind: "event", event: { type: "docDirty", doc: 1, dirty: true } }) });
+    sockets[0]!.onmessage!({ data: JSON.stringify({ kind: "event", event: { type: "docDirty", doc: 1, dirty: true, version: 1 } }) });
     sockets[0]!.onmessage!({ data: "not json" });
     sockets[0]!.onmessage!({ data: JSON.stringify({ kind: "channel", id: 999, data: 1 }) });
-    assert.deepEqual(got, [{ type: "docDirty", doc: 1, dirty: true }]);
+    assert.deepEqual(got, [{ type: "docDirty", doc: 1, dirty: true, version: 1 }]);
 
     // Three failed reconnects, then success.
     sockets[0]!.fail();

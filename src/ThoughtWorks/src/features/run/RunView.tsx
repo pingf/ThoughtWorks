@@ -136,7 +136,7 @@ function DefaultSessionPanel({ session, showLifecycle = true }: { session: RunSe
   const hasTests = !!rt?.tests;
   const canUpdateApplication = isUpdatable(session.config);
   const hasFlutterActions = supportsHotReload(session.config);
-  const reloadable = canHotReload(session, useFlutterRunApps());
+  const reloadable = useFlutterRunApps((s) => canHotReload(session, s));
   const canDumpThreads = isJvmRun(session.config);
   // Eight standard buttons with group spacing and insets, then 24 px plus gap per extra button
   // (Rerun Failed Tests in a test run, else Up / Down the Stack Trace, which overflow with the toggles).

@@ -61,7 +61,7 @@ test("toIdeError maps thrown values", () => {
 });
 
 test("isIdeError checks the kind is known", () => {
-  assert.equal(ERROR_KINDS.length, 10);
+  assert.equal(ERROR_KINDS.length, 11);
   for (const kind of ERROR_KINDS) assert.ok(isIdeError({ kind, message: "" }));
   assert.equal(isIdeError({ kind: "weird", message: "" }), false);
   assert.equal(isIdeError({ kind: "io" }), false);

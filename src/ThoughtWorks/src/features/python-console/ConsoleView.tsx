@@ -1,5 +1,6 @@
 /** Python Console tool window: output, the input box below it, and the console's variables beside them. */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { executeAction } from "@/platform/actions";
 import { useConsoleFont } from "@/platform/consoleFont";
 import { useTx } from "@/platform/i18n";
@@ -10,7 +11,15 @@ import { clearOutput, execute, restartConsole, sendInput, startConsole, stopCons
 import styles from "./PythonConsole.module.css";
 
 export function ConsoleView() {
-  const { status, header, output, variables, noInterpreter } = useConsole();
+  const { status, header, output, variables, noInterpreter } = useConsole(
+    useShallow((s) => ({
+      status: s.status,
+      header: s.header,
+      output: s.output,
+      variables: s.variables,
+      noInterpreter: s.noInterpreter,
+    })),
+  );
   const font = useConsoleFont();
   const t = useTx();
   const outputRef = useRef<HTMLDivElement>(null);

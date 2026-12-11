@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import { executeAction, registerActions } from "@/platform/actions";
 import { call, callDesktop, commands, onIdeEvent, type TrustDecisions, type TrustStatus } from "@/platform/ipc";
 import { dirname, useProject } from "@/platform/project";
@@ -37,7 +38,9 @@ function PathLine({ path }: { path: string }) {
 }
 
 function TrustDialog() {
-  const { path, folder, requireTrust } = usePrompt();
+  const { path, folder, requireTrust } = usePrompt(
+    useShallow((s) => ({ path: s.path, folder: s.folder, requireTrust: s.requireTrust })),
+  );
   return (
     <Dialog
       open={!!path}

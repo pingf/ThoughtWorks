@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import clsx from "clsx";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import { IconButton, SearchField } from "dishui/host";
 import { ACTIVE_SEARCH_DECORATION_CLASS, type TerminalSearchOptions, type TerminalSearchResult } from "./session";
 import { activeSession } from "./store";
@@ -51,7 +52,9 @@ export function matchCounter(r: TerminalSearchResult | null, query: string): str
 let focusedSeq = 0;
 
 export function TerminalFindBar({ sessionKey }: { sessionKey: string | null }) {
-  const { open, seq, query, options } = useTerminalFind();
+  const { open, seq, query, options } = useTerminalFind(
+    useShallow((s) => ({ open: s.open, seq: s.seq, query: s.query, options: s.options })),
+  );
   const bar = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [result, setResult] = useState<TerminalSearchResult | null>(null);

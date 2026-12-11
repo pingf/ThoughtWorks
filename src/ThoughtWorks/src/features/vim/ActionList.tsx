@@ -1,6 +1,7 @@
 /** IdeaVim's `:actionlist [pattern]`: browse registered action IDs and mapped IDEA IDs. */
 import { useEffect, useId, useMemo, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import { executeAction, useActions, type Action } from "@/platform/actions";
 import { tx } from "@/platform/i18n";
 import { IDEA_ACTIONS } from "@/platform/ideaActions";
@@ -90,7 +91,9 @@ export function vimActionEntries(
 }
 
 export function VimActionListOverlay() {
-  const { open, query, nonce } = useVimActionList();
+  const { open, query, nonce } = useVimActionList(
+    useShallow((s) => ({ open: s.open, query: s.query, nonce: s.nonce })),
+  );
   if (!open) return null;
   return <VimActionListDialog initialQuery={query} requestKey={nonce} onClose={closeVimActionList} />;
 }
@@ -106,7 +109,9 @@ function VimActionListDialog({
 }) {
   const listId = useId();
   const actions = useActions((s) => s.actions);
-  const keymap = useKeymap();
+  const keymap = useKeymap(
+    useShallow((s) => ({ preset: s.preset, overrides: s.overrides, extensions: s.extensions })),
+  );
   const [query, setQuery] = useState(initialQuery);
   const [active, setActive] = useState(0);
   const [copied, setCopied] = useState<string | null>(null);

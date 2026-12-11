@@ -1,5 +1,6 @@
 /** IdeaVim's status bar widget: the current mode, and a menu to toggle Vim and reach its settings. */
 import { useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import clsx from "clsx";
 import { BarButton, Menu } from "dishui/host";
 import { modeLabel, useVimMode } from "./mode";
@@ -8,17 +9,17 @@ import styles from "./Vim.module.css";
 
 export function VimStatus() {
   const enabled = useVimSettings((s) => s.enabled);
-  const mode = useVimMode();
+  const mode = useVimMode(useShallow((s) => (enabled ? { mode: s.mode, sub: s.sub } : null)));
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLButtonElement>(null);
-  const label = enabled ? modeLabel(mode) : "Vim";
+  const label = mode ? modeLabel(mode) : "Vim";
   return (
     <>
       <BarButton
         ref={ref}
         mono
         className={clsx(styles.status, !enabled && styles.off)}
-        data-mode={enabled ? mode.mode : undefined}
+        data-mode={mode ? mode.mode : undefined}
         tooltip={enabled ? "Vim mode" : "Vim (disabled)"}
         aria-haspopup="menu"
         aria-expanded={open}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Compartment } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { useStore } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import type { Pos } from "@/bindings";
 import { activeEditor, embeddedEditorExtensions } from "@/editor/api";
 import { executeAction, registerActions } from "@/platform/actions";
@@ -128,7 +129,10 @@ function StagedEditor({ input }: { input: EditorInput }) {
   const data = input.data as StagedInput;
   const [doc] = useState(() => stagedDocument(data.path, input.key));
   const host = useRef<HTMLDivElement>(null);
-  const { error, loading, closing } = useStore(doc?.status ?? emptyStagedStatus);
+  const { error, loading, closing } = useStore(
+    doc?.status ?? emptyStagedStatus,
+    useShallow((s) => ({ error: s.error, loading: s.loading, closing: s.closing })),
+  );
   const shown = usePaneShown();
   useEffect(
     () => (doc && host.current ? mountStagedView(doc, host.current, data.caret) : undefined),

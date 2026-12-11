@@ -32,6 +32,7 @@ import { parse } from "yaml";
 const execFileAsync = promisify(execFile);
 
 export const WORKFLOW = ".github/workflows/language-smoke.yml";
+export const APP_PATH_PREFIX = "src/ThoughtWorks/";
 
 /** Inputs that no import reaches: what installs the packages the smoke imports. */
 const MANIFESTS = ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"];
@@ -227,7 +228,9 @@ export interface Workflow {
 }
 
 export function readWorkflow(root: string): Workflow {
-  return parse(readFileSync(join(root, WORKFLOW), "utf8")) as Workflow;
+  const direct = join(root, WORKFLOW);
+  const file = existsSync(direct) ? direct : resolve(root, "../..", WORKFLOW);
+  return parse(readFileSync(file, "utf8")) as Workflow;
 }
 
 /** A GitHub path filter as a RegExp: `*` is any run of characters but `/`, `**` any run at all. */
@@ -353,13 +356,13 @@ async function changesPatterns(workflow: Workflow, paths: string[]) {
  * arm, to every language; that decides every path. The step itself also runs for one path per
  * directory and outcome, so an earlier arm that takes a directory elsewhere breaks the check.
  */
-export async function unselected(workflow: Workflow, paths: string[]): Promise<Map<string, string[]>> {
+export async function unselected(workflow: Workflow, paths: string[], prefix = ""): Promise<Map<string, string[]>> {
   const reasons = new Map<string, string[]>();
   const flag = (path: string, reason: string) => reasons.set(path, [...(reasons.get(path) ?? []), reason]);
   for (const event of ["pull_request", "push"]) {
     const globs = workflow.on[event]?.paths;
     if (!globs) continue;
-    for (const path of paths) if (!matchesPathFilters(globs, path)) flag(path, `not in on.${event}.paths`);
+    for (const path of paths) if (!matchesPathFilters(globs, `${prefix}${path}`)) flag(path, `not in on.${event}.paths`);
   }
 
   const { all, smoke, unused } = await changesPatterns(workflow, paths);
@@ -373,10 +376,12 @@ export async function unselected(workflow: Workflow, paths: string[]): Promise<M
     const key = `${path.slice(0, path.lastIndexOf("/") + 1)}\t${selects(path)}`;
     if (!sample.has(key)) sample.set(key, path);
   }
-  for (const [path, languages] of await selectedLanguages(workflow, [...sample.values()])) {
+  const samplePaths = [...sample.values()].map((path) => `${prefix}${path}`);
+  for (const [repoPath, languages] of await selectedLanguages(workflow, samplePaths)) {
+    const path = prefix && repoPath.startsWith(prefix) ? repoPath.slice(prefix.length) : repoPath;
     if (all.every((language) => languages.includes(language)) !== selects(path)) {
       throw new Error(
-        `${WORKFLOW}: for ${path} the Changes step runs ${languages.join(" ") || "no language"}, ` +
+        `${WORKFLOW}: for ${repoPath} the Changes step runs ${languages.join(" ") || "no language"}, ` +
           `not what its "smoke" and "unused" patterns give; update unselected() in scripts/smoke-paths.ts`,
       );
     }
@@ -514,7 +519,7 @@ export function describeUnselected(reasons: Map<string, string[]>, inputs: Map<s
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const workflow = readWorkflow(root);
-  const asked = process.argv.slice(2);
+  const asked = process.argv.slice(2).map((p) => (p.startsWith(".github/") || p.startsWith(APP_PATH_PREFIX) ? p : `${APP_PATH_PREFIX}${p}`));
   if (asked.length) {
     const globs = workflow.on.pull_request?.paths;
     for (const [path, languages] of await selectedLanguages(workflow, asked)) {
@@ -524,9 +529,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   } else {
     const { files, problems } = await smokeInputs(root, workflow);
     const inputs = new Map([...files, ...rustSmokeInputs(root)]);
-    const report = [...problems, describeUnselected(await unselected(workflow, [...inputs.keys()]), inputs)].filter(
-      Boolean,
-    );
+    const report = [
+      ...problems,
+      describeUnselected(await unselected(workflow, [...inputs.keys()], APP_PATH_PREFIX), inputs),
+    ].filter(Boolean);
     console.log(report.join("\n") || `All ${inputs.size} Language smoke inputs run every language.`);
     if (report.length) process.exitCode = 1;
   }

@@ -6,6 +6,7 @@ import { persistentState } from "@/platform/persistentState";
 import { useCallback, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import clsx from "clsx";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import { executeAction } from "@/platform/actions";
 import { shortcutLabel } from "@/platform/keymap";
 import { basename, relativeDir, relativePath, useProject } from "@/platform/project";
@@ -92,7 +93,9 @@ useInspectionOptions.subscribe((s) => {
 
 /** The Inspection Results tool window's ⋮ menu entries. */
 export function useInspectionHeaderMenu(): MenuItem[] {
-  const o = useInspectionOptions();
+  const o = useInspectionOptions(
+    useShallow((s) => ({ groupBySeverity: s.groupBySeverity, autoscroll: s.autoscroll })),
+  );
   return [
     {
       id: "groupBySeverity",
@@ -233,7 +236,18 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 export function InspectionView() {
   const iconRowHeight = useIconRowHeight();
-  const { files, running, total, done, summary, scopeLabel, error, excluded } = useInspection();
+  const { files, running, total, done, summary, scopeLabel, error, excluded } = useInspection(
+    useShallow((s) => ({
+      files: s.files,
+      running: s.running,
+      total: s.total,
+      done: s.done,
+      summary: s.summary,
+      scopeLabel: s.scopeLabel,
+      error: s.error,
+      excluded: s.excluded,
+    })),
+  );
   const bySeverity = useInspectionOptions((o) => o.groupBySeverity);
   const root = useProject((s) => s.project?.root ?? "");
   const roots = useMemo(() => buildInspectionNodes(groupInspection(files.values()), bySeverity), [files, bySeverity]);

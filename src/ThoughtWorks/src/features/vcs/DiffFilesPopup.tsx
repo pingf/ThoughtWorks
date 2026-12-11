@@ -7,6 +7,7 @@
  */
 import { useMemo, useRef, useState } from "react";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import type { FileStatus } from "@/bindings";
 import { tx } from "@/platform/i18n";
 import { useProject } from "@/platform/project";
@@ -125,7 +126,9 @@ export function DiffFilesPopup({
   const repos = useVcs((s) => s.roots);
   const heads = useVcs((s) => s.heads);
   const modules = useChangeModules();
-  const grouping = useGrouping();
+  const grouping = useGrouping(
+    useShallow((s) => ({ byDir: s.byDir, byRepo: s.byRepo, byModule: s.byModule })),
+  );
   const { roots, indexOf } = useMemo(
     () => chainTree(chain, root, grouping, repos, heads, modules),
     [chain, root, grouping, repos, heads, modules],

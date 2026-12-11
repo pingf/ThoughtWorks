@@ -40,6 +40,7 @@ import { Session } from "./lib/session.ts";
 import { idOf, judge, loadBudgets, table, type Condition, type Diagnostics, type Outcome } from "./lib/verdict.ts";
 
 const ROOT = resolve(import.meta.dirname, "..");
+const REPO_ROOT = resolve(ROOT, "../..");
 const OUT = join(ROOT, "target", "eval");
 const DIST = join(OUT, "dist");
 const SCENARIOS: EvalScenario[] = [...JAVA_SCENARIOS];
@@ -286,7 +287,7 @@ async function main() {
     if (!args["no-build"]) await buildBundle(ROOT, DIST);
     if (!existsSync(join(DIST, "index.html"))) throw new Error(`no build in ${DIST}; run without --no-build`);
     tools = toolVersions();
-    pins = pinnedTools(join(ROOT, ".github", "tool-versions.env"));
+    pins = pinnedTools(join(REPO_ROOT, ".github", "tool-versions.env"));
     for (const [k, want] of Object.entries(pins)) {
       if (tools[k] !== undefined && !tools[k]!.startsWith(want))
         console.warn(`warning: ${k} ${tools[k]} is not the pinned ${want} (.github/tool-versions.env)`);

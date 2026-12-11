@@ -27,11 +27,28 @@ pub fn emit_document_edit(
     version: u32,
     changes: Vec<ide_core::TextChange>,
 ) {
+    if peers.is_empty() {
+        return;
+    }
     let event = IdeEvent::DocPatched { doc, base_version, version, changes, workspace_edit: false };
-    for label in peers {
-        if let Err(e) = app.emit_to(label, IDE_EVENT, &event) {
-            tracing::warn!("failed to mirror document edit: {e}");
+    emit_document_edit_with(&event, &peers, |window, json| app.emit_str_to(window, IDE_EVENT, json));
+}
+
+fn emit_document_edit_with<T: serde::Serialize>(
+    event: &T,
+    peers: &[String],
+    mut send: impl FnMut(&str, String) -> tauri::Result<()>,
+) {
+    let Some((last, rest)) = peers.split_last() else {
+        return;
+    };
+    if let Err(e) = fan_out(event, rest, last, |window, json| {
+        if let Err(err) = send(window, json) {
+            tracing::warn!("failed to mirror document edit: {err}");
         }
+        Ok(())
+    }) {
+        tracing::warn!("failed to mirror document edit: {e}");
     }
 }
 
@@ -342,6 +359,60 @@ mod tests {
 
         assert!(matches!(result, Err(tauri::Error::WebviewNotFound)));
         assert_eq!(reached, ["comparison-project-1-1", "comparison-project-1-2", "project-1"]);
+    }
+
+    #[test]
+    fn emit_document_edit_serialises_once_for_all_peers() {
+        let event = IdeEvent::DocPatched {
+            doc: ide_core::DocId(7),
+            base_version: 1,
+            version: 2,
+            changes: vec![ide_core::TextChange { from: 0, to: 0, insert: "hello".into() }],
+            workspace_edit: false,
+        };
+        let counting = CountingEvent { event: &event, serialised: AtomicUsize::new(0) };
+        let peers = vec!["comparison-project-1-1".to_owned(), "editor-project-1-2".to_owned(), "project-1".to_owned()];
+        let mut sent = Vec::new();
+
+        emit_document_edit_with(&counting, &peers, |window, json| {
+            sent.push((window.to_owned(), json));
+            Ok(())
+        });
+
+        assert_eq!(counting.serialised.load(Ordering::Relaxed), 1);
+        let expected = serde_json::to_string(&event).unwrap();
+        let windows: Vec<&str> = sent.iter().map(|(window, _)| window.as_str()).collect();
+        assert_eq!(windows, ["comparison-project-1-1", "editor-project-1-2", "project-1"]);
+        assert!(sent.iter().all(|(_, json)| json == &expected));
+    }
+
+    #[test]
+    fn emit_document_edit_skips_serialisation_when_peers_empty() {
+        let event = task("unused", false);
+        let counting = CountingEvent { event: &event, serialised: AtomicUsize::new(0) };
+        let mut sent = 0usize;
+
+        emit_document_edit_with(&counting, &[], |_, _| {
+            sent += 1;
+            Ok(())
+        });
+
+        assert_eq!(counting.serialised.load(Ordering::Relaxed), 0);
+        assert_eq!(sent, 0);
+    }
+
+    #[test]
+    fn emit_document_edit_continues_when_one_peer_fails() {
+        let event = task("patch", false);
+        let peers = vec!["diff-project-1-1".to_owned(), "editor-project-1-2".to_owned(), "project-1".to_owned()];
+        let mut reached = Vec::new();
+
+        emit_document_edit_with(&event, &peers, |window, _| {
+            reached.push(window.to_owned());
+            if window == "diff-project-1-1" { Err(tauri::Error::WindowNotFound) } else { Ok(()) }
+        });
+
+        assert_eq!(reached, ["diff-project-1-1", "editor-project-1-2", "project-1"]);
     }
 
     #[tokio::test]

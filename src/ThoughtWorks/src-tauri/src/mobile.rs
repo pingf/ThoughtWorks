@@ -119,13 +119,22 @@ impl Mobile {
 }
 
 /// Starts accepting paired phones in the background, when there are any.
+/// Reads `mobile-devices.json` off the main thread so startup is never blocked on disk I/O.
 pub fn start_if_paired(app: &AppHandle) {
-    if !app.state::<AppState>().mobile.has_devices() {
-        return;
-    }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        if let Err(e) = app.state::<AppState>().mobile.listener(&app).await {
+        let Some(state) = app.try_state::<AppState>() else {
+            return;
+        };
+        if state.is_exiting() {
+            return;
+        }
+        let mobile = state.mobile.clone();
+        let has_devices = tokio::task::spawn_blocking(move || mobile.has_devices()).await.unwrap_or(false);
+        if !has_devices || state.is_exiting() {
+            return;
+        }
+        if let Err(e) = state.mobile.listener(&app).await {
             tracing::warn!("cannot accept paired phones: {}", e.message);
         }
     });

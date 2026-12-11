@@ -2,6 +2,7 @@
 import { openCodeLocation } from "@/editor/api";
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import clsx from "clsx";
+import { useShallow } from "zustand/react/shallow";
 import {
   Checkbox,
   Dialog,
@@ -581,7 +582,9 @@ function DocPopup({ popup }: { popup: Extract<LspPopup, { kind: "doc" }> }) {
 
 /** The Documentation tool window (F1 on a focused documentation popup). */
 export function DocumentationWindow() {
-  const history = useDocWindow();
+  const history = useDocWindow(
+    useShallow((s) => ({ entries: s.entries, index: s.index, themeClasses: s.themeClasses })),
+  );
   if (!history.entries.length) {
     return (
       <div className={styles.docWindowEmpty}>

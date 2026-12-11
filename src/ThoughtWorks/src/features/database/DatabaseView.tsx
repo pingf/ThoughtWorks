@@ -6,6 +6,7 @@
  * source to open its query console.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import type { DbDatabases, DbTableDetails } from "@/platform/ipc";
 import { executeAction } from "@/platform/actions";
 import { setContext } from "@/platform/context";
@@ -154,7 +155,24 @@ export function DatabaseView() {
   const t = useTx();
   const iconRowHeight = useIconRowHeight();
   useEffect(() => () => setContext(DB_VIEW_FOCUS, false), []);
-  const st = useDatabase();
+  const st = useDatabase(
+    useShallow((s) => ({
+      separateProceduresAndFunctions: s.separateProceduresAndFunctions,
+      loaded: s.loaded,
+      foldersLoaded: s.foldersLoaded,
+      folders: s.folders,
+      sources: s.sources,
+      treeReveal: s.treeReveal,
+      tables: s.tables,
+      objects: s.objects,
+      details: s.details,
+      schemas: s.schemas,
+      databases: s.databases,
+      treeExpanded: s.treeExpanded,
+      showTableComments: s.showTableComments,
+      connected: s.connected,
+    })),
+  );
   const folders = st.separateProceduresAndFunctions ? SEPARATE_FOLDERS : FOLDERS;
   const tree = useRef<TreeHandle>(null);
   const treeHost = useRef<HTMLDivElement>(null);

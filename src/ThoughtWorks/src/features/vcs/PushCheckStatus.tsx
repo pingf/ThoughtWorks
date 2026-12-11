@@ -1,4 +1,5 @@
 import type { Commit } from "@/bindings";
+import { useShallow } from "zustand/react/shallow";
 import { T } from "@/ui";
 import { CommitCheckSummary } from "./CommitCheckSummary";
 import type { CommitProblem } from "./commitChecks";
@@ -13,7 +14,9 @@ export function PushCheckStatus({
   outgoing: readonly { repo: string; commits: readonly Pick<Commit, "id">[] }[];
   onReview: () => void;
 }) {
-  const { repositories: checks, tests } = usePostCommitChecks();
+  const { repositories: checks, tests } = usePostCommitChecks(
+    useShallow((s) => ({ repositories: s.repositories, tests: s.tests })),
+  );
   const relevant = outgoing.flatMap<{ repo: string; check: { problems: CommitProblem[] | null } }>(
     ({ repo, commits }) => {
       const check = checks.get(repo);

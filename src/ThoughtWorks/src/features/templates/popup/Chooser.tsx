@@ -1,4 +1,5 @@
 import { useMemo, useState, type KeyboardEvent } from "react";
+import { useShallow } from "zustand/react/shallow";
 import clsx from "clsx";
 import { HighlightedText, List, Popup, listNavigate } from "dishui/host";
 import { fuzzyMatch } from "@/ui";
@@ -9,7 +10,7 @@ import { useRowHeight } from "@/ui/density";
 
 /** Overlay contribution: renders the pending chooser, if any. */
 export function ChooserHost() {
-  const { request, seq } = useChooser();
+  const { request, seq } = useChooser(useShallow((s) => ({ request: s.request, seq: s.seq })));
   if (!request) return null;
   return <ChooserPopup key={seq} request={request} />;
 }

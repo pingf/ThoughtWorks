@@ -1,5 +1,6 @@
 /** IDEA's "Terminating 'X'" progress: a graceful stop in flight, with a Kill escape hatch. */
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import { Dialog, ProgressBar } from "dishui/host";
 import { tx } from "@/platform/i18n";
 import styles from "./Termination.module.css";
@@ -23,7 +24,9 @@ export function endTermination() {
 }
 
 export function TerminationOverlay() {
-  const { names, active, kill } = useTermination();
+  const { names, active, kill } = useTermination(
+    useShallow((s) => ({ names: s.names, active: s.active, kill: s.kill })),
+  );
   if (!active) return null;
   const title = names.length > 1 ? tx`Terminating ${names.length} processes` : tx`Terminating '${names[0] ?? ""}'`;
   return (

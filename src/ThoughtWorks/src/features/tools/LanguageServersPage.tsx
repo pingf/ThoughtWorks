@@ -6,6 +6,7 @@
  * written on Apply / OK; installs run right away.
  */
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useShallow } from "zustand/react/shallow";
 import clsx from "clsx";
 import type { ToolInfo } from "@/bindings";
 import {
@@ -643,7 +644,15 @@ function LanguageDetails({
 }
 
 export function LanguageServersPage() {
-  const { tools, loaded, loading, error, checkingUpdates } = useTools();
+  const { tools, loaded, loading, error, checkingUpdates } = useTools(
+    useShallow((s) => ({
+      tools: s.tools,
+      loaded: s.loaded,
+      loading: s.loading,
+      error: s.error,
+      checkingUpdates: s.checkingUpdates,
+    })),
+  );
   const form = useSettingsForm();
   const [query, setQuery] = useState("");
   const [needsSetup, setNeedsSetup] = useState(false);

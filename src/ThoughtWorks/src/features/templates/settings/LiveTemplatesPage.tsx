@@ -1,5 +1,6 @@
 /** Settings › Editor › Live Templates. */
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import clsx from "clsx";
 import { Button, Checkbox, IconButton, Input, SplitGroup, SplitHandle, SplitPanel } from "dishui/host";
 import { T } from "@/platform/i18n/T";
@@ -35,7 +36,9 @@ export function groupTemplates(templates: readonly LiveTemplate[], filter: strin
 export function LiveTemplatesPage() {
   const templates = useLiveTemplates((s) => s.templates);
   useLiveTemplates((s) => s.custom);
-  const options = useLiveTemplateOptions();
+  const options = useLiveTemplateOptions(
+    useShallow((s) => ({ expandWithTab: s.expandWithTab, showInCompletion: s.showInCompletion })),
+  );
   const [filter, setFilter] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const groups = useMemo(() => groupTemplates(templates, filter), [templates, filter]);

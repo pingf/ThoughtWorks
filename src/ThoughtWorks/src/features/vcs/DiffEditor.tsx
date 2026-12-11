@@ -1,5 +1,6 @@
 /** Diff viewer editor tab (side-by-side / unified) built on @codemirror/merge. */
 import { focusedDiffNavigator, setFocusedDiffNavigator, type DiffNavigator } from "./diffNavigator";
+import { useShallow } from "zustand/react/shallow";
 import { StagingDiff } from "./StagingDiff";
 import { ImageDiffHost } from "./ImageDiffHost";
 import { imageDiffKind } from "./imageDiffInput";
@@ -622,7 +623,10 @@ function TwoPaneDiff({
     transient ? `staging-diff:${documentId}` : (documentOwner ?? input.key),
     transient,
   );
-  const indexState = useStore(indexDoc?.status ?? emptyStagedStatus);
+  const indexState = useStore(
+    indexDoc?.status ?? emptyStagedStatus,
+    useShallow((s) => ({ base: s.base, text: s.text, error: s.error })),
+  );
   const indexReady = !!indexState.base;
   const edited = typedSidesOf(input_);
   const needsAttach = !gitlink && (!!sideFile(left, path) || !!sideFile(right, path));

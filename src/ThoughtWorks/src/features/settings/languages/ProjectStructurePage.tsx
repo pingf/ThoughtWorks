@@ -4,6 +4,7 @@
  * (Sources, Paths, Dependencies), Libraries, Facets, Artifacts, and SDKs.
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useShallow } from "zustand/react/shallow";
 import clsx from "clsx";
 import { Channel } from "@tauri-apps/api/core";
 import {
@@ -2418,7 +2419,17 @@ function ProjectStructureDialogInner() {
     base,
     globalBase,
     saving,
-  } = useSettingsDialog();
+  } = useSettingsDialog(
+    useShallow((s) => ({
+      projectStructureSection: s.projectStructureSection,
+      projectStructureQuery: s.projectStructureQuery,
+      staged: s.staged,
+      stagedExternal: s.stagedExternal,
+      base: s.base,
+      globalBase: s.globalBase,
+      saving: s.saving,
+    })),
+  );
   const hasProject = useProject((s) => !!s.project);
   const scope = hasProject ? "project" : "global";
   const pageId = "projectStructure";

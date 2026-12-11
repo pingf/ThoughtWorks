@@ -4,6 +4,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import clsx from "clsx";
 import { tx } from "@/platform/i18n";
 import { basename, useProject } from "@/platform/project";
@@ -107,7 +108,9 @@ export function resetEndpointsView(): void {
 }
 
 export function useEndpointsHeaderMenu(): MenuItem[] {
-  const o = useEndpointsViewOptions();
+  const o = useEndpointsViewOptions(
+    useShallow((s) => ({ groupByFile: s.groupByFile, details: s.details, autoscroll: s.autoscroll })),
+  );
   const toggle = (key: keyof ViewOptions) => () => useEndpointsViewOptions.setState({ [key]: !o[key] });
   return [
     { id: "group", label: "Group by File", checked: o.groupByFile, run: toggle("groupByFile") },
@@ -204,7 +207,13 @@ const toggleIn = (set: Set<string>, entry: string): Set<string> => {
 function FilterBar() {
   const endpoints = useEndpoints((s) => s.endpoints);
   const project = useProject((s) => s.project?.name ?? "");
-  const { hiddenModules, hiddenTypes, hiddenFrameworks } = useEndpointsView();
+  const { hiddenModules, hiddenTypes, hiddenFrameworks } = useEndpointsView(
+    useShallow((s) => ({
+      hiddenModules: s.hiddenModules,
+      hiddenTypes: s.hiddenTypes,
+      hiddenFrameworks: s.hiddenFrameworks,
+    })),
+  );
   const details = useEndpointsViewOptions((o) => o.details);
   const modules = distinct([project, ...endpoints.map((e) => e.module)].filter(Boolean));
   const types = distinct(endpoints.map((e) => e.type));
@@ -422,10 +431,14 @@ function DetailsPane({ endpoint }: { endpoint: EndpointRow | null }) {
 const count = (n: number) => (n === 1 ? tx`${n} endpoint` : tx`${n} endpoints`);
 
 export function EndpointsView() {
-  const { endpoints: all, loading, loaded, error } = useEndpoints();
+  const { endpoints: all, loading, loaded, error } = useEndpoints(
+    useShallow((s) => ({ endpoints: s.endpoints, loading: s.loading, loaded: s.loaded, error: s.error })),
+  );
   const root = useProject((s) => s.project?.root ?? null);
   const endpoints = useVisibleEndpoints();
-  const { groupByFile: grouped, details } = useEndpointsViewOptions();
+  const { groupByFile: grouped, details } = useEndpointsViewOptions(
+    useShallow((s) => ({ groupByFile: s.groupByFile, details: s.details })),
+  );
   const collapsed = useEndpointsView((s) => s.collapsed);
   const currentId = useEndpointsView((s) => s.currentId);
   const current = useMemo(() => endpoints.find((e) => e.id === currentId) ?? null, [endpoints, currentId]);

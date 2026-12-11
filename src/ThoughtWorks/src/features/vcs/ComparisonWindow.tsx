@@ -5,6 +5,7 @@
 import clsx from "clsx";
 import { useEffect } from "react";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { editorController } from "@/editor/core/controller";
 import { installAuxCloseGuard } from "@/platform/auxWindow";
@@ -136,7 +137,9 @@ function showCaption(caption: string) {
 
 export function ComparisonWindow() {
   useApplyTheme();
-  const { launch, title, full, error } = useComparison();
+  const { launch, title, full, error } = useComparison(
+    useShallow((s) => ({ launch: s.launch, title: s.title, full: s.full, error: s.error })),
+  );
   // macOS overlays traffic lights on the bar; Windows and Linux are frameless, like Settings.
   const os = usePlatform((s) => s.os);
   const ownTitleBar = usePlatform((s) => s.overlayTitleBar || s.framelessTitleBar);

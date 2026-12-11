@@ -8,6 +8,7 @@ import { persistentState } from "@/platform/persistentState";
  * detail pane, a running web application its HTTP port.
  */
 import { useEffect, useMemo } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { create } from "zustand";
 import { executeAction, registerActions, type Action } from "@/platform/actions";
 import { shortcutLabel } from "@/platform/keymap";
@@ -981,8 +982,9 @@ function menu(item: ServiceTreeItem): MenuItem[] {
 function RunDetail({ item }: { item: ServiceTreeItem }) {
   // Re-render on session changes.
   useRun((s) => s.sessions);
-  const debugViews = useDebugRunSessions();
-  const { Console, View } = debugViews;
+  const { Console, View } = useDebugRunSessions(
+    useShallow((s) => ({ serviceSessions: s.serviceSessions, Console: s.Console, View: s.View })),
+  );
   const t = useT();
   const txTemplate = useTxTemplate();
   const r = resolve(item);

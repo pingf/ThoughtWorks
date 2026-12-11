@@ -2,6 +2,7 @@ import { persistentState } from "@/platform/persistentState";
 /** "hierarchy" tool window: call hierarchy (⌃⌥H) and type hierarchy (⌃H). */
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import clsx from "clsx";
 import { basename, relativePath, useProject } from "@/platform/project";
 import { useOccurrenceNavigator } from "@/workbench/contributions";
@@ -23,7 +24,6 @@ import {
   pinHierarchyTab,
   ROOT_ID,
   selectHierarchyTab,
-  tabHierarchy,
   directionLabel,
   hierarchyTitle,
   hierarchyTarget,
@@ -67,19 +67,27 @@ useHierarchyOptions.subscribe((s) => {
 
 /** Tool window header: the `Callers of foo` content tabs. */
 export function HierarchyTabs() {
-  const state = useHierarchy();
-  const tabs = state.tabs.flatMap((tab) => {
-    const h = tabHierarchy(state, tab);
+  const { tabs: rawTabs, active, mode, direction, root } = useHierarchy(
+    useShallow((s) => ({
+      tabs: s.tabs,
+      active: s.active,
+      mode: s.mode,
+      direction: s.direction,
+      root: s.root,
+    })),
+  );
+  const tabs = rawTabs.flatMap((tab) => {
+    const h = tab.saved ?? { mode, direction, root };
     return h.root ? [{ tab, label: hierarchyTitle(h.mode, h.direction, h.root.name) }] : [];
   });
-  if (!tabs.length || state.active === null) return null;
+  if (!tabs.length || active === null) return null;
   return (
     <Tabs
       variant="compact"
       className={styles.tabs}
       aria-label="Hierarchies"
       items={tabs.map(({ tab, label }) => ({ id: String(tab.id), label, closable: true, pinned: tab.pinned }))}
-      activeId={String(state.active)}
+      activeId={String(active)}
       onSelect={(id) => selectHierarchyTab(Number(id))}
       onClose={(id) => closeHierarchyTab(Number(id))}
       onTogglePin={(id) => {
@@ -156,7 +164,18 @@ function PrefetchLevel({ node }: { node: HierarchyNode }) {
 
 export function HierarchyView() {
   const iconRowHeight = useIconRowHeight();
-  const { mode, direction, root, children, failed, notes, expanded, generation } = useHierarchy();
+  const { mode, direction, root, children, failed, notes, expanded, generation } = useHierarchy(
+    useShallow((s) => ({
+      mode: s.mode,
+      direction: s.direction,
+      root: s.root,
+      children: s.children,
+      failed: s.failed,
+      notes: s.notes,
+      expanded: s.expanded,
+      generation: s.generation,
+    })),
+  );
   const projectRoot = useProject((s) => s.project?.root ?? "");
   const roots = useMemo<Node[]>(() => (root ? [{ kind: "root", id: ROOT_ID }] : []), [root]);
 

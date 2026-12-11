@@ -3,6 +3,7 @@
  * parts also make the Git window's Local Changes / Stash tabs and the Commit dialog.
  */
 import { writeClipboardText } from "@/platform/clipboard";
+import { useShallow } from "zustand/react/shallow";
 import { formatDateTime } from "@/platform/dateFormat";
 import { useWorkflowSettings, workflowSettings } from "@/platform/workflowSettings";
 import { useIconRowHeight } from "@/ui/iconAppearance";
@@ -1933,14 +1934,14 @@ function CommitCheckFeedback({ canRun, onOpenToolWindow }: { canRun: boolean; on
 /** Actions contributed above the message (a plugin's `commit.message` menu items). */
 function CommitMessageActions() {
   const items = useMenuSlotItems((s) => s.slots.commitMessage);
-  useContextKeys();
+  const visibleItems = useContextKeys(
+    useShallow((ctx) => (items ?? []).filter((i) => evaluateWhen(i.when ?? undefined, ctx))),
+  );
   return (
     <>
-      {(items ?? [])
-        .filter((i) => evaluateWhen(i.when ?? undefined))
-        .map((i) => (
-          <IconButton key={i.action} icon={i.icon ?? "plugin"} action={i.action} actionArg={i.arg} size="small" />
-        ))}
+      {visibleItems.map((i) => (
+        <IconButton key={i.action} icon={i.icon ?? "plugin"} action={i.action} actionArg={i.arg} size="small" />
+      ))}
     </>
   );
 }

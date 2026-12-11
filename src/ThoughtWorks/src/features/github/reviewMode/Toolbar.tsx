@@ -6,6 +6,7 @@
  * Mode", "Show Unresolved Comments Only", "Show All Comments".
  */
 import { useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import clsx from "clsx";
 import { tx } from "@/platform/i18n";
 import { Icon } from "dishui/host";
@@ -16,7 +17,9 @@ import { updateReviewBranch, useReviewBranch } from "./state";
 import styles from "./ReviewMode.module.css";
 
 export function ReviewModeToolbar({ editor }: { editor: ReviewEditor }) {
-  const { enabled, threads } = useReviewModeSettings();
+  const { enabled, threads } = useReviewModeSettings(
+    useShallow((s) => ({ enabled: s.enabled, threads: s.threads })),
+  );
   const updateRequired = useReviewBranch((s) => s.updateRequired);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLButtonElement>(null);

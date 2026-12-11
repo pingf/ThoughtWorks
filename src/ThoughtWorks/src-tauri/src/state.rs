@@ -3,6 +3,7 @@ use ide_core::{EventSink, IdeEvent, IdeResult, SharedSink};
 use ide_language::{LanguageRegistry, Syntax};
 use ide_workspace::RecentProjects;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tauri::AppHandle;
@@ -29,6 +30,8 @@ pub struct AppState {
     pub built_in_server: crate::built_in_server::BuiltInServer,
     /// Broadcasts to every window.
     pub sink: SharedSink,
+    /// Set once `RunEvent::Exit` begins so deferred startup tasks do not start after shutdown.
+    exiting: Arc<AtomicBool>,
 }
 
 impl std::ops::Deref for AppState {
@@ -131,12 +134,8 @@ impl AppState {
             .with_global_sink(global_sink.clone()),
         );
         host.register_self();
-        host.start_gateway_on_startup();
-        ide_host::reverie::ReverieService::start(&host);
         let announce = global_sink.clone();
         host.set_background_projects_observer(Arc::new(move || announce.emit(IdeEvent::McpBackgroundProjectsChanged)));
-        host.start_background_sweeper();
-        host.automations.start(&host);
         let askpass = start_askpass(&app);
         if let Some(server) = &askpass {
             // An encrypted SSH key's passphrase is asked for in the same dialog as `ssh`'s.
@@ -159,7 +158,63 @@ impl AppState {
                 first_ipc: OnceLock::new(),
             },
             app,
+            exiting: Arc::new(AtomicBool::new(false)),
         })
+    }
+
+    /// Marks the application as exiting so deferred background startups abort cleanly.
+    pub fn mark_exiting(&self) {
+        self.exiting.store(true, Ordering::Release);
+    }
+
+    /// Whether application exit has started.
+    pub fn is_exiting(&self) -> bool {
+        self.exiting.load(Ordering::Acquire)
+    }
+
+    /// Starts background services that are not required before the main window is created.
+    ///
+    /// Blocking services (`automations.start`, `mcp.apply`) run on the Tokio blocking pool
+    /// with exit guards so a quick quit never leaves background servers running.
+    pub fn start_deferred_services(&self) {
+        if self.is_exiting() {
+            return;
+        }
+        if let Err(error) = crate::commands::plugin::start_loader(&self.app, &self.plugins, &self.host.data_dir) {
+            tracing::warn!(%error, "cannot start background plugin loader");
+        }
+        let host = self.host.clone();
+        host.start_gateway_on_startup();
+        ide_host::reverie::ReverieService::start(&host);
+        host.start_background_sweeper();
+
+        let port = host.global_settings.effective().debugger.built_in_server_port;
+        self.built_in_server.apply(self.app.clone(), host.clone(), port);
+        crate::mobile::start_if_paired(&self.app);
+
+        let auto_host = host.clone();
+        let auto_exiting = self.exiting.clone();
+        host.runtime.spawn_blocking(move || {
+            if auto_exiting.load(Ordering::Acquire) {
+                return;
+            }
+            auto_host.automations.start(&auto_host);
+            if auto_exiting.load(Ordering::Acquire) {
+                auto_host.automations.stop();
+            }
+        });
+
+        let mcp_host = host.clone();
+        let mcp_exiting = self.exiting.clone();
+        host.runtime.spawn_blocking(move || {
+            if mcp_exiting.load(Ordering::Acquire) {
+                return;
+            }
+            mcp_host.mcp.apply(&mcp_host);
+            if mcp_exiting.load(Ordering::Acquire) {
+                mcp_host.mcp.stop(&mcp_host);
+            }
+        });
     }
 
     /// Records the first IPC call for the start-up metric.

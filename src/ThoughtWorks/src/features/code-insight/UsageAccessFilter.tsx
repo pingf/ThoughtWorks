@@ -1,5 +1,6 @@
 import { persistentState } from "@/platform/persistentState";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import clsx from "clsx";
 import { useTx } from "@/platform/i18n";
 import { useProject } from "@/platform/project";
@@ -111,7 +112,9 @@ export const hasImportStatements = (items: readonly Usage[]) => items.some(isImp
 
 export function UsageAccessFilter({ items, vertical }: { items: readonly Usage[]; vertical?: boolean }) {
   const tx = useTx();
-  const options = useUsageAccessOptions();
+  const options = useUsageAccessOptions(
+    useShallow((s) => ({ read: s.read, write: s.write, imports: s.imports })),
+  );
   const access = supportsUsageAccess(items);
   const imports = hasImportStatements(items);
   if (!access && !imports) return null;

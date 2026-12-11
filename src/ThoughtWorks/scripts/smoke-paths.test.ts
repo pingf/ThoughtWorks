@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  APP_PATH_PREFIX,
   describeUnselected,
   filterPattern,
   importClosure,
@@ -26,12 +27,12 @@ describe("the Language smoke workflow", () => {
   it("runs every language when a file the frontend smoke loads changes", async () => {
     const { files, problems } = await smokeInputs(repo, workflow);
     expect(problems).toEqual([]);
-    expect(describeUnselected(await unselected(workflow, [...files.keys()]), files)).toBe("");
+    expect(describeUnselected(await unselected(workflow, [...files.keys()], APP_PATH_PREFIX), files)).toBe("");
   }, 20000);
 
   it("runs every language when a crate the smoke runs changes", async () => {
     const crates = rustSmokeInputs(repo);
-    expect(describeUnselected(await unselected(workflow, [...crates.keys()]), crates)).toBe("");
+    expect(describeUnselected(await unselected(workflow, [...crates.keys()], APP_PATH_PREFIX), crates)).toBe("");
   }, 20000);
 });
 

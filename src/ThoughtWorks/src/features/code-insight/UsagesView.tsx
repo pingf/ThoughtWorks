@@ -6,6 +6,7 @@ import { openCodeLocation } from "@/editor/api";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import clsx from "clsx";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import { useFileTabSize } from "@/editor/core/fileTabSize";
 import { previewColors, tokenSpans, useLineTokens } from "@/editor/lineTokens";
 import { save } from "@/platform/dialog";
@@ -269,7 +270,9 @@ export function UsagesView() {
     id: null,
     keys: new Set(),
   });
-  const accessOptions = useUsageAccessOptions();
+  const accessOptions = useUsageAccessOptions(
+    useShallow((s) => ({ read: s.read, write: s.write, imports: s.imports })),
+  );
   const storedSet = useUsageFileSet(search?.scope);
   const fileSet = search?.rerun === null ? "all" : storedSet;
   const effectiveRoots = useEffectiveRoots();

@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import type { CMakeProfile_Serialize as CMakeProfile } from "@/bindings";
 import { BarButton, Icon, Menu, type MenuItem } from "dishui/host";
 import { executeAction } from "@/platform/actions";
@@ -57,7 +58,9 @@ export function CMakeProfileChooser() {
 function Chooser({ active }: { active: string }) {
   const tx = useTx();
   const anchor = useRef<HTMLButtonElement>(null);
-  const { open, profiles, problem } = useCMakeProfiles();
+  const { open, profiles, problem } = useCMakeProfiles(
+    useShallow((s) => ({ open: s.open, profiles: s.profiles, problem: s.problem })),
+  );
   const items: MenuItem[] = [
     { kind: "header", label: tx("CMake Profile") },
     ...(profiles ?? []).map((p): MenuItem => ({

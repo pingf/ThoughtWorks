@@ -4,6 +4,7 @@
  * standalone .NET tool window (#5635).
  */
 import { useEffect, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { executeAction } from "@/platform/actions";
 import { useTx } from "@/platform/i18n";
 import { isOpenable, openExternalUrl } from "@/platform/openUrl";
@@ -17,18 +18,48 @@ import styles from "./Nuget.module.css";
 const baseName = (path: string) => path.replace(/\\/g, "/").split("/").pop() ?? path;
 
 export function NugetView() {
-  const s = useDotnet();
+  const s = useDotnet(
+    useShallow((st) => ({
+      found: st.found,
+      model: st.model,
+      selected: st.selected,
+      framework: st.framework,
+      configuration: st.configuration,
+      busy: st.busy,
+      error: st.error,
+      query: st.query,
+      packages: st.packages,
+      output: st.output,
+    })),
+  );
   const tx = useTx();
   const [versions, setVersions] = useState<Record<string, string>>({});
   const results = new Map<string, string[]>();
   for (const p of s.found) results.set(p.id, [...new Set([...(results.get(p.id) ?? []), p.version])]);
   const project = s.model.projects.find((p) => p.path === s.selected);
-  const central = useCentral();
+  const central = useCentral(
+    useShallow((st) => ({
+      project: st.project,
+      framework: st.framework,
+      configuration: st.configuration,
+      info: st.info,
+      latest: st.latest,
+      prerelease: st.prerelease,
+      busy: st.busy,
+      error: st.error,
+    })),
+  );
   const matches =
     central.project === s.selected && central.framework === s.framework && central.configuration === s.configuration;
   const info = matches ? central.info : null;
-  const audit = useAudit();
-  const findings = audit.results[s.selected];
+  const audit = useAudit(
+    useShallow((st) => ({
+      findings: st.results[s.selected],
+      busy: st.busy,
+      error: st.error,
+    })),
+  );
+  const findings = audit.findings;
   const working = s.busy || central.busy || audit.busy;
   const knownLatest = (p: { id: string; version: string }) => {
     const latest = matches ? central.latest[p.id.toLowerCase()] : undefined;

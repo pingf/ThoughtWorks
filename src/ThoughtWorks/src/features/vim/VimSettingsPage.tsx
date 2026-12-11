@@ -1,5 +1,6 @@
 /** Settings › Editor › Vim: on/off, the rc file, and IdeaVim's "Shortcut conflicts" table. */
 import { useEffect, useMemo } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { executeAction, useActions } from "@/platform/actions";
 import { auxiliaryWindow } from "@/platform/auxWindow";
 import { effectiveBindings, formatBinding, useKeymap } from "@/platform/keymap";
@@ -19,7 +20,7 @@ const HANDLERS = [
 
 export function VimSettingsPage() {
   const form = useSettingsForm();
-  const saved = useVimSettings();
+  const saved = useVimSettings(useShallow((s) => ({ enabled: s.enabled, handlers: s.handlers })));
   const enabled = form.useExternal("enabled", saved.enabled, async (value) => {
     updateVimSettings({ enabled: value });
     return value;
@@ -28,8 +29,10 @@ export function VimSettingsPage() {
     updateVimSettings({ handlers: value });
     return value;
   });
-  const rc = useVimRc();
-  const keymap = useKeymap();
+  const rc = useVimRc(useShallow((s) => ({ path: s.path, mappings: s.mappings, ignored: s.ignored })));
+  const keymap = useKeymap(
+    useShallow((s) => ({ preset: s.preset, overrides: s.overrides, extensions: s.extensions })),
+  );
   const actions = useActions((a) => a.actions);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the keymap store is the input of effectiveBindings()
   const rows = useMemo(() => conflictRows(effectiveBindings(), handlers), [keymap, handlers]);

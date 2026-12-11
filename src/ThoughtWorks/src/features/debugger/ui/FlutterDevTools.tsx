@@ -1,6 +1,7 @@
 /** The content of the Flutter DevTools tool windows: a page of the project's DevTools server. */
 import { useEffect, useMemo, useState } from "react";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import { useTx } from "@/platform/i18n";
 import { call, commands } from "@/platform/ipc";
 import { useProject } from "@/platform/project";
@@ -38,7 +39,7 @@ interface FlutterApp {
 /** Every app with a VM Service, ended ones too, oldest first. */
 function useFlutterApps(): FlutterApp[] {
   const sessions = useDebug((s) => s.sessions);
-  const runApps = useFlutterRunApps();
+  const runApps = useFlutterRunApps(useShallow((s) => Object.values(s).filter((a) => !!a.vmServiceUri)));
   return useMemo(() => {
     const debug = Object.values(sessions).flatMap((s) =>
       s.vmServiceUri
@@ -54,20 +55,14 @@ function useFlutterApps(): FlutterApp[] {
           ]
         : [],
     );
-    const run = Object.values(runApps).flatMap((a) =>
-      a.vmServiceUri
-        ? [
-            {
-              key: `run:${a.session}`,
-              name: a.name,
-              device: a.device,
-              uri: a.vmServiceUri,
-              live: a.live,
-              startedAt: a.startedAt,
-            },
-          ]
-        : [],
-    );
+    const run = runApps.map((a) => ({
+      key: `run:${a.session}`,
+      name: a.name,
+      device: a.device,
+      uri: a.vmServiceUri!,
+      live: a.live,
+      startedAt: a.startedAt,
+    }));
     return [...debug, ...run].sort((a, b) => a.startedAt - b.startedAt);
   }, [sessions, runApps]);
 }

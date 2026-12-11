@@ -4,6 +4,7 @@
  */
 import clsx from "clsx";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import { emitTo } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { EDITOR_READY, installAuxCloseGuard, type EditorReadyResult } from "@/platform/auxWindow";
@@ -159,7 +160,9 @@ export function activateEditorWindow(parent: string): () => void {
 
 export function EditorWindow() {
   useApplyTheme();
-  const { path, title, error } = useEditorWindow();
+  const { path, title, error } = useEditorWindow(
+    useShallow((s) => ({ path: s.path, title: s.title, error: s.error })),
+  );
   const os = usePlatform((s) => s.os);
   const ownTitleBar = usePlatform((s) => s.overlayTitleBar || s.framelessTitleBar);
   return (

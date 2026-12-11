@@ -1,35 +1,95 @@
-/** Git types (OpenIDEA `bindings.ts`: `VcsRoot`, `BranchInfo`, `Branch`, `LogQuery`, `LogOrder`, `Commit`, `ChangedFile`). */
-import type { IpcPath } from "./core.ts";
+/** Git types (ThoughtWorks `bindings.ts`: `VcsRoot`, `BranchInfo`, `Branch`, `LogQuery`, `LogOrder`, `Commit`, `ChangedFile`). */
+import type { IpcPath, RequestId } from "./core.ts";
+
+export type VcsKind = "git" | "perforce" | "subversion";
 
 export type VcsRoot = {
   /** Worktree root. */
   root: IpcPath;
+  /** Root owning branch / repository metadata. */
+  branchRoot: IpcPath;
+  kind: VcsKind;
   /** Merge / rebase / cherry-pick / revert in progress. */
   operation: string | null;
+  interactiveRebase?: boolean;
   /** Current branch; `None` when HEAD is detached (or unreadable). */
   head: string | null;
   /** HEAD commit; `None` before the first commit. */
   headCommit: string | null;
+  shallow?: boolean;
+  lfs?: boolean;
+  uninitializedSubmodules?: string[];
+  hasRemotes?: boolean | null;
+  resolvedConflicts?: IpcPath[];
+  unavailable?: boolean;
 };
 
-export type BranchInfo = {
+export type UpstreamTracking = {
+  remote: string;
+  branch: string;
+};
+
+export type TrackedTip = {
+  tracking: UpstreamTracking;
+  commit: string;
+};
+
+export type OutgoingCommits = {
+  remote: string;
+  branch: string;
+  reference: string;
+  count: number;
+};
+
+export type HistoryTip = {
+  branch: string | null;
+  commit: string;
+};
+
+export type RebaseState = {
+  original: HistoryTip;
+  onto: string;
+};
+
+export type BranchInfo_Serialize = {
   /** `None` when HEAD is detached. */
   head: string | null;
   headCommit: string | null;
   upstream: string | null;
+  upstreamTracking?: UpstreamTracking | null;
+  trackedTip?: TrackedTip | null;
   ahead: number;
   behind: number;
+  outgoing?: OutgoingCommits | null;
   /** Merge / rebase / cherry-pick in progress. */
   operation: string | null;
+  rebase?: RebaseState | null;
 };
+
+export type BranchInfo_Deserialize = {
+  head: string | null;
+  headCommit: string | null;
+  upstream: string | null;
+  upstreamTracking?: UpstreamTracking | null;
+  trackedTip?: TrackedTip | null;
+  ahead: number;
+  behind: number;
+  outgoing?: OutgoingCommits | null;
+  operation: string | null;
+  rebase?: RebaseState | null;
+};
+
+export type BranchInfo = BranchInfo_Serialize | BranchInfo_Deserialize;
 
 export type Branch = {
   name: string;
   remote: boolean;
   current: boolean;
   upstream: string | null;
+  trackedTip?: TrackedTip | null;
   ahead: number;
   behind: number;
+  outgoing?: OutgoingCommits | null;
   lastCommitMs: number | null;
   /** Tip commit id. */
   commit?: string;
@@ -39,11 +99,18 @@ export type LogOrder =
   /** `--topo-order`: lines of history are not intermixed. */
   | "topo"
   /** `--date-order`: commit time, but never a parent before its children. */
-  | "date";
+  | "date"
+  | "standard";
 
 export type LogQuery = {
+  speedSearch?: string | null;
+  searchFields?: string[];
+  seek?: string | null;
+  retainUntil?: string | null;
   branch: string | null;
   path: IpcPath | null;
+  paths?: IpcPath[];
+  follow?: boolean;
   author: string | null;
   text: string | null;
   /** `skip`/`limit` paginate over the filtered result; `limit == 0` means no limit. */
@@ -54,6 +121,7 @@ export type LogQuery = {
    * not the left). Takes precedence over `branch`.
    */
   range?: string | null;
+  ranges?: string[];
   /** `text` is a regular expression (Log filter `.*`). */
   textRegex?: boolean;
   /** `text` matches case-sensitively (Log filter `Cc`). */
@@ -62,6 +130,7 @@ export type LogQuery = {
   branches?: string[];
   /** More author needles next to `author`; a commit matches any of them (Log User filter). */
   authors?: string[];
+  authorsExact?: boolean;
   order?: LogOrder;
   /** Follow only the first parent of merges (`--first-parent`). */
   firstParent?: boolean;
@@ -74,26 +143,71 @@ export type LogQuery = {
    */
   sinceMs?: number | null;
   untilMs?: number | null;
+  request?: RequestId | null;
+  summaryOnly?: boolean;
+  stopAt?: string | null;
 };
 
-export type Commit = {
+export type Commit_Serialize = {
   id: string;
   shortId: string;
   parents: string[];
+  graphParents?: string[] | null;
+  graphDashed?: boolean[];
+  historyPath?: string | null;
+  logPosition?: number | null;
+  logTotal?: number | null;
+  logMergeTimeMs?: number | null;
+  graphBoundaryParents?: string[];
+  onCurrentBranch?: boolean | null;
   author: string;
   email: string;
+  committer: string;
+  committerEmail: string;
   timeMs: number | null;
   summary: string;
   message: string;
+  messageTruncated: boolean;
   refs: string[];
   /** Committer time (Log › View Options › Commit Timestamp). */
-  commitTimeMs?: number | null;
+  commitTimeMs: number | null;
+  dashed?: boolean[];
 };
 
+export type Commit_Deserialize = {
+  id: string;
+  shortId: string;
+  parents: string[];
+  graphParents?: string[] | null;
+  graphDashed?: boolean[];
+  historyPath?: string | null;
+  logPosition?: number | null;
+  logTotal?: number | null;
+  logMergeTimeMs?: number | null;
+  graphBoundaryParents?: string[];
+  onCurrentBranch?: boolean | null;
+  author: string;
+  email: string;
+  committer?: string;
+  committerEmail?: string;
+  timeMs: number | null;
+  summary: string;
+  message: string;
+  messageTruncated?: boolean;
+  refs: string[];
+  commitTimeMs?: number | null;
+  dashed?: boolean[];
+};
+
+export type Commit = Commit_Serialize | Commit_Deserialize;
+
 export type ChangeKind = "added" | "modified" | "deleted" | "renamed" | "untracked" | "ignored" | "conflicted";
+
+export type LinkTarget = "dir" | "file" | "unresolved";
 
 export type ChangedFile = {
   path: string;
   kind: ChangeKind;
   oldPath: string | null;
+  link?: LinkTarget | null;
 };

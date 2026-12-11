@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { BarButton, Icon, Menu, type MenuItem } from "dishui/host";
 import { useTx } from "@/platform/i18n";
 import type { IosSimulator } from "@/platform/ipc";
@@ -29,9 +30,10 @@ function Chooser() {
   const tx = useTx();
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const state = useIosSimulators();
-  const { list, error, busy } = state;
-  const current = currentIosSimulator(state);
+  const { list, preferred, error, busy } = useIosSimulators(
+    useShallow((s) => ({ list: s.list, preferred: s.preferred, error: s.error, busy: s.busy })),
+  );
+  const current = currentIosSimulator({ list, preferred, error, busy, root: null });
   const label = current?.name ?? (error ? tx("Simulators unavailable") : tx("No simulators"));
 
   const row = (s: IosSimulator): MenuItem => ({

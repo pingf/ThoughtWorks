@@ -45,6 +45,8 @@ export type SearchQuery = {
   maxMatches: number;
   /** Where in the code a match may lie (IDEA's search context filter). */
   context?: SearchContext;
+  includeExcluded?: boolean;
+  skipLargeFiles?: boolean;
 };
 
 export type LineMatch = {

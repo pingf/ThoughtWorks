@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { BarButton, Icon, Menu, type MenuItem } from "dishui/host";
 import { executeAction } from "@/platform/actions";
 import { useTx } from "@/platform/i18n";
@@ -27,14 +28,20 @@ export function FlutterDeviceChooser() {
 function Chooser({ root }: { root: string }) {
   const tx = useTx();
   const anchor = useRef<HTMLButtonElement>(null);
-  const state = useFlutterDevices();
+  const { list, preferred, chooserOpen, launching } = useFlutterDevices(
+    useShallow((s) => ({
+      list: s.list,
+      preferred: s.preferred,
+      chooserOpen: s.chooserOpen,
+      launching: s.launching,
+    })),
+  );
   const selected = useRun((s) => s.configs.find((c) => c.id === s.selectedId));
   useEffect(() => watchFlutterDevices(root), [root]);
 
-  const { list, chooserOpen, launching } = state;
   const status = list?.status;
   const usable = usableFlutterDevices(list);
-  const current = currentFlutterDevice(state);
+  const current = currentFlutterDevice({ list, preferred, root: null, chooserOpen, launching });
   const pinned = selected && isFlutterConfig(selected) ? pinnedFlutterDevice(selected) : null;
   const pinnedDevice = pinned ? matchFlutterDevice(pinned, usable) : null;
   const problem =

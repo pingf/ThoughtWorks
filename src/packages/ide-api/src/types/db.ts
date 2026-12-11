@@ -7,7 +7,11 @@ export type DbDriver =
   /** MySQL and MariaDB. */
   | "mysql"
   /** Microsoft SQL Server. */
-  | "sqlServer";
+  | "sqlServer"
+  | "clickhouse"
+  | "oracle"
+  | "snowflake"
+  | "jdbc";
 
 export type DbSslMode =
   | "disable"
@@ -63,22 +67,46 @@ export type DbOptions = {
   singleDatabase?: boolean;
 };
 
+export type DbExternalTunnel = {
+  executable: string;
+  arguments: string[];
+};
+
+export type DbSchemaSelection = {
+  all?: boolean;
+  names?: string[];
+};
+
 /** Schemas tab: the databases / schemas the tree shows. Names may use `*` and `?`. */
-export type DbIntrospection = {
-  allDatabases?: boolean;
-  databases?: string[];
-  allSchemas?: boolean;
-  schemas?: string[];
+export type DbIntrospection_Serialize = {
+  allDatabases: boolean;
+  databases: string[];
+  allSchemas: boolean;
+  schemas: string[];
+  schemasByDatabase?: { [key in string]: DbSchemaSelection };
   /** `pg_catalog`, `information_schema`, `mysql`…, and service databases (`rdsadmin`…). */
-  showSystem?: boolean;
+  showSystem: boolean;
   /** PostgreSQL template databases (`template0`, `template1`). */
-  showTemplates?: boolean;
+  showTemplates: boolean;
   /**
    * Object filter: the tree lists only tables, views, routines and sequences matching
    * one of these patterns (`*`, `?`; separated by commas or spaces). Empty: all.
    */
+  objectFilter: string;
+};
+
+export type DbIntrospection_Deserialize = {
+  allDatabases?: boolean;
+  databases?: string[];
+  allSchemas?: boolean;
+  schemas?: string[];
+  schemasByDatabase?: { [key in string]: DbSchemaSelection };
+  showSystem?: boolean;
+  showTemplates?: boolean;
   objectFilter?: string;
 };
+
+export type DbIntrospection = DbIntrospection_Serialize | DbIntrospection_Deserialize;
 
 /**
  * Advanced tab: a driver property. PostgreSQL: run-time parameters (and
@@ -90,36 +118,104 @@ export type DbProperty = {
   value?: string;
 };
 
-/** A saved data source. Every field is optional on the wire (serde `default`). */
-export type DataSource = {
+export type DbSnowflakeAuth = "keyPair" | "password" | "token" | "oAuth" | "browser";
+
+export type DbSnowflake = {
+  warehouse?: string;
+  role?: string;
+  auth?: DbSnowflakeAuth;
+  privateKeyFile?: string;
+};
+
+export type DbDuckLakeKind = "file" | "secret";
+
+export type DbDuckLake_Serialize = {
+  kind: DbDuckLakeKind;
+  value: string;
+  dataPath?: string | null;
+};
+
+export type DbDuckLake_Deserialize = {
+  kind: DbDuckLakeKind;
+  value: string;
+  dataPath?: string | null;
+};
+
+export type DbDuckLake = DbDuckLake_Serialize | DbDuckLake_Deserialize;
+
+/** A saved data source (backend → UI shape). */
+export type DataSource_Serialize = {
+  id: string;
+  name: string;
+  driver: DbDriver;
+  jdbcDriver?: string;
+  host: string;
+  port: number | null;
+  database: string;
+  user: string;
+  /** SQLite database file (absolute, or relative to the project root). */
+  file: IpcPath | null;
+  ssl: DbSslMode;
+  /** Keep the password in the saved passwords. */
+  savePassword: boolean;
+  /** Refuse statements other than queries (enforced by the database session where possible). */
+  readOnly: boolean;
+  /** SSH tunnel settings (`None`: never configured; kept but unused when not `enabled`). */
+  ssh: DbSsh | null;
+  externalTunnel?: DbExternalTunnel | null;
+  /** Wire-compatible product preset (`cockroachdb`, `tidb`…; empty: the driver itself). */
+  vendor: string;
+  color: DbColor | null;
+  comment: string;
+  /** Connect with `url` instead of the host / port / database fields. */
+  urlOnly: boolean;
+  url: string;
+  /** PEM files; `~/` is the home directory. */
+  sslCaFile: string;
+  sslCertFile: string;
+  sslKeyFile: string;
+  options: DbOptions;
+  introspection: DbIntrospection_Serialize;
+  properties: DbProperty[];
+  snowflake: DbSnowflake | null;
+  duckLake?: DbDuckLake_Serialize | null;
+  global: boolean;
+  pluginOwner?: string | null;
+  pluginSourceId?: string | null;
+};
+
+/** A saved data source (UI → backend shape). Every field is optional on the wire (serde `default`). */
+export type DataSource_Deserialize = {
   id?: string;
   name?: string;
   driver?: DbDriver;
+  jdbcDriver?: string;
   host?: string;
   port?: number | null;
   database?: string;
   user?: string;
-  /** SQLite database file (absolute, or relative to the project root). */
   file?: IpcPath | null;
   ssl?: DbSslMode;
-  /** Keep the password in the saved passwords. */
   savePassword?: boolean;
-  /** Refuse statements other than queries (enforced by the database session where possible). */
   readOnly?: boolean;
-  /** SSH tunnel settings (`None`: never configured; kept but unused when not `enabled`). */
   ssh?: DbSsh | null;
-  /** Wire-compatible product preset (`cockroachdb`, `tidb`…; empty: the driver itself). */
+  externalTunnel?: DbExternalTunnel | null;
   vendor?: string;
   color?: DbColor | null;
   comment?: string;
-  /** Connect with `url` instead of the host / port / database fields. */
   urlOnly?: boolean;
   url?: string;
-  /** PEM files; `~/` is the home directory. */
   sslCaFile?: string;
   sslCertFile?: string;
   sslKeyFile?: string;
   options?: DbOptions;
-  introspection?: DbIntrospection;
+  introspection?: DbIntrospection_Deserialize;
   properties?: DbProperty[];
+  snowflake?: DbSnowflake | null;
+  duckLake?: DbDuckLake_Deserialize | null;
+  global?: boolean;
+  pluginOwner?: string | null;
+  pluginSourceId?: string | null;
 };
+
+export type DataSource = DataSource_Serialize | DataSource_Deserialize;

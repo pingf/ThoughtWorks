@@ -14,6 +14,7 @@ import {
 } from "react";
 import clsx from "clsx";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import { toolWindowApplies, useToolWindowAvailability } from "./availability";
 import { call, commands } from "@/platform/ipc";
 import { shortcutLabel } from "@/platform/keymap";
@@ -2142,7 +2143,7 @@ export function ToolWindowLayout({ editor }: { editor: ReactNode }) {
   const maximized = useEffectiveMaximized(allPanels);
   const appearance = useToolWindowAppearance();
   const { bars, widescreen } = appearance;
-  const stripes = useStripes();
+  const stripes = useStripes(useShallow((s) => ({ left: s.left, right: s.right, moreSide: s.moreSide })));
   const names = (side: StripeSide) => stripes[side].names ?? appearance.names;
   // A change of the setting (here or in Settings) overrides what stripe drags chose.
   const namesSetting = useProject((s) => s.settings?.appearance?.showToolWindowNames);

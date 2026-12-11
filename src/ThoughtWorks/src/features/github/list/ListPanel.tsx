@@ -10,6 +10,7 @@
  * as the last search and, by IntelliJ's rules, added to the history (`model.ts`).
  */
 import { useCallback, useEffect, useRef, type MouseEvent } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { useTx } from "@/platform/i18n";
 import { EmptyState, List, ProgressBar, showContextMenu, type MenuItem } from "dishui/host";
 import { T } from "@/platform/i18n/T";
@@ -87,7 +88,16 @@ export function ListPanel() {
   const t = useTx();
   const connection = useGhRepository((s) => s.connection);
   const login = connection?.currentUser.login;
-  const { search, items, loading, error, loaded, hasMore } = useGhPrList();
+  const { search, items, loading, error, loaded, hasMore } = useGhPrList(
+    useShallow((s) => ({
+      search: s.search,
+      items: s.items,
+      loading: s.loading,
+      error: s.error,
+      loaded: s.loaded,
+      hasMore: s.hasMore,
+    })),
+  );
   const selected = useGhTabs((s) => s.listSelection);
   const apply = useApplySearch(login);
   const body = useRef<HTMLDivElement>(null);

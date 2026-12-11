@@ -4,6 +4,7 @@
  */
 import clsx from "clsx";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import { flushSync } from "react-dom";
 import { registerAction, registerActions } from "@/platform/actions";
 import { emitTo } from "@tauri-apps/api/event";
@@ -385,7 +386,9 @@ function toDiffLaunch(data: DiffData): DiffLaunch {
 
 export function DiffWindow() {
   useApplyTheme();
-  const { data, title, error, closing } = useDiff();
+  const { data, title, error, closing } = useDiff(
+    useShallow((s) => ({ data: s.data, title: s.title, error: s.error, closing: s.closing })),
+  );
   // macOS overlays traffic lights on the bar; Windows and Linux are frameless, like Settings.
   const os = usePlatform((s) => s.os);
   const ownTitleBar = usePlatform((s) => s.overlayTitleBar || s.framelessTitleBar);

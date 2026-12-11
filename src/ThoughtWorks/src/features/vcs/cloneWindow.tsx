@@ -4,6 +4,7 @@
  * `x-github-client` link, say) fills it in here unless a clone is running.
  */
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import { emitTo } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { commands } from "@/platform/ipc";
@@ -44,7 +45,7 @@ export function activateCloneLaunches(): () => void {
 export function CloneWindow() {
   useApplyTheme();
   const parent = useDialogWindow((s) => s.parent);
-  const launch = useLaunch();
+  const launch = useLaunch(useShallow((s) => (s ? { url: s.url, key: s.key } : null)));
   const cloned = async (dir: string) => {
     if (!parent) return;
     await emitTo(parent, CLONED, { dir });

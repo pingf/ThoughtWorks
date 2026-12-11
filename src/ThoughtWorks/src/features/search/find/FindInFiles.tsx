@@ -1,4 +1,5 @@
 import { SearchHistoryMenu } from "@/ui/SearchHistoryMenu";
+import { useShallow } from "zustand/react/shallow";
 import {
   useEffect,
   useId,
@@ -130,7 +131,27 @@ const NAMED_SCOPES: Array<{ value: BuiltinScope; label: string }> = [
 ];
 
 function FindInFilesDialog() {
-  const s = useFindPopup();
+  const s = useFindPopup(
+    useShallow((st) => ({
+      replace: st.replace,
+      session: st.session,
+      pinned: st.pinned,
+      newTab: st.newTab,
+      pattern: st.pattern,
+      replacement: st.replacement,
+      caseSensitive: st.caseSensitive,
+      wholeWord: st.wholeWord,
+      isRegex: st.isRegex,
+      preserveCase: st.preserveCase,
+      maskEnabled: st.maskEnabled,
+      mask: st.mask,
+      scopeTab: st.scopeTab,
+      module: st.module,
+      directory: st.directory,
+      namedScope: st.namedScope,
+      context: st.context,
+    })),
+  );
   const rowHeight = useRowHeight(ROW);
   const txt = useTxTemplate();
   const project = useProject((p) => p.project);

@@ -5,6 +5,7 @@
  * 2-line issue rows, 70% scroll paging, top progress stripe, and right-click menu.
  */
 import { useCallback, useEffect, useRef, type MouseEvent } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { useTx } from "@/platform/i18n";
 import { EmptyState, IconButton, List, ProgressBar, Tabs, showContextMenu, type MenuItem } from "dishui/host";
 import { T } from "@/ui";
@@ -204,7 +205,17 @@ function IssuesListPanel() {
   const connection = useGhRepository((s) => s.connection);
   const login = connection?.currentUser.login;
   const repoKey = connection ? repositoryKey(connection.coordinates) : undefined;
-  const { search, items, loading, error, loaded, hasMore, selectedNumber } = useGhIssueList();
+  const { search, items, loading, error, loaded, hasMore, selectedNumber } = useGhIssueList(
+    useShallow((s) => ({
+      search: s.search,
+      items: s.items,
+      loading: s.loading,
+      error: s.error,
+      loaded: s.loaded,
+      hasMore: s.hasMore,
+      selectedNumber: s.selectedNumber,
+    })),
+  );
   const apply = useApplyIssueSearch(repoKey, login);
   const body = useRef<HTMLDivElement>(null);
 

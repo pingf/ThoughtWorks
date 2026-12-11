@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import clsx from "clsx";
+import { useShallow } from "zustand/react/shallow";
 import { Icon } from "dishui/host";
 import { T } from "@/ui";
 import { backFromPopup } from "@/ui/popupState";
@@ -257,7 +258,9 @@ function GitSwitcher({ windows, view }: { windows: Map<string, ToolWindowContrib
 }
 
 export function MobileShell() {
-  const { page, gitView, returnTo } = useMobileShell();
+  const { page, gitView, returnTo } = useMobileShell(
+    useShallow((s) => ({ page: s.page, gitView: s.gitView, returnTo: s.returnTo })),
+  );
   const windows = useContributions((s) => s.toolWindows);
   const branchWidget = useContributions((s) => s.titleItems.get("vcs.branch"));
   const current = toolWindowOfPage(page, gitView, (id) => windows.has(id));

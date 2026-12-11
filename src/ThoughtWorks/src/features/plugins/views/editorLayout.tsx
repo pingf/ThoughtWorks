@@ -9,6 +9,7 @@
 import clsx from "clsx";
 import { useRef, type ReactNode } from "react";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import { useActions } from "@/platform/actions";
 import { evaluateWhen, useContextKeys } from "@/platform/context";
 import { tx, VerbatimTextContext } from "@/platform/i18n";
@@ -74,8 +75,9 @@ function CustomEditorToolbar({ pluginId, decl }: { pluginId: string; decl: Custo
   const slot = customEditorToolbarSlot(pluginId, decl.id);
   const actions = useActions((s) => s.actions);
   const items = useMenuSlotItems((s) => s.slots[slot]);
-  useContextKeys();
-  const visible = (items ?? []).filter((i) => evaluateWhen(i.when ?? undefined));
+  const visible = useContextKeys(
+    useShallow((ctx) => (items ?? []).filter((i) => evaluateWhen(i.when ?? undefined, ctx))),
+  );
   if (!visible.length) return null;
   return (
     <div className={styles.editorToolbar} role="toolbar" aria-label={tx`${decl.title} actions`}>

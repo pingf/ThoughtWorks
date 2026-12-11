@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useShallow } from "zustand/react/shallow";
 import clsx from "clsx";
 import { tx } from "@/platform/i18n";
 import { useProject } from "@/platform/project";
@@ -28,7 +29,16 @@ export async function jumpToTest(node: TestNode) {
 }
 
 export function UnitTestsView() {
-  const { projects, results, version, discovering, loaded, error } = useUnitTests();
+  const { projects, results, version, discovering, loaded, error } = useUnitTests(
+    useShallow((s) => ({
+      projects: s.projects,
+      results: s.results,
+      version: s.version,
+      discovering: s.discovering,
+      loaded: s.loaded,
+      error: s.error,
+    })),
+  );
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [lead, setLead] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string> | null>(null);

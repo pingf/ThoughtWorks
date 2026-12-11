@@ -47,11 +47,11 @@ test("each function's arity matches its parameter list", () => {
 });
 
 /**
- * The OpenIDEA contract (from `references/openidea/src/bindings.ts`): name →
- * [cmd, params, fallible]. Checked against the reference file when it is
- * present, and against this table always.
+ * The ThoughtWorks contract (from `src/ThoughtWorks/src/bindings.ts`): name →
+ * [cmd, params, fallible]. Checked against `bindings.ts` directly and against
+ * this table always.
  */
-const OPENIDEA: Record<string, [string, string[], boolean]> = {
+const CONTRACT: Record<string, [string, string[], boolean]> = {
   appInfo: ["app_info", [], false],
   openProject: ["open_project", ["path"], true],
   projectCurrent: ["project_current", [], false],
@@ -82,27 +82,21 @@ const OPENIDEA: Record<string, [string, string[], boolean]> = {
   dbSaveSources: ["db_save_sources", ["sources"], true],
   dbTest: ["db_test", ["source", "password", "sshSecret"], true],
   dbConnect: ["db_connect", ["id"], true],
-  dbDisconnect: ["db_disconnect", ["id"], true],
+  dbDisconnect: ["db_disconnect", ["id", "wholeSource"], true],
   searchStart: ["search_start", ["request", "query", "onEvent"], true],
 };
 
-test("commands match the OpenIDEA contract table", () => {
-  assert.deepEqual(Object.keys(commands).sort(), Object.keys(OPENIDEA).sort());
+test("commands match the ThoughtWorks contract table", () => {
+  assert.deepEqual(Object.keys(commands).sort(), Object.keys(CONTRACT).sort());
   for (const c of COMMANDS) {
-    const [cmd, params, fallible] = OPENIDEA[c.name]!;
+    const [cmd, params, fallible] = CONTRACT[c.name]!;
     assert.deepEqual([c.cmd, [...c.params], c.fallible], [cmd, params, fallible], c.name);
   }
   assert.deepEqual(COMMANDS_BY_CMD.get("search_start")!.channels, ["onEvent"]);
 });
 
-test("commands match references/openidea/src/bindings.ts (when present)", (t) => {
-  let source: string;
-  try {
-    source = readFileSync(new URL("../../../../references/openidea/src/bindings.ts", import.meta.url), "utf8");
-  } catch {
-    t.skip("reference bindings not available");
-    return;
-  }
+test("commands match src/ThoughtWorks/src/bindings.ts", () => {
+  const source = readFileSync(new URL("../../../ThoughtWorks/src/bindings.ts", import.meta.url), "utf8");
   // One entry per command: from `\t<name>: (` up to the next entry (signatures can span lines).
   const body = source.slice(source.indexOf("export const commands = {"), source.indexOf("\n};", source.indexOf("export const commands = {")));
   const entries = new Map<string, string>();
@@ -142,9 +136,9 @@ test("isChannel recognises Tauri channels by their __CHANNEL__ serialization", (
   assert.equal(isChannel({ id: 3, onmessage: () => {} }), false);
 });
 
-test("DB_VENDORS: 16 entries with OpenIDEA's data", () => {
-  assert.equal(DB_VENDORS.length, 16);
-  assert.equal(new Set(DB_VENDORS.map((v) => v.id)).size, 16);
+test("DB_VENDORS: 22 entries matching ThoughtWorks drivers and presets", () => {
+  assert.equal(DB_VENDORS.length, 22);
+  assert.equal(new Set(DB_VENDORS.map((v) => v.id)).size, 22);
   const byId = Object.fromEntries(DB_VENDORS.map((v) => [v.id, v]));
   assert.deepEqual(byId.redshift, { id: "redshift", label: "Amazon Redshift", driver: "postgres", defaultPort: 5439, jdbcScheme: "redshift", ssl: "require" });
   assert.equal(byId.sqlite!.defaultPort, null);
@@ -152,12 +146,18 @@ test("DB_VENDORS: 16 entries with OpenIDEA's data", () => {
   assert.equal(byId.oceanbase!.defaultPort, 2881);
   assert.equal(byId.tidb!.defaultPort, 4000);
   assert.equal(byId.yugabytedb!.defaultPort, 5433);
+  assert.equal(byId.clickhouse!.defaultPort, 8123);
+  assert.equal(byId.oracle!.defaultPort, 1521);
+  assert.equal(byId.snowflake!.defaultPort, 443);
+  assert.equal(byId.jdbc!.defaultPort, null);
   assert.equal(byId.sqlServer!.jdbcScheme, "sqlserver");
   assert.deepEqual(
     DB_VENDORS.filter((v) => v.ssl).map((v) => v.id),
     ["redshift", "neon", "supabase"],
   );
-  for (const d of ["sqlite", "postgres", "mysql", "sqlServer"]) assert.ok(byId[d], `driver entry ${d}`);
+  for (const d of ["sqlite", "postgres", "mysql", "sqlServer", "clickhouse", "oracle", "snowflake", "jdbc"]) {
+    assert.ok(byId[d], `driver entry ${d}`);
+  }
   assert.notEqual(createDbVendors(), createDbVendors());
 });
 
@@ -165,13 +165,16 @@ test("vendorPreset / vendorOf / jdbcUrl", () => {
   assert.deepEqual(vendorPreset("postgres"), { driver: "postgres", vendor: "", port: 5432 });
   assert.deepEqual(vendorPreset("neon"), { driver: "postgres", vendor: "neon", port: 5432, ssl: "require" });
   assert.deepEqual(vendorPreset("sqlite"), { driver: "sqlite", vendor: "", port: null });
-  assert.throws(() => vendorPreset("oracle"));
+  assert.deepEqual(vendorPreset("oracle"), { driver: "oracle", vendor: "", port: 1521 });
+  assert.throws(() => vendorPreset("unknown-vendor"));
   assert.equal(vendorOf({ driver: "mysql", vendor: "tidb" }).id, "tidb");
   assert.equal(vendorOf({ driver: "postgres", vendor: "tidb" }).id, "postgres", "preset must fit the driver");
+  assert.equal(vendorOf({ driver: "jdbc", vendor: "duckdb" }).id, "duckdb");
   assert.equal(vendorOf({}).id, "sqlite");
   assert.equal(jdbcUrl({ driver: "postgres", vendor: "cockroachdb", host: "db", database: "app" }), "jdbc:postgresql://db:26257/app");
   assert.equal(jdbcUrl({ driver: "mysql", host: "::1", port: 3307 }), "jdbc:mysql://[::1]:3307");
   assert.equal(jdbcUrl({ driver: "sqlite", file: "/tmp/a.db" }), "jdbc:sqlite:/tmp/a.db");
+  assert.equal(jdbcUrl({ driver: "jdbc", url: "jdbc:duckdb:/tmp/a.duckdb" }), "jdbc:duckdb:/tmp/a.duckdb");
 });
 
 test("logQuery fills defaults and keeps given fields", () => {

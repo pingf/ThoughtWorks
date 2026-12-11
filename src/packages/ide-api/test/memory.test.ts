@@ -108,7 +108,7 @@ test("an infallible command whose transport fails rejects with IpcError", async 
 test("events: by type, '*' wildcard, unsubscribe", async () => {
   const t = memoryTransport({
     doc_save: ({ doc }, ctx) => {
-      ctx.emit({ type: "docDirty", doc, dirty: false });
+      ctx.emit({ type: "docDirty", doc, dirty: false, version: 1 });
       return null;
     },
   });
@@ -121,14 +121,14 @@ test("events: by type, '*' wildcard, unsubscribe", async () => {
 
   await call(commands.docSave(4));
   t.emit({ type: "vcsChanged", root: "/repo" });
-  assert.deepEqual(dirty, [{ type: "docDirty", doc: 4, dirty: false }]);
+  assert.deepEqual(dirty, [{ type: "docDirty", doc: 4, dirty: false, version: 1 }]);
   assert.deepEqual(
     all.map((e) => e.type),
     ["docDirty", "vcsChanged"],
   );
 
   offDirty();
-  t.emit({ type: "docDirty", doc: 4, dirty: true });
+  t.emit({ type: "docDirty", doc: 4, dirty: true, version: 2 });
   assert.equal(dirty.length, 1);
   assert.equal(all.length, 3);
 

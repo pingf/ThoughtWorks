@@ -1,6 +1,7 @@
 /** File › Save File as Template…: turn the active editor buffer into a file template. */
 import { useId, useState } from "react";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import { tx } from "@/platform/i18n";
 import { basename } from "@/platform/project";
 import { Dialog, Input } from "dishui/host";
@@ -32,7 +33,7 @@ function templateIdentity(path: string): { name: string; extension: string } {
 }
 
 export function SaveFileTemplateDialogHost() {
-  const { request, seq } = useSaveFileTemplate();
+  const { request, seq } = useSaveFileTemplate(useShallow((s) => ({ request: s.request, seq: s.seq })));
   if (!request) return null;
   return <SaveFileTemplateDialog key={seq} {...templateIdentity(request.path)} body={request.body} />;
 }

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import { EditorState } from "@codemirror/state";
 import { EditorView, highlightSpecialChars } from "@codemirror/view";
 import { language, syntaxHighlighting } from "@codemirror/language";
@@ -72,7 +73,7 @@ export function openPasteHistory(view: EditorView, paste: Request["paste"]) {
 }
 
 export function PasteHistoryDialogHost() {
-  const { request, seq } = usePasteHistory();
+  const { request, seq } = usePasteHistory(useShallow((s) => ({ request: s.request, seq: s.seq })));
   if (!request) return null;
   return (
     <PasteHistoryDialog

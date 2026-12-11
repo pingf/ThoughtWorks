@@ -5,6 +5,7 @@
  * its source (as IDEA: selection shows, navigation jumps).
  */
 import { copySelectionOnKeyDown } from "@/ui/selectableText";
+import { useShallow } from "zustand/react/shallow";
 import { hasPrimaryModifier } from "@/platform/keymap";
 import {
   useCallback,
@@ -88,7 +89,16 @@ export function BuildHeaderActions() {
 
 function BuildTree() {
   const iconRowHeight = useIconRowHeight();
-  const { title, status, message, messages, durationMs, selected } = useBuildRun();
+  const { title, status, message, messages, durationMs, selected } = useBuildRun(
+    useShallow((s) => ({
+      title: s.title,
+      status: s.status,
+      message: s.message,
+      messages: s.messages,
+      durationMs: s.durationMs,
+      selected: s.selected,
+    })),
+  );
   const root = useProject((s) => s.project?.root ?? "");
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const tree = useRef<TreeHandle>(null);

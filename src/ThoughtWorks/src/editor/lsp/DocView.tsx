@@ -15,6 +15,7 @@ import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import clsx from "clsx";
 import { useStore } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import { IconButton, Menu } from "dishui/host";
 import { selectableText } from "@/ui";
 import { useTx } from "@/platform/i18n";
@@ -336,7 +337,8 @@ export function DocView({ host, history, themeClasses }: { host: DocHost; histor
 }
 
 function HoverDocView({ doc }: { doc: HoverDoc }) {
-  return <DocView host={doc} history={useStore(doc)} themeClasses="" />;
+  const history = useStore(doc, useShallow((s) => ({ entries: s.entries, index: s.index })));
+  return <DocView host={doc} history={history} themeClasses="" />;
 }
 
 /** Mounts a hover's documentation into its CodeMirror tooltip; returns its unmount. */

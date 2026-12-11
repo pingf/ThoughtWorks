@@ -4,6 +4,7 @@ import { menuGroupItems } from "@/workbench/contributions";
 /** Problems tool window: "File" (current editor) and "Project Errors" tabs. */
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import type { Diagnostic, Severity } from "@/bindings";
 import { call, commands } from "@/platform/ipc";
 import { useEditorRegistry } from "@/editor/api";
@@ -106,7 +107,14 @@ useProblemsOptions.subscribe((s) => {
 
 /** The Problems tool window's ⋮ menu entries. */
 export function useProblemsHeaderMenu(): MenuItem[] {
-  const o = useProblemsOptions();
+  const o = useProblemsOptions(
+    useShallow((s) => ({
+      bySeverity: s.bySeverity,
+      byName: s.byName,
+      preview: s.preview,
+      autoscroll: s.autoscroll,
+    })),
+  );
   const tscWatch = useProject((s) => s.settings?.languages?.typescript?.watchProblems ?? false);
   const hasProject = useProject((s) => s.project !== null);
   const toggle = (key: keyof ProblemsOptions) => () => useProblemsOptions.setState({ [key]: !o[key] });
@@ -317,8 +325,10 @@ const DEFAULT_PREVIEW_LAYOUT = { problems: 50, preview: 50 };
 export function ProblemsView() {
   const iconRowHeight = useIconRowHeight();
   const map = useProblems((s) => s.map);
-  const { tab, show } = useProblemsView();
-  const options = useProblemsOptions();
+  const { tab, show } = useProblemsView(useShallow((s) => ({ tab: s.tab, show: s.show })));
+  const options = useProblemsOptions(
+    useShallow((s) => ({ bySeverity: s.bySeverity, byName: s.byName, preview: s.preview })),
+  );
   const current = useCurrentPath();
   const root = useProject((s) => s.project?.root ?? "");
   const sideDocked = useToolWindowLayout((s) => (s.placements.problems?.anchor ?? "bottom") !== "bottom");

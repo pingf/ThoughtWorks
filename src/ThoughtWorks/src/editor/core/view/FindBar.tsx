@@ -11,6 +11,7 @@
 import { SearchHistoryMenu } from "@/ui/SearchHistoryMenu";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import clsx from "clsx";
 import type { EditorView } from "@codemirror/view";
 import { Button, IconButton, Menu, SearchField, type MenuItem } from "dishui/host";
@@ -401,8 +402,23 @@ export interface FindPanelProps {
 
 export function FindPanel({ target, version, replace, seq, onReplaceShown, onClose }: FindPanelProps) {
   const id = target.id;
-  const lastOptions = useFindOptions();
-  const opts = useFindSessions((s) => s[id]) ?? lastOptions;
+  const sessionOpts = useFindSessions((s) => s[id]);
+  const lastOptions = useFindOptions(
+    useShallow((s) =>
+      sessionOpts
+        ? null
+        : {
+            search: s.search,
+            caseSensitive: s.caseSensitive,
+            wholeWord: s.wholeWord,
+            regexp: s.regexp,
+            replace: s.replace,
+            context: s.context,
+            preserveCase: s.preserveCase,
+          },
+    ),
+  );
+  const opts = sessionOpts ?? lastOptions!;
   const count = useFindCounts((s) => s[id] ?? null);
   const scoped = useFindScoped((s) => !!s[id]);
   const inputRef = useRef<HTMLInputElement>(null);

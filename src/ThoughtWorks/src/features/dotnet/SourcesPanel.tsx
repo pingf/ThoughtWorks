@@ -1,5 +1,6 @@
 /** Package sources of the selected project's NuGet.Config hierarchy (#7420). */
 import { useEffect, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { executeAction } from "@/platform/actions";
 import { useTx } from "@/platform/i18n";
 import { Button, Input } from "dishui/host";
@@ -7,7 +8,16 @@ import { selectSourceConfig, useSources } from "./sources";
 import styles from "./Nuget.module.css";
 
 export function SourcesPanel({ project }: { project: string }) {
-  const s = useSources();
+  const s = useSources(
+    useShallow((st) => ({
+      configs: st.configs,
+      target: st.target,
+      error: st.error,
+      sources: st.sources,
+      busy: st.busy,
+      targetNames: st.targetNames,
+    })),
+  );
   const tx = useTx();
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");

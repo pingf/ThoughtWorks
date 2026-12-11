@@ -1,6 +1,7 @@
 /** Connect to Jupyter Server…: saves a server's URL and token; its kernels join the notebook's kernel list. */
 import { useState } from "react";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import type { JupyterServer } from "@/bindings";
 import { tx } from "@/platform/i18n";
 import { call, commands } from "@/platform/ipc";
@@ -50,7 +51,7 @@ function connected(server: JupyterServer, session: NotebookSession | null) {
 }
 
 export function JupyterServerDialog() {
-  const { open, session } = useConnect();
+  const { open, session } = useConnect(useShallow((s) => ({ open: s.open, session: s.session })));
   if (!open) return null;
   return <ConnectDialog session={session} onClose={() => useConnect.setState({ open: false, session: null })} />;
 }

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import { useActions, type Action } from "@/platform/actions";
 import { useT } from "@/platform/i18n";
 import { effectiveBindings, formatBinding, useKeymap } from "@/platform/keymap";
@@ -86,7 +87,9 @@ function KeymapReferenceDialog({ onClose }: { onClose: () => void }) {
   const t = useT();
   const [filter, setFilter] = useState("");
   const actions = useActions((s) => s.actions);
-  const keymap = useKeymap();
+  const keymap = useKeymap(
+    useShallow((s) => ({ preset: s.preset, overrides: s.overrides, extensions: s.extensions })),
+  );
   const groups = useMemo(
     () => keymapReference(actions, effectiveBindings(), filter, t("app.keymap.other")),
     // `keymap` is read through effectiveBindings(); it is a dependency on purpose.

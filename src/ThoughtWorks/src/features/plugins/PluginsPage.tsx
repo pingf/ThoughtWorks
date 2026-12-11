@@ -7,6 +7,7 @@
  * available locally (`plugin_catalog`) and installs them from disk.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useShallow } from "zustand/react/shallow";
 import clsx from "clsx";
 import type {
   CapabilityInfo,
@@ -1603,7 +1604,20 @@ function InstallLogPanel() {
 
 export function PluginsPage({ initialTab = "marketplace" }: { initialTab?: Tab } = {}) {
   const { plugins, loaded, loading, error, installing, catalog, catalogError, market, marketUrl, marketError } =
-    usePlugins();
+    usePlugins(
+      useShallow((s) => ({
+        plugins: s.plugins,
+        loaded: s.loaded,
+        loading: s.loading,
+        error: s.error,
+        installing: s.installing,
+        catalog: s.catalog,
+        catalogError: s.catalogError,
+        market: s.market,
+        marketUrl: s.marketUrl,
+        marketError: s.marketError,
+      })),
+    );
   const downloading = usePlugins((s) => Object.keys(s.downloading).length > 0);
   const [tab, setTab] = useState<Tab>(initialTab);
   const [collapsed, toggleGroup] = useCollapsed();
