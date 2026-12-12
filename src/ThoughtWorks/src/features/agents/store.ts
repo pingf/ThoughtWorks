@@ -2948,6 +2948,7 @@ export function setAgentWorkspace(
     /* ignore storage failures */
   }
 }
+export const renameComparison = (batchId: string, title: string) => call(commands.agentRenameBatch(batchId, title));
 export const archiveTask = (task: string) => call(commands.agentArchive(task));
 export const deleteTask = (task: string, removeWorktree: boolean, deleteSession = false) =>
   call(commands.agentDelete(task, removeWorktree, deleteSession));

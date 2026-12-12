@@ -50,6 +50,7 @@ import {
 import { DEFAULT_LAYOUTS, validateLayouts, type LayoutSettingsValid } from "@/platform/layoutSettings";
 import { isThemeChoiceId, type ThemeChoiceId } from "@/platform/themes";
 import { DEFAULT_REMOTE_IDLE_MINUTES, validRemoteIdleMinutes } from "@/platform/remoteIdle";
+import { validateSqlDialectSettings } from "@/platform/sqlDialectSettings";
 
 /** Agents › IDE MCP Server › Port: its default (`ide-core::settings::DEFAULT_MCP_PORT`) and range. */
 export const DEFAULT_MCP_PORT = 26371;
@@ -99,7 +100,7 @@ export interface ValidSettings extends WorkflowSettings {
   jsonSchemas: JsonSchemaMappingValid[];
   fileColors: FileColorSettings;
   /** Database › Query Execution. */
-  database: {
+  database: ReturnType<typeof validateSqlDialectSettings> & {
     inEditorResults: boolean;
     outputDestination: "databaseOutput" | "services";
     resolutionScopes: Array<{ path: string; dataSource: string; schema: string }>;
@@ -245,7 +246,12 @@ export const DEFAULT_SETTINGS: ValidSettings = {
   scopes: [],
   jsonSchemas: [],
   fileColors: DEFAULT_FILE_COLORS,
-  database: { inEditorResults: false, outputDestination: "databaseOutput", resolutionScopes: [] },
+  database: {
+    inEditorResults: false,
+    outputDestination: "databaseOutput",
+    resolutionScopes: [],
+    ...validateSqlDialectSettings(undefined),
+  },
   general: {
     reopenLastProject: true,
     confirmExit: true,
@@ -494,6 +500,7 @@ export function validateSettings(raw: Settings | unknown): ValidSettings {
     jsonSchemas: validateJsonSchemas(root.jsonSchemas),
     fileColors: validateFileColors(root.fileColors),
     database: {
+      ...validateSqlDialectSettings(root.database),
       inEditorResults: bool(obj(root.database).inEditorResults, d.database.inEditorResults),
       outputDestination:
         obj(root.database).outputDestination === "services" ? "services" : d.database.outputDestination,

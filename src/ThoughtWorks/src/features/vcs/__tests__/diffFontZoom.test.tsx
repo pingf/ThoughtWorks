@@ -1,3 +1,4 @@
+import { persistentState } from "@/platform/persistentState";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -76,7 +77,7 @@ describe("diff review font zoom", () => {
   const prevTabs = useTabs.getState();
 
   beforeEach(() => {
-    localStorage.removeItem("openidea.vcs.diffOptions");
+    persistentState.removeItem("thoughtworks.vcs.diffOptions");
     resetAllEditorsFontZoom();
     resetAllDiffFontZoom();
     usePlatform.setState({ os: "macos" });

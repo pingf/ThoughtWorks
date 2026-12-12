@@ -92,7 +92,9 @@ class LensWidget extends WidgetType {
       (this.inline ? "inline\u0000" : "") +
       this.indent +
       "\u0000" +
-      this.lenses.map((l) => `${l.icon ?? ""}|${l.title}|${l.tooltip ?? ""}|${l.run ? 1 : 0}`).join("\u0001")
+      this.lenses
+        .map((l) => `${l.icon ?? ""}|${l.title}|${l.tooltip ?? ""}|${l.run ? 1 : 0}|${l.placeholder ? 1 : 0}`)
+        .join("\u0001")
     );
   }
 
@@ -165,9 +167,14 @@ class LensWidget extends WidgetType {
       dom.style.paddingLeft = `calc(${LINE_INSET}px + ${this.indent} * var(--thoughtworks-space, ${view.defaultCharacterWidth}px))`;
     dom.setAttribute("role", "group");
     dom.setAttribute("aria-label", "Code lens");
+    // A row only held for lenses still on their way has nothing to read.
+    if (this.lenses.every((l) => l.placeholder)) dom.setAttribute("aria-hidden", "true");
+    else dom.removeAttribute("aria-hidden");
     for (const lens of this.lenses) {
       const el = document.createElement(lens.run ? "button" : "span");
       el.className = lens.run ? "cm-thoughtworks-lensItem cm-thoughtworks-lensAction" : "cm-thoughtworks-lensItem";
+      // Laid out with its text, so the held row is as tall as the one that replaces it.
+      if (lens.placeholder) el.classList.add("cm-thoughtworks-lensPlaceholder");
       if (lens.tooltip) el.title = lens.tooltip;
       if (lens.kind) el.dataset.kind = lens.kind;
       if (lens.icon && ICONS[lens.icon]) {
@@ -222,8 +229,11 @@ function buildDecorations(state: EditorState): DecorationSet {
   for (const group of groupLenses(state, lenses)) {
     const line = state.doc.lineAt(group.lineFrom);
     const indent = indentColumns(line.text, state.tabSize);
-    const above = group.lenses.filter((l) => !right(l));
-    const after = group.lenses.filter(right);
+    let above = group.lenses.filter((l) => !right(l));
+    // Placeholders only hold a row: a line with a lens of its own draws that, and a lens at the
+    // line end takes no row to hold.
+    if (above.some((l) => !l.placeholder)) above = above.filter((l) => !l.placeholder);
+    const after = group.lenses.filter((l) => right(l) && !l.placeholder);
     if (above.length)
       builder.add(
         line.from,
@@ -301,6 +311,7 @@ const lensTheme = EditorView.theme({
   // The row's items size to the fonts their text is drawn with (fallback fonts included), not to the
   // editor's line height, which `font: inherit` brings along.
   ".cm-thoughtworks-lens > .cm-thoughtworks-lensItem": { lineHeight: "normal" },
+  ".cm-thoughtworks-lensPlaceholder": { visibility: "hidden" },
   ".cm-thoughtworks-lensAction": { cursor: "pointer" },
   ".cm-thoughtworks-lensAction:hover": { color: "var(--accent)", textDecoration: "underline" },
   ".cm-thoughtworks-lensIcon-run": { color: "var(--success)" },

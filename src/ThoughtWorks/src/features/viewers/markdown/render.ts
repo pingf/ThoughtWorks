@@ -16,7 +16,6 @@ import { footnoteExtension, renderFootnotes } from "./footnotes";
  */
 export const ANCHOR_PREFIX = "user-content-";
 
-const headingLexer = new Marked({ gfm: true });
 
 const escapeHtml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -121,12 +120,14 @@ export function anchorIds(id: string): string[] {
   return [...new Set(ids)];
 }
 
-/** The id of the next heading titled `text`, counting repeats in `slugs` as GitHub does (`a`, `a-1`, `a-2`…). */
-function headingId(slugs: Map<string, number>, text: string): string {
-  const base = slugify(text);
-  const n = slugs.get(base) ?? 0;
-  slugs.set(base, n + 1);
-  return n ? `${base}-${n}` : base;
+/** Reserve an unused heading slug, including suffixes claimed by earlier headings. */
+export function uniqueHeadingSlug(slugs: Map<string, number>, base: string): string {
+  let suffix = slugs.get(base) ?? 0;
+  let id = base;
+  while (slugs.has(id)) id = `${base}-${++suffix}`;
+  slugs.set(base, suffix);
+  slugs.set(id, 0);
+  return id;
 }
 
 const countLines = (s: string) => {
@@ -324,7 +325,7 @@ export function parseMarkdownBlocks(text: string, marker = markdownFenceMarker, 
       body = body.replace(/^<table>/, '<table data-markdown-table="">');
     }
     if (token.type === "heading") {
-      const id = headingId(slugs, (token as Token & { text: string }).text);
+      const id = uniqueHeadingSlug(slugs, slugify((token as Token & { text: string }).text));
       body = body.replace(/^<h(\d)>/, `<h$1 id="${ANCHOR_PREFIX}${id}">`);
     }
     group ??= { line: start, endLine: start, html: "" };
@@ -412,8 +413,12 @@ export function headingLine(text: string, anchor: string): number | null {
   const body = front ? text.split("\n").slice(front.lines).join("\n") : text;
   const slugs = new Map<string, number>();
   let line = front?.lines ?? 0;
-  for (const token of headingLexer.lexer(body)) {
-    if (token.type === "heading" && headingId(slugs, (token as Token & { text: string }).text) === want) return line;
+  for (const token of marked.lexer(body)) {
+    if (
+      token.type === "heading" &&
+      uniqueHeadingSlug(slugs, slugify((token as Token & { text: string }).text)) === want
+    )
+      return line;
     line += countLines(token.raw);
   }
   return null;

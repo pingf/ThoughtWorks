@@ -1,4 +1,4 @@
-import type { AgentEntry } from "@/bindings";
+import type { AgentEntry, AgentPlanItem } from "@/bindings";
 import { useTx } from "@/platform/i18n";
 import { basename } from "@/platform/project";
 import { Icon, IconButton, Spinner } from "dishui/host";
@@ -533,7 +533,12 @@ export const ToolEntry = memo(function ToolEntry({
               <IconButton
                 size="small"
                 icon="revert"
-                title="Rollback Changes"
+                title={
+                  task.expiredCheckpoints?.baseline
+                    ? "File rollback is unavailable because this checkpoint expired."
+                    : "Rollback Changes"
+                }
+                disabled={task.expiredCheckpoints?.baseline}
                 onClick={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
@@ -791,34 +796,6 @@ export const ToolEntry = memo(function ToolEntry({
   );
 });
 
-export function PlanEntry({ items }: { items: Extract<AgentEntry, { type: "plan" }>["items"] }) {
-  const tx = useTx();
-  const done = items.filter((i) => i.status === "completed").length;
-  return (
-    <div className={styles.plan}>
-      <div className={styles.planTitle}>
-        <T>Plan</T>
-        <span className={styles.planCount}>
-          {done}/{items.length}
-        </span>
-      </div>
-      <TaskRows
-        className={styles.planRows}
-        view="list"
-        tasks={items.map((item, i) => ({ id: String(i), title: item.content, status: planStatus(item.status) }))}
-        labels={{
-          status: {
-            pending: tx("Pending"),
-            running: tx("Running"),
-            completed: tx("Done"),
-            failed: tx("Failed"),
-          },
-        }}
-      />
-    </div>
-  );
-}
-
 function SubagentStatusIcon({ status }: { status: SubagentEntry["status"] }) {
   switch (status) {
     case "running":
@@ -931,6 +908,79 @@ export function SubagentCard({
     </div>
   );
 }
+
+/**
+ * Steps of an agent plan, shared between the inline fold and the composer activity drawer:
+ * DishUI task rows in their list view, at IDE row height.
+ */
+export function PlanList({ items }: { items: readonly AgentPlanItem[] }) {
+  const tx = useTx();
+  const tasks = useMemo(
+    () => items.map((item, i) => ({ id: String(i), title: item.content, status: planStatus(item.status) })),
+    [items],
+  );
+  return (
+    <TaskRows
+      className={styles.planRows}
+      view="list"
+      tasks={tasks}
+      labels={{
+        status: {
+          pending: tx("Pending"),
+          running: tx("Running"),
+          completed: tx("Done"),
+          failed: tx("Failed"),
+        },
+      }}
+    />
+  );
+}
+
+/** A quiet collapsible row for an agent's plan update, expandable to inspect every step. */
+export const PlanEntry = memo(function PlanEntry({
+  items,
+  foldId,
+}: {
+  items: readonly AgentPlanItem[];
+  foldId?: string;
+}) {
+  const tx = useTx();
+  if (!items.length) return null;
+  const done = items.filter((item) => item.status === "completed").length;
+  const current =
+    items.find((item) => item.status === "in_progress") ?? items.find((item) => item.status !== "completed") ?? null;
+  const label = tx`Plan ${done}/${items.length}`;
+  const fullSummary = current ? `${label} · ${current.content}` : label;
+  return (
+    <div className={styles.toolEntry}>
+      <Fold
+        id={foldId}
+        className={styles.toolDetails}
+        summary={
+          <summary className={styles.tool}>
+            <Icon name="chevron-right" size={12} className={styles.toolChevron} />
+            <Icon name="todo" size={13} className={styles.toolKindIcon} />
+            <span className={styles.planSummaryLabel}>{label}</span>
+            {current && (
+              <>
+                <span className={styles.planSummarySep} aria-hidden="true">
+                  ·
+                </span>
+                <span className={styles.planSummaryCurrent} title={fullSummary}>
+                  {current.content}
+                </span>
+              </>
+            )}
+          </summary>
+        }
+      >
+        <div className={styles.planBody}>
+          <PlanList items={items} />
+        </div>
+      </Fold>
+    </div>
+  );
+});
 
 /** The subagents of the conversation still at work, to look in on. */
 export function WorkingSubagents({ entries, onOpen }: { entries: AgentEntry[] | null; onOpen: (id: string) => void }) {

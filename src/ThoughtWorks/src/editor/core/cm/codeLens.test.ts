@@ -96,6 +96,44 @@ describe("code lens position", () => {
   });
 });
 
+describe("held code lens rows", () => {
+  const doc = "class A {}\nclass B {}\n";
+  const view = (lenses: { pos: number; title: string; kind?: string; placeholder?: boolean }[], positions = {}) =>
+    new EditorView({
+      state: EditorState.create({
+        doc,
+        extensions: [codeLensExtension, codeLenses.of(lenses), codeLensPositions.of(positions)],
+      }),
+      parent: document.body,
+    });
+
+  it("draws a held row invisibly with the text it holds for, hidden from screen readers", () => {
+    const v = view([{ pos: 6, title: "no usages", kind: "usages", placeholder: true }]);
+    const row = v.dom.querySelector(".cm-thoughtworks-lens");
+    expect(row?.getAttribute("aria-hidden")).toBe("true");
+    expect(row?.querySelector(".cm-thoughtworks-lensPlaceholder")?.textContent).toBe("no usages");
+    v.destroy();
+  });
+
+  it("draws a line's own lens instead of the row held for it", () => {
+    const v = view([
+      { pos: 6, title: "no usages", kind: "usages", placeholder: true },
+      { pos: 6, title: "Denis", kind: "author" },
+    ]);
+    const rows = v.dom.querySelectorAll(".cm-thoughtworks-lens");
+    expect([...rows].map((r) => r.textContent)).toEqual(["Denis"]);
+    expect(rows[0]?.hasAttribute("aria-hidden")).toBe(false);
+    expect(v.dom.querySelector(".cm-thoughtworks-lensPlaceholder")).toBeNull();
+    v.destroy();
+  });
+
+  it("holds no row for usages drawn at the line end", () => {
+    const v = view([{ pos: 6, title: "no usages", kind: "usages", placeholder: true }], { usages: "right" });
+    expect(v.dom.querySelector(".cm-thoughtworks-lens, .cm-thoughtworks-lensInline")).toBeNull();
+    v.destroy();
+  });
+});
+
 describe("inline lens against a folded chip", () => {
   const doc = "def f():\n    pass\n";
   const lenses = [{ pos: 8, title: "1 usage", kind: "usages", order: 10 }];
@@ -124,7 +162,7 @@ describe("inline lens against a folded chip", () => {
       }),
       parent: document.body,
     });
-    const inline = v.dom.querySelector<HTMLElement>(".cm-openidea-lensInline")!;
+    const inline = v.dom.querySelector<HTMLElement>(".cm-thoughtworks-lensInline")!;
     const inner = inline.firstElementChild as HTMLElement;
     await vi.advanceTimersByTimeAsync(10);
     expect(inner.style.left).toBe("");

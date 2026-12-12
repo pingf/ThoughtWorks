@@ -9776,7 +9776,6 @@
   "You are about to commit {count} large files into the repository with the total size of {size} MB. It is not recommended to store large files in a Git repository. Consider using Git LFS.": "Вы собираетесь включить в коммит большие файлы ({count}) общим размером {size} МБ. Хранить большие файлы в репозитории Git не рекомендуется. Рассмотрите использование Git LFS.",
   "You are not authorized to merge request into this branch": "У вас нет прав на слияние запроса с этой веткой",
   "You can also drop a folder onto this window.": "Также можно перетащить папку в это окно.",
-  "You can close this tab.": "Эту вкладку можно закрыть.",
   "You can now {delete} {branch}.": "Теперь можно {delete} {branch}.",
   "You changed them yourself, accept them by hand: {skippedNames}.": "Вы изменили их вручную — примите их самостоятельно: {skippedNames}.",
   "You need to specify username and email for Git": "Необходимо указать имя пользователя и email для Git",

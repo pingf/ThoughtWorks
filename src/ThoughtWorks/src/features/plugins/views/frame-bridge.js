@@ -16,9 +16,12 @@
  * only from the frames of editor panels. Overlays (`[[contributes.overlays]]`)
  * load theirs with `?thoughtworks=overlay` (or `?openidea=overlay`) and get
  * `overlay` the same way, dialogs (`[[contributes.dialogs]]`,
- * `?thoughtworks=dialog` or `?openidea=dialog`) get `dialog`, and run-configuration
+ * `?thoughtworks=dialog` or `?openidea=dialog`) get `dialog`, run-configuration
  * forms (`[[contributes.runConfigTypes]]`, `?thoughtworks=run-config` or
- * `?openidea=run-config`) get `runConfig`.
+ * `?openidea=run-config`) get `runConfig`, keyed web editor tabs
+ * (`[[contributes.webTabs]]`, `?thoughtworks=web-tab` or `?openidea=web-tab`) get `tab`,
+ * and progress bar skins (`[[contributes.progressBar]]`, `?thoughtworks=progress`
+ * or `?openidea=progress`) get `progress`.
  */
 (initialTheme) => {
   const TAG = "thoughtworks-view";
@@ -26,6 +29,8 @@
   const themeListeners = [];
   const documentListeners = [];
   const runConfigListeners = [];
+  const tabListeners = [];
+  const progressListeners = [];
   const editorListeners = {
     target: [],
     viewport: [],
@@ -40,12 +45,17 @@
   const sidecarFrame = location.search.includes("thoughtworksMedia=1");
   const dialogFrame = /(?:^|[?&])(?:thoughtworks|openidea)=dialog(?:&|$)/.test(location.search.slice(1));
   const runConfigFrame = /(?:^|[?&])(?:thoughtworks|openidea)=run-config(?:&|$)/.test(location.search.slice(1));
+  const webTabFrame = /(?:^|[?&])(?:thoughtworks|openidea)=web-tab(?:&|$)/.test(location.search.slice(1));
+  const progressFrame = /(?:^|[?&])(?:thoughtworks|openidea)=progress(?:&|$)/.test(location.search.slice(1));
   const pending = new Map();
   const root = document.documentElement;
   let theme = null;
   let applied = [];
   let nextCall = 1;
   let mediaListeners;
+  let progressDocument;
+  let progressPort;
+  let progressReady;
 
   const safely = (fn, value) => {
     try {
@@ -113,6 +123,10 @@
       pending.set(id, { resolve, reject });
       window.parent.postMessage({ tag: TAG, call: id, op, args }, "*", transfer || []);
     });
+  const sendProgressReady = () => call("progress.ready", { ready: progressReady, documentVersion: progressDocument });
+  if (progressFrame) {
+    window.addEventListener("pagehide", () => progressPort?.postMessage(null));
+  }
 
   const bytesOf = async (data) => {
     if (typeof data === "string") return new TextEncoder().encode(data);
@@ -193,6 +207,14 @@
       for (const l of documentListeners) safely(l, m.document);
     } else if (runConfigFrame && m.runConfig && typeof m.runConfig === "object") {
       for (const l of runConfigListeners) safely(l, m.runConfig);
+    } else if (webTabFrame && m.webTab && typeof m.webTab === "object") {
+      for (const l of tabListeners) safely(l, m.webTab);
+    } else if (progressFrame && typeof m.progressDocument === "number") {
+      progressDocument = m.progressDocument;
+      progressPort = e.ports[0];
+      if (progressReady !== undefined) void sendProgressReady();
+    } else if (progressFrame && "progress" in m && typeof m.progress === "object") {
+      for (const l of [...progressListeners]) safely(l, m.progress);
     } else if (editorPanel && typeof m.editor === "string") {
       // Only those lists: not `constructor` and the like.
       const list = editorListeners[m.editor];
@@ -304,14 +326,45 @@
       })
     : null;
 
+  /** The keyed web editor tab hosting this page (`[[contributes.webTabs]]`, API 1.23). */
+  const tabApi = Object.freeze({
+    /** `{ tabId, key, title, params, visible }` of this tab. */
+    get: () => call("tab.get"),
+    /** Called when `title`, `params`, or `visible` changes. */
+    onChange: listen(tabListeners),
+    /** Closes this tab. */
+    close: () => call("tab.close"),
+  });
+
+  /** The operation this progress skin shows (`[[contributes.progressBar]]`). */
+  const progressApi = Object.freeze({
+    /** `{ title, message, fraction, done }`: `fraction` is 0..1 or null while the task can't say. */
+    get: () => call("progress.get"),
+    /** Called with changes at most once a frame. Returns an unsubscribe function. */
+    onChange: (fn) => {
+      if (typeof fn !== "function") return () => {};
+      const listener = (value) => fn(value);
+      progressListeners.push(listener);
+      return () => {
+        const i = progressListeners.indexOf(listener);
+        if (i !== -1) progressListeners.splice(i, 1);
+      };
+    },
+    /** Show the skin after drawing, or pass false to restore the native indicator. */
+    ready: (ready = true) => {
+      progressReady = ready !== false;
+      return progressDocument === undefined ? Promise.resolve(null) : sendProgressReady();
+    },
+  });
+
   window.thoughtworks = Object.freeze({
     ...(mediaApi && {
       media: mediaApi,
       sidecar: Object.freeze({ postMessage: (data) => call("sidecar.postMessage", { data }) }),
     }),
-    /** To the plugin's code (`ViewEvent::Message`). */
+    /** To the plugin's code (`ViewEvent::Message`, or `ViewEvent::TabMessage` inside a web tab). */
     postMessage: (text) => window.parent.postMessage({ tag: TAG, text: String(text) }, "*"),
-    /** From the plugin's code (`host::post_view_message`). */
+    /** From the plugin's code (`host::post_view_message`, or `host::post_tab_message` inside a web tab). */
     onMessage: (fn) => {
       if (typeof fn === "function") listeners.push(fn);
     },
@@ -337,6 +390,8 @@
     ...(overlayFrame ? { overlay: overlayApi } : {}),
     ...(dialogFrame ? { dialog: Object.freeze({ close: () => call("dialog.close") }) } : {}),
     ...(runConfigFrame ? { runConfig: runConfigApi } : {}),
+    ...(webTabFrame ? { tab: tabApi } : {}),
+    ...(progressFrame ? { progress: progressApi } : {}),
   });
   // Upstream components embed pages using this name; share all state with the branded API.
   window.tw = window.openidea = window.thoughtworks;
