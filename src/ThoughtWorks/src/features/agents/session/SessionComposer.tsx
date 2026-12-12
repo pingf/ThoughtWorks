@@ -1009,6 +1009,7 @@ export function SessionComposer({
             {coordinates && (
               <DispatchableAgentsPicker
                 policy={task.dispatchPolicy}
+                rememberFor={task.provider}
                 disabled={task.status === "archived"}
                 onChange={(next) =>
                   void setTaskDispatchPolicy(task.id, next).catch((e: unknown) =>

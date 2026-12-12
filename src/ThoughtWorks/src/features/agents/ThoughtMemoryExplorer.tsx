@@ -1350,7 +1350,14 @@ export function ThoughtMemoryExplorer({
             ) : selectedItem ? (
               <div className={styles.viewer} data-testid="memory-detail-viewer">
                 <div className={styles.detailHeader}>
-                  <span className={styles.detailKey}>{selectedItem.key}</span>
+                  <div className={styles.detailTitleBlock}>
+                    <span className={styles.detailKey} title={selectedItem.key}>
+                      {selectedItem.key}
+                    </span>
+                    <div className={styles.detailMeta}>
+                      {renderProvenance(selectedItem)}
+                    </div>
+                  </div>
                   <div className={styles.detailActions}>
                     <Button
                       size="small"
@@ -1398,9 +1405,6 @@ export function ThoughtMemoryExplorer({
                       </span>
                     </Button>
                   </div>
-                </div>
-                <div className={styles.detailMeta}>
-                  {renderProvenance(selectedItem)}
                 </div>
                 <dl className={styles.readonlyMetaGrid} data-testid="memory-readonly-meta">
                   <div className={styles.readonlyMetaItem}>
@@ -1572,8 +1576,10 @@ export function ThoughtMemoryExplorer({
           ]}
         >
           <div className={styles.detailModalBody} data-testid="memory-full-detail-dialog">
-            <div className={styles.detailHeader}>
-              <span className={styles.detailKey}>{detailDialogItem.key}</span>
+            <div className={styles.detailModalHeader}>
+              <span className={styles.detailKey} title={detailDialogItem.key}>
+                {detailDialogItem.key}
+              </span>
               <div className={styles.detailActions}>
                 <Button size="small" variant="ghost" onClick={() => handleCopyContent(detailDialogItem)}>
                   <Icon name={copiedKey === itemUid(detailDialogItem) ? "check" : "copy"} size={12} />

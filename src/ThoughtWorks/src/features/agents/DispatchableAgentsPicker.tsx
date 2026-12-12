@@ -20,6 +20,7 @@ import { formatMessage, useTx } from "@/platform/i18n";
 import { useProject } from "@/platform/project";
 import { T } from "@/ui";
 import { configPickerOptions } from "./ConfigPickers";
+import { isDispatchPolicyEmpty, loadRememberedDispatchPolicy, rememberDispatchPolicy } from "./dispatchPolicyMemory";
 import { THOUGHT_AGENT_PROVIDER, providerIcon } from "./model";
 import { refreshModelsForProvider, useAgents } from "./store";
 import styles from "./DispatchableAgentsPicker.module.css";
@@ -30,6 +31,11 @@ export interface DispatchableAgentsPickerProps {
   policy: ThoughtDispatchPolicy | null | undefined;
   onChange: (next: ThoughtDispatchPolicy) => void;
   disabled?: boolean;
+  /**
+   * Coordinator agent (provider id) whose choices are remembered: edits are saved for it, and its
+   * last policy is restored when this picker shows an empty policy or the coordinator changes.
+   */
+  rememberFor?: string;
   /** Optional providers override for isolated unit tests. */
   providers?: readonly (Pick<AgentProvider, "id" | "name" | "installed"> & {
     config?: readonly AgentConfigOption[];
@@ -37,6 +43,11 @@ export interface DispatchableAgentsPickerProps {
   /** Optional model refresh override for isolated unit tests. */
   onRefreshModels?: (providerId: string, force: boolean) => void | Promise<void>;
 }
+
+const EMPTY_POLICY: ThoughtDispatchPolicy = { agents: [], defaultReturnContract: null, requirePlanApproval: false };
+
+const samePolicy = (a: ThoughtDispatchPolicy | null | undefined, b: ThoughtDispatchPolicy | null | undefined) =>
+  JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 const EMPTY_CONTRACT: AgentReturnContract = {
   format: "freeform",
@@ -80,8 +91,9 @@ function normalizePolicy(
 
 export function DispatchableAgentsPicker({
   policy,
-  onChange,
+  onChange: onChangeProp,
   disabled = false,
+  rememberFor,
   providers: providersProp,
   onRefreshModels,
 }: DispatchableAgentsPickerProps) {
@@ -95,6 +107,26 @@ export function DispatchableAgentsPicker({
   const [expandedAgentId, setExpandedAgentId] = useState<string | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const autoFetchedRef = useRef(new Set<string>());
+  const restoredForRef = useRef<string | undefined>(undefined);
+
+  const onChange = (next: ThoughtDispatchPolicy) => {
+    if (rememberFor) rememberDispatchPolicy(rememberFor, next);
+    onChangeProp(next);
+  };
+
+  useEffect(() => {
+    if (!rememberFor || disabled) return;
+    const previous = restoredForRef.current;
+    if (previous === rememberFor) return;
+    restoredForRef.current = rememberFor;
+    const remembered = loadRememberedDispatchPolicy(rememberFor);
+    // A policy still carrying the previous coordinator's choices follows the newly selected one.
+    const carried = previous !== undefined && samePolicy(policy, loadRememberedDispatchPolicy(previous));
+    if (!isDispatchPolicyEmpty(policy) && !carried) return;
+    const next = remembered ?? EMPTY_POLICY;
+    if (!samePolicy(policy ?? EMPTY_POLICY, next)) onChangeProp(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rememberFor, disabled]);
 
   const candidates = useMemo(() => {
     return allProviders
@@ -225,7 +257,7 @@ export function DispatchableAgentsPicker({
   };
 
   const handleReset = () => {
-    onChange({ agents: [], defaultReturnContract: null, requirePlanApproval: false });
+    onChange(EMPTY_POLICY);
   };
 
   const formatOptions: Array<{ value: ReturnFormat; label: string }> = [

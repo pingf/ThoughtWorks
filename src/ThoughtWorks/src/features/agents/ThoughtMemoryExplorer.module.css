@@ -24,6 +24,7 @@
 }
 
 .root {
+  container: memory-explorer / inline-size;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -31,19 +32,27 @@
   height: 540px;
 }
 
+/* Inline (Settings) host: filters take their natural height, the panes keep a fixed one. */
 .compact {
-  height: 360px;
+  height: auto;
+}
+
+.compact .workspace,
+.compact .chainWrap {
+  flex: none;
+  height: 300px;
 }
 
 .toolbar {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
 .searchWrap {
-  flex: 1;
+  flex: 1 1 200px;
   min-width: 0;
   display: flex;
 }
@@ -53,8 +62,10 @@
 }
 
 .toolbarActions {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
 }
@@ -157,14 +168,29 @@
   font-weight: 500;
 }
 
-.tagTogglePill {
+.tagMorePill {
   border-style: dashed;
   color: var(--fg-subtle);
-  margin-left: auto;
 }
 
-.tagSection:not(.tagSectionExpanded) .tagTogglePill {
-  margin-left: 0;
+.tagToggleBtn {
+  margin-left: auto;
+  appearance: none;
+  border: 1px dashed var(--border);
+  background: transparent;
+  color: var(--fg-subtle);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font: inherit;
+  font-size: var(--fs-tiny);
+  line-height: 1.35;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tagToggleBtn:hover {
+  background: var(--bg-hover);
+  color: var(--fg);
 }
 
 .tagCount {
@@ -197,12 +223,13 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(210px, 42%) minmax(0, 1fr);
+  grid-template-columns: minmax(220px, 40%) minmax(280px, 1fr);
   grid-template-rows: minmax(0, 1fr);
   gap: 10px;
 }
 
 .listPane {
+  min-width: 0;
   min-height: 0;
   overflow-y: auto;
   border: 1px solid var(--border);
@@ -244,6 +271,8 @@
 }
 
 .cardKey {
+  flex: 1 1 auto;
+  min-width: 0;
   font-family: var(--font-mono);
   font-size: var(--fs-small);
   font-weight: 600;
@@ -316,6 +345,7 @@
 }
 
 .detailPane {
+  min-width: 0;
   min-height: 0;
   height: 100%;
   overflow: hidden;
@@ -327,6 +357,7 @@
 
 .viewer {
   flex: 1 1 0%;
+  min-width: 0;
   min-height: 0;
   overflow-y: auto;
   padding: 12px 14px;
@@ -371,9 +402,33 @@
 .detailHeader {
   flex: none;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
+  align-items: stretch;
   gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.detailTitleBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.detailModalHeader {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.detailModalHeader .detailKey {
+  flex: 1 1 240px;
 }
 
 .detailHeading {
@@ -385,12 +440,16 @@
   font-family: var(--font-mono);
   font-size: var(--fs-normal);
   font-weight: 600;
-  word-break: break-all;
+  line-height: 1.4;
+  color: var(--fg);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .detailActions {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
 }
@@ -480,6 +539,14 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+
+.filterDivider {
+  flex: none;
+  width: 1px;
+  height: 14px;
+  background: var(--border);
+  margin: 0 2px;
 }
 
 .metaRow {
@@ -603,6 +670,8 @@
 }
 
 .viewBtn {
+  flex: none;
+  white-space: nowrap;
   appearance: none;
   border: 1px solid transparent;
   background: transparent;
@@ -943,6 +1012,7 @@
 .chainFooterActions {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
 }
@@ -977,7 +1047,7 @@
 
 .readonlyMetaGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
   gap: 6px 10px;
   margin: 0;
   padding: 8px 10px;
@@ -1033,3 +1103,41 @@
   flex-shrink: 0;
 }
 
+
+/* Narrow hosts (Settings dialog, side panels): stack the list above the detail so neither collapses. */
+@container memory-explorer (max-width: 620px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(140px, 38%) minmax(0, 1fr);
+  }
+
+  .searchWrap {
+    flex-basis: 100%;
+  }
+
+  .compact .workspace {
+    height: auto;
+    grid-template-rows: auto 340px;
+  }
+
+  .compact .listPane {
+    max-height: 220px;
+  }
+
+  .toolbarActions {
+    flex: 1 1 100%;
+  }
+
+  .toolbarActions > :last-child {
+    margin-left: auto;
+  }
+
+  .metaRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .authorBadge,
+  .projectBadge {
+    max-width: 100%;
+  }
+}
