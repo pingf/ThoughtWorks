@@ -250,19 +250,24 @@ impl AgentManager {
             }
         }
         // Expire file checkpoints of tasks inactive for 30 days (#9613), before any task is shared.
-        if let Some(lease) = &mut shared.checkpoint_store.lock().as_mut()
-            && lease.can_sweep()
         {
-            checkpoint_retention::sweep(
-                &shared.paths.store_dir,
-                &shared.sessions,
-                &mut saved,
-                all_readable,
-                externally_live,
-                now_ms(),
-            );
-            if let Err(error) = lease.finish_sweep() {
-                tracing::warn!("finishing agent checkpoint sweep: {error}");
+            let mut guard = shared.checkpoint_store.lock();
+            if let Some(lease) = guard.as_mut()
+                && lease.can_sweep()
+            {
+                checkpoint_retention::sweep(
+                    &shared.paths.store_dir,
+                    &shared.sessions,
+                    &mut saved,
+                    all_readable,
+                    externally_live,
+                    now_ms(),
+                );
+                // An exclusive lease that can't be downgraded would block every later opener: drop it.
+                if let Err(error) = lease.finish_sweep() {
+                    tracing::warn!("finishing agent checkpoint sweep: {error}");
+                    *guard = None;
+                }
             }
         }
         for checkpoint_retention::SavedTask { file, has_entries, .. } in saved {
