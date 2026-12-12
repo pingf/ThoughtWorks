@@ -33,8 +33,9 @@ vi.mock("./store", async (importOriginal) => ({
 const savePassword = () => screen.getByRole("checkbox", { name: "Save password" }) as HTMLInputElement;
 const sshTab = () => fireEvent.click(screen.getByRole("tab", { name: "SSH/SSL" }));
 const button = (name: string) => screen.getByRole("button", { name });
+const combobox = (name: string) => screen.getByRole("combobox", { name });
 const select = (label: string, option: string) => {
-  fireEvent.click(button(label));
+  fireEvent.click(combobox(label));
   fireEvent.click(within(screen.getByRole("listbox")).getByText(option, { exact: true }));
 };
 
@@ -95,7 +96,7 @@ describe("new data source", () => {
     expect(screen.getByLabelText("Private key:")).toBeTruthy();
     expect((screen.getByLabelText("Passphrase:") as HTMLInputElement).type).toBe("password");
     expect(savePassword().checked).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: "Snowflake authentication" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Snowflake authentication" }));
     fireEvent.click(within(screen.getByRole("listbox")).getByText("Password"));
     expect(screen.queryByLabelText("Private key:")).toBeNull();
     expect((screen.getByLabelText("Password:") as HTMLInputElement).type).toBe("password");
@@ -108,7 +109,7 @@ describe("Test SSH Tunnel", () => {
     ipc.call.mockImplementation(async ([op]) => (op === "dbTestTunnel" ? "dev@bastion:22 reaches 127.0.0.1:5432" : []));
     render(<SourceDialog initial={null} preset={{ driver: "postgres", host: "127.0.0.1" }} />);
     sshTab();
-    expect(button("Connection method")).toHaveTextContent("Direct");
+    expect(combobox("Connection method")).toHaveTextContent("Direct");
     expect(screen.queryByRole("button", { name: "Test SSH Tunnel" })).toBeNull();
     select("Connection method", "SSH tunnel");
     expect(button("Test SSH Tunnel")).toBeDisabled();
@@ -228,7 +229,7 @@ describe("External TCP tunnel", () => {
   it("keeps the external and SSH routes mutually exclusive", async () => {
     render(<SourceDialog initial={null} preset={preset} />);
     sshTab();
-    expect(button("Connection method")).toHaveTextContent("External TCP tunnel");
+    expect(combobox("Connection method")).toHaveTextContent("External TCP tunnel");
     select("Connection method", "SSH tunnel");
     fireEvent.change(screen.getByLabelText("Host:", { selector: "#db-ssh-host" }), { target: { value: "bastion" } });
     fireEvent.click(button("Test Connection"));
@@ -257,7 +258,7 @@ describe("External TCP tunnel", () => {
   it("keeps Verify Full selected and blocks the test and save", () => {
     render(<SourceDialog initial={null} preset={{ ...preset, ssl: "verifyFull" }} />);
     sshTab();
-    expect(button("SSL mode")).toHaveTextContent("Verify Full");
+    expect(combobox("SSL mode")).toHaveTextContent("Verify Full");
     expect(screen.getByRole("status")).toHaveTextContent("Verify Full is unavailable with an external TCP tunnel.");
     expect(button("Test Connection")).toBeDisabled();
     expect(button("OK")).toBeDisabled();
@@ -302,7 +303,7 @@ describe("External TCP tunnel", () => {
     });
     render(<SourceDialog initial={null} />);
     sshTab();
-    expect(screen.queryByRole("button", { name: "Connection method" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Connection method" })).toBeNull();
     expect(screen.getByRole("checkbox", { name: "Use SSH tunnel" })).toBeVisible();
   });
 });

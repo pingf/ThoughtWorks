@@ -214,7 +214,7 @@ describe("plugin webTabs (API 1.23)", () => {
     expect(pluginWebTabIcon(input)).toBe("bell");
 
     const { rerender } = render(<PluginWebTabTrailing input={input} />);
-    expect(screen.getByRole("status", { name: "2 mentions" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "2 mentions" })).toBeInTheDocument();
 
     const revBefore = useEditorTabTitles.getState().revision;
     act(() => {
@@ -237,7 +237,7 @@ describe("plugin webTabs (API 1.23)", () => {
     // Clearing icon override falls back to the declared template icon.
     expect(pluginWebTabIcon(input)).toBe("review-comment");
     rerender(<PluginWebTabTrailing input={input} />);
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "2 mentions" })).not.toBeInTheDocument();
 
     // Close event calls EditorService.closeInput with the exact tab key.
     handleRuntimeEvent({

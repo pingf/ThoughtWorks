@@ -60,7 +60,7 @@ const driver: DbJdbcDriver = {
 };
 
 function select(label: string, option: string) {
-  fireEvent.click(screen.getByRole("button", { name: label }));
+  fireEvent.click(screen.getByRole("combobox", { name: label }));
   fireEvent.click(within(screen.getByRole("listbox")).getByText(option, { exact: true }));
 }
 
@@ -137,13 +137,13 @@ describe("DuckDB data sources", () => {
       global: false,
       kind: "protocol" as const,
       message: "command db_approve_ducklake_source is not available remotely",
-      expected: "Update the remote OpenIDEA server to save DuckLake data sources.",
+      expected: "Update the remote ThoughtWorks server to save DuckLake data sources.",
     },
     {
       global: true,
       kind: "protocol" as const,
       message: "command db_approve_ducklake_source is not available remotely",
-      expected: "Update the remote OpenIDEA server to save DuckLake data sources.",
+      expected: "Update the remote ThoughtWorks server to save DuckLake data sources.",
     },
     {
       global: false,
@@ -307,7 +307,7 @@ describe("DuckDB data sources", () => {
     backend.pick.mockResolvedValueOnce(file);
     render(<DatabaseDialogs />);
     openFromMenu("Data Source from File…");
-    const picker = await screen.findByRole("button", { name: "Data source type" });
+    const picker = await screen.findByRole("combobox", { name: "Data source type" });
     expect(picker).toHaveTextContent(type);
     expect(screen.getByLabelText("File:")).toHaveValue(file);
     expect(backend.saveSource).not.toHaveBeenCalled();
@@ -327,7 +327,7 @@ describe("DuckDB data sources", () => {
         fireEvent.click(fromUrl.getByRole("button", { name: "OK" }));
       }
       const dialog = within(await screen.findByRole("dialog", { name: "New Data Source" }));
-      expect(dialog.getByRole("button", { name: "Data source type" })).toHaveTextContent("DuckDB");
+      expect(dialog.getByRole("combobox", { name: "Data source type" })).toHaveTextContent("DuckDB");
       expect(dialog.getByRole("button", { name: "JDBC URL", pressed: true })).toBeVisible();
       expect(dialog.getByLabelText("URL:")).toHaveValue(url);
       await dialog.findByText(/Add the official DuckDB JDBC JAR/);
@@ -343,7 +343,7 @@ describe("DuckDB data sources", () => {
     startDuckDb();
     await screen.findByText(/Add the official DuckDB JDBC JAR/);
     expect(screen.getByRole("button", { name: "OK" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "Connection driver" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Connection driver" }));
     expect(within(screen.getByRole("listbox")).queryByText("Built-in")).toBeNull();
     fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
     fireEvent.click(screen.getByRole("button", { name: "Manage Drivers…" }));
@@ -371,7 +371,7 @@ describe("DuckDB data sources", () => {
     method.mockResolvedValueOnce(path);
     const view = startDuckDb();
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Connection driver" })).toHaveTextContent(duckdb.name),
+      expect(screen.getByRole("combobox", { name: "Connection driver" })).toHaveTextContent(duckdb.name),
     );
     fireEvent.click(screen.getByRole("button", { name: action }));
     await waitFor(() => expect(screen.getByLabelText("File:")).toHaveValue(path));
@@ -502,7 +502,7 @@ describe("DuckDB data sources", () => {
     backend.call.mockImplementation(async ([op]) => (op === "list" ? [duckdb] : "OK"));
     startDuckDb();
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Connection driver" })).toHaveTextContent(duckdb.name),
+      expect(screen.getByRole("combobox", { name: "Connection driver" })).toHaveTextContent(duckdb.name),
     );
     fireEvent.change(screen.getByLabelText("File:"), { target: { value: "/tmp/actual.duckdb;different" } });
     expect(screen.getByText("DuckDB database paths cannot contain semicolons.")).toBeVisible();
@@ -584,7 +584,7 @@ describe("DuckDB data sources", () => {
     render(<SourceDialog initial={{ driver: "jdbc", jdbcDriver: legacy.id, url: "jdbc:duckdb:" }} />);
     const test = screen.getByRole("button", { name: "Test Connection" });
     await waitFor(() => expect(test).toBeEnabled());
-    expect(screen.getByRole("button", { name: "Data source type" })).toHaveTextContent("Custom JDBC");
+    expect(screen.getByRole("combobox", { name: "Data source type" })).toHaveTextContent("Custom JDBC");
     fireEvent.click(test);
     await waitFor(() =>
       expect(backend.call).toHaveBeenCalledWith([
@@ -602,7 +602,7 @@ describe("custom JDBC data sources", () => {
     const profile = { ...driver, urlTemplate: "jdbc:example://{host::localhost}:{port::5432}/{database::app}" };
     backend.call.mockImplementation(async ([op]) => (op === "list" ? [profile] : "OK"));
     render(<SourceDialog initial={null} preset={{ driver: "jdbc", host: "" }} />);
-    await waitFor(() => expect(screen.getByRole("button", { name: "JDBC driver profile" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "JDBC driver profile" })).toBeEnabled());
     select("JDBC driver profile", profile.name);
     expect(screen.getByLabelText("Host:")).toHaveValue("");
     expect(screen.getByLabelText("Port:")).toHaveValue("");
@@ -636,7 +636,7 @@ describe("custom JDBC data sources", () => {
     };
     backend.call.mockImplementation(async ([op]) => (op === "list" ? [profile] : "OK"));
     render(<SourceDialog initial={null} preset={{ driver: "jdbc" }} />);
-    await waitFor(() => expect(screen.getByRole("button", { name: "JDBC driver profile" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "JDBC driver profile" })).toBeEnabled());
     select("JDBC driver profile", profile.name);
     expect(screen.getByLabelText("URL:")).toHaveValue("jdbc:example://localhost:5432/app?file=./local.db");
     for (const [label, value] of [
@@ -680,7 +680,7 @@ describe("custom JDBC data sources", () => {
     const profile = { ...driver, urlTemplate: template };
     backend.call.mockImplementation(async ([op]) => (op === "list" ? [profile] : "OK"));
     render(<SourceDialog initial={null} preset={{ driver: "jdbc", host: "" }} />);
-    await waitFor(() => expect(screen.getByRole("button", { name: "JDBC driver profile" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "JDBC driver profile" })).toBeEnabled());
     select("JDBC driver profile", profile.name);
     expect(screen.getByLabelText("URL:")).toHaveValue(expected);
     expect(screen.queryByLabelText("Schema:")).toBeNull();
@@ -690,7 +690,7 @@ describe("custom JDBC data sources", () => {
     const profile = { ...driver, urlTemplate: "jdbc:example://{host}:8080/{database}" };
     backend.call.mockImplementation(async ([op]) => (op === "list" ? [profile] : "OK"));
     render(<SourceDialog initial={null} preset={{ driver: "jdbc", host: "" }} />);
-    await waitFor(() => expect(screen.getByRole("button", { name: "JDBC driver profile" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "JDBC driver profile" })).toBeEnabled());
     select("JDBC driver profile", profile.name);
     expect(screen.getByLabelText("URL:")).toHaveValue(profile.urlTemplate);
     expect(screen.getByRole("button", { name: "Test Connection" })).toBeDisabled();
@@ -705,7 +705,7 @@ describe("custom JDBC data sources", () => {
     const second = { ...driver, id: "duck", name: "DuckDB", urlTemplate: "jdbc:duckdb:{file}" };
     backend.call.mockImplementation(async ([op]) => (op === "list" ? [first, second] : "OK"));
     render(<SourceDialog initial={null} preset={{ driver: "jdbc" }} />);
-    await waitFor(() => expect(screen.getByRole("button", { name: "JDBC driver profile" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "JDBC driver profile" })).toBeEnabled());
     select("JDBC driver profile", first.name);
     const test = screen.getByRole("button", { name: "Test Connection" });
     expect(test).toBeDisabled();
@@ -768,7 +768,7 @@ describe("custom JDBC data sources", () => {
 
   it("requires a profile and explicit URL, and keeps driver code out of source configuration", async () => {
     render(<SourceDialog initial={null} preset={{ driver: "jdbc" }} />);
-    await waitFor(() => expect(screen.getByRole("button", { name: "JDBC driver profile" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "JDBC driver profile" })).toBeEnabled());
     const test = screen.getByRole("button", { name: "Test Connection" });
     expect(test).toBeDisabled();
     select("JDBC driver profile", driver.name);
@@ -786,7 +786,7 @@ describe("custom JDBC data sources", () => {
     fireEvent.change(screen.getByLabelText("User:"), { target: { value: "reader" } });
     fireEvent.change(screen.getByLabelText("Password:"), { target: { value: "typed secret" } });
     fireEvent.click(screen.getByRole("tab", { name: "Options" }));
-    expect(screen.queryByRole("button", { name: "Transaction control" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Transaction control" })).toBeNull();
     expect(screen.queryByLabelText("Time zone:")).toBeNull();
     expect(screen.queryByLabelText("Startup script:")).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: "Advanced" }));
@@ -845,7 +845,7 @@ describe("custom JDBC data sources", () => {
     };
     render(<SourceDialog initial={source} />);
     select("Data source type", "Custom JDBC");
-    await waitFor(() => expect(screen.getByRole("button", { name: "JDBC driver profile" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "JDBC driver profile" })).toBeEnabled());
     select("JDBC driver profile", driver.name);
     expect(screen.getByLabelText("URL:")).toHaveValue(driver.urlTemplate);
     fireEvent.change(screen.getByLabelText("URL:"), { target: { value: "jdbc:example://example.invalid?ssl=true" } });
@@ -916,7 +916,7 @@ describe("JDBC drivers for named database types", () => {
     render(<SourceDialog initial={{ driver: "jdbc", jdbcDriver: driver.id, url, properties }} />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Manage Drivers…" })).toBeEnabled());
     select("Data source type", "ClickHouse");
-    expect(screen.getByRole("button", { name: "Connection driver" })).toHaveTextContent(driver.name);
+    expect(screen.getByRole("combobox", { name: "Connection driver" })).toHaveTextContent(driver.name);
     expect(screen.getByLabelText("URL:")).toHaveValue(url);
     fireEvent.click(screen.getByRole("button", { name: "OK" }));
     await waitFor(() =>
@@ -1053,7 +1053,7 @@ describe("JDBC drivers for named database types", () => {
     expect(screen.getByRole("button", { name: "Test Connection" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Manage Drivers…" }));
     const profiles = within(screen.getByRole("dialog", { name: "JDBC Driver Profiles" }));
-    const picker = profiles.getByRole("button", { name: "JDBC driver profiles" });
+    const picker = profiles.getByRole("combobox", { name: "JDBC driver profiles" });
     expect(picker).toHaveTextContent("No JDBC driver profiles");
     expect(picker).toBeDisabled();
     expect(profiles.queryByRole("button", { name: "Use Driver" })).toBeNull();
@@ -1078,7 +1078,7 @@ describe("JDBC drivers for named database types", () => {
         }}
       />,
     );
-    const driverButton = screen.getByRole("button", { name: "Connection driver" });
+    const driverButton = screen.getByRole("combobox", { name: "Connection driver" });
     expect(driverButton).toHaveTextContent("Built-in");
     const manage = screen.getByRole("button", { name: "Manage Drivers…" });
     await waitFor(() => expect(manage).toBeEnabled());
@@ -1086,7 +1086,7 @@ describe("JDBC drivers for named database types", () => {
     const choices = within(screen.getByRole("listbox"));
     expect(choices.getAllByRole("option")).toHaveLength(2);
     fireEvent.click(choices.getByRole("option", { name: driver.name }));
-    expect(screen.getByRole("button", { name: "Data source type" })).toHaveTextContent("Neon");
+    expect(screen.getByRole("combobox", { name: "Data source type" })).toHaveTextContent("Neon");
     expect(driverButton).toHaveTextContent(driver.name);
     expect(screen.queryByRole("tab", { name: "SSH/SSL" })).toBeNull();
     expect(screen.getByLabelText("User:")).toHaveValue("reader");
@@ -1127,10 +1127,10 @@ describe("JDBC drivers for named database types", () => {
         : "OK",
     );
     render(<SourceDialog initial={saved} />);
-    expect(screen.getByRole("button", { name: "Data source type" })).toHaveTextContent("Neon");
+    expect(screen.getByRole("combobox", { name: "Data source type" })).toHaveTextContent("Neon");
     fireEvent.click(await screen.findByRole("button", { name: "Go to Driver" }));
     const profiles = within(screen.getByRole("dialog", { name: "JDBC Driver Profiles" }));
-    expect(profiles.getByRole("button", { name: "JDBC driver profiles" })).toHaveTextContent(driver.name);
+    expect(profiles.getByRole("combobox", { name: "JDBC driver profiles" })).toHaveTextContent(driver.name);
     expect(profiles.getByText("dependency.jar")).toBeVisible();
     fireEvent.click(profiles.getByText("Close", { exact: true }));
     select("Connection driver", pg.name);
@@ -1315,7 +1315,7 @@ describe("local JDBC driver profiles", () => {
     await waitFor(() => expect(manage).toBeEnabled());
     fireEvent.click(manage);
     const profiles = within(screen.getByRole("dialog", { name: "JDBC Driver Profiles" }));
-    const picker = profiles.getByRole("button", { name: "JDBC driver profiles" });
+    const picker = profiles.getByRole("combobox", { name: "JDBC driver profiles" });
     expect(picker).toHaveTextContent(clickhouse.name);
     fireEvent.click(picker);
     const choices = within(screen.getByRole("listbox"));
@@ -1324,7 +1324,7 @@ describe("local JDBC driver profiles", () => {
 
     fireEvent.click(profiles.getByRole("button", { name: "Edit…" }));
     const editor = within(screen.getByRole("dialog", { name: "Edit JDBC Driver" }));
-    const type = editor.getByRole("button", { name: "Data source type" });
+    const type = editor.getByRole("combobox", { name: "Data source type" });
     expect(type).toHaveTextContent("ClickHouse");
     expect(type).toBeDisabled();
     fireEvent.click(editor.getByRole("button", { name: "Cancel" }));
@@ -1332,7 +1332,7 @@ describe("local JDBC driver profiles", () => {
     fireEvent.click(profiles.getByRole("button", { name: "Delete…" }));
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     await waitFor(() => {
-      const emptyPicker = profiles.getByRole("button", { name: "JDBC driver profiles" });
+      const emptyPicker = profiles.getByRole("combobox", { name: "JDBC driver profiles" });
       expect(emptyPicker).toHaveTextContent("No JDBC driver profiles");
       expect(emptyPicker).toBeDisabled();
     });

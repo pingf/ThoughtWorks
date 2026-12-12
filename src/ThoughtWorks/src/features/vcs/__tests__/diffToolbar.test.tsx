@@ -968,8 +968,8 @@ it("reverts a deletion from the aligned split diff alongside commit inclusion co
     status: [changed],
     byPath: new Map([[changed.path, changed]]),
   });
-  localStorage.setItem(
-    "openidea.vcs.diffOptions",
+  persistentState.setItem(
+    "thoughtworks.vcs.diffOptions",
     JSON.stringify({ mode: "split", alignChanges: true, collapse: false }),
   );
   const middle = "same 1\nsame 2\nsame 3\nsame 4\n";
