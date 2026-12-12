@@ -213,8 +213,9 @@ pub(crate) fn collect_turn_evidence(
             }
             AgentEntry::Subagent { id, started_ms, ended_ms, .. } => {
                 subagents_in_turn.insert(id.clone());
-                let has_child_entries =
-                    conversation.timeline(&Some(id.clone())).is_some_and(|tl| !tl.entries.is_empty());
+                let has_child_entries = conversation
+                    .timeline(&Some(id.clone()))
+                    .is_some_and(|tl| !tl.entries.is_empty());
                 if !has_child_entries {
                     out.mutating_windows.push((*started_ms, ended_ms.unwrap_or(turn_ended_ms)));
                 }
@@ -316,7 +317,9 @@ pub(crate) fn filter_local_turn_changes(
 
     let mut all: BTreeSet<String> = filtered_worktree.iter().cloned().collect();
     for rel in committed {
-        if evidence.explicit_paths.contains(&rel) || (has_mutating_window && !sibling_explicit.contains(&rel)) {
+        if evidence.explicit_paths.contains(&rel)
+            || (has_mutating_window && !sibling_explicit.contains(&rel))
+        {
             all.insert(rel);
         }
     }
@@ -507,9 +510,7 @@ fn is_env_assignment(tok: &str) -> bool {
     let Some((name, _)) = tok.split_once('=') else {
         return false;
     };
-    !name.is_empty()
-        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-        && !name.as_bytes()[0].is_ascii_digit()
+    !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') && !name.as_bytes()[0].is_ascii_digit()
 }
 
 fn segment_is_read_only(tokens: &[String]) -> bool {
@@ -521,7 +522,9 @@ fn segment_is_read_only(tokens: &[String]) -> bool {
         match tokens[idx].as_str() {
             "env" => {
                 idx += 1;
-                while idx < tokens.len() && (tokens[idx].starts_with('-') || is_env_assignment(&tokens[idx])) {
+                while idx < tokens.len()
+                    && (tokens[idx].starts_with('-') || is_env_assignment(&tokens[idx]))
+                {
                     if matches!(tokens[idx].as_str(), "-u" | "-C") {
                         idx += 2;
                     } else {
@@ -555,15 +558,14 @@ fn segment_is_read_only(tokens: &[String]) -> bool {
     let args = &tokens[idx + 1..];
 
     match prog {
-        "ls" | "ll" | "la" | "dir" | "tree" | "pwd" | "which" | "whereis" | "type" | "file" | "stat" | "readlink"
-        | "realpath" | "dirname" | "basename" | "du" | "df" | "wc" | "uname" | "whoami" | "id" | "hostname"
-        | "date" | "printenv" | "echo" | "printf" | "true" | "false" | "test" | "[" | "cat" | "head" | "tail"
-        | "nl" | "tac" | "rev" | "cut" | "tr" | "uniq" | "comm" | "diff" | "cmp" | "md5" | "md5sum" | "shasum"
-        | "sha256sum" | "xxd" | "hexdump" | "od" | "strings" | "grep" | "egrep" | "fgrep" | "rg" | "ag" | "ack"
-        | "fd" | "locate" | "jq" | "less" | "more" | "bat" => true,
-        "sort" => {
-            !args.iter().any(|a| a == "-o" || a.starts_with("-o") || a == "--output" || a.starts_with("--output="))
-        }
+        "ls" | "ll" | "la" | "dir" | "tree" | "pwd" | "which" | "whereis" | "type" | "file" | "stat"
+        | "readlink" | "realpath" | "dirname" | "basename" | "du" | "df" | "wc" | "uname" | "whoami"
+        | "id" | "hostname" | "date" | "printenv" | "echo" | "printf" | "true" | "false" | "test" | "["
+        | "cat" | "head" | "tail" | "nl" | "tac" | "rev" | "cut" | "tr" | "uniq" | "comm" | "diff"
+        | "cmp" | "md5" | "md5sum" | "shasum" | "sha256sum" | "xxd" | "hexdump" | "od" | "strings"
+        | "grep" | "egrep" | "fgrep" | "rg" | "ag" | "ack" | "fd" | "locate" | "jq" | "less" | "more"
+        | "bat" => true,
+        "sort" => !args.iter().any(|a| a == "-o" || a.starts_with("-o") || a == "--output" || a.starts_with("--output=")),
         "yq" => !args.iter().any(|a| a == "-i" || a == "--inplace" || a == "--in-place"),
         "find" => !args.iter().any(|a| {
             matches!(
@@ -596,20 +598,14 @@ fn git_is_read_only(args: &[String]) -> bool {
     let rest = &args[i + 1..];
     match sub {
         "status" | "diff" | "log" | "show" | "grep" | "rev-parse" | "rev-list" | "ls-files" | "ls-tree"
-        | "cat-file" | "describe" | "shortlog" | "blame" | "annotate" | "merge-base" | "for-each-ref" | "show-ref"
-        | "name-rev" | "check-ignore" | "check-attr" | "count-objects" | "fsck" | "verify-commit" | "verify-tag"
-        | "whatchanged" => true,
+        | "cat-file" | "describe" | "shortlog" | "blame" | "annotate" | "merge-base" | "for-each-ref"
+        | "show-ref" | "name-rev" | "check-ignore" | "check-attr" | "count-objects" | "fsck"
+        | "verify-commit" | "verify-tag" | "whatchanged" => true,
         "branch" => {
             !rest.iter().any(|a| {
                 matches!(
                     a.as_str(),
-                    "-d" | "-D"
-                        | "-m"
-                        | "-M"
-                        | "-c"
-                        | "-C"
-                        | "-f"
-                        | "-u"
+                    "-d" | "-D" | "-m" | "-M" | "-c" | "-C" | "-f" | "-u"
                         | "--delete"
                         | "--move"
                         | "--copy"
@@ -622,22 +618,13 @@ fn git_is_read_only(args: &[String]) -> bool {
                 || rest.iter().any(|a| {
                     matches!(
                         a.as_str(),
-                        "-a" | "-r"
-                            | "-v"
-                            | "-vv"
-                            | "--list"
-                            | "--show-current"
-                            | "--contains"
-                            | "--merged"
-                            | "--no-merged"
+                        "-a" | "-r" | "-v" | "-vv" | "--list" | "--show-current" | "--contains" | "--merged" | "--no-merged"
                     ) || a.starts_with("--format=")
                         || a.starts_with("--sort=")
                 }))
         }
         "remote" => rest.is_empty() || matches!(rest[0].as_str(), "-v" | "--verbose" | "show" | "get-url"),
-        "config" => {
-            rest.iter().any(|a| matches!(a.as_str(), "--get" | "--get-all" | "--list" | "-l" | "--show-origin"))
-        }
+        "config" => rest.iter().any(|a| matches!(a.as_str(), "--get" | "--get-all" | "--list" | "-l" | "--show-origin")),
         "tag" => rest.is_empty() || rest.iter().any(|a| matches!(a.as_str(), "-l" | "--list")),
         "stash" => rest.first().is_some_and(|a| matches!(a.as_str(), "list" | "show")),
         _ => false,

@@ -171,7 +171,10 @@ pub fn extract_tool_suffix(text: &str) -> Option<String> {
     let lower = text.to_ascii_lowercase();
     let idx = lower.find(TOOL_PREFIX)?;
     let rest = &lower[idx + TOOL_PREFIX.len()..];
-    let suffix: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+    let suffix: String = rest
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+        .collect();
     if suffix.is_empty() { Some("browser".to_owned()) } else { Some(suffix) }
 }
 
@@ -181,8 +184,12 @@ fn find_tool_suffix_in_value(val: &serde_json::Value, depth: u8) -> Option<Strin
     }
     match val {
         serde_json::Value::String(s) => extract_tool_suffix(s),
-        serde_json::Value::Array(items) => items.iter().find_map(|item| find_tool_suffix_in_value(item, depth - 1)),
-        serde_json::Value::Object(map) => map.values().find_map(|v| find_tool_suffix_in_value(v, depth - 1)),
+        serde_json::Value::Array(items) => {
+            items.iter().find_map(|item| find_tool_suffix_in_value(item, depth - 1))
+        }
+        serde_json::Value::Object(map) => {
+            map.values().find_map(|v| find_tool_suffix_in_value(v, depth - 1))
+        }
         _ => None,
     }
 }
@@ -210,7 +217,12 @@ pub fn claude_session_allow_rules(tool_name: &str) -> Option<Vec<serde_json::Val
     if !names.iter().any(|n| n == tool_name) {
         names.push(tool_name.to_owned());
     }
-    Some(names.into_iter().map(|n| serde_json::json!({ "toolName": n })).collect())
+    Some(
+        names
+            .into_iter()
+            .map(|n| serde_json::json!({ "toolName": n }))
+            .collect(),
+    )
 }
 
 #[cfg(test)]

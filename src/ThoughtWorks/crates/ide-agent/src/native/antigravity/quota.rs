@@ -15,8 +15,11 @@ const QUOTA_TIMEOUT: Duration = Duration::from_secs(25);
 /// Successful quota responses are reused by automatic refreshes for 3 minutes.
 pub(crate) const QUOTA_CACHE_TTL: Duration = Duration::from_secs(180);
 /// Exponential backoff for transient failures (network/timeout): 2m -> 5m -> 10m.
-pub(crate) const QUOTA_BACKOFF_STEPS: [Duration; 3] =
-    [Duration::from_secs(120), Duration::from_secs(300), Duration::from_secs(600)];
+pub(crate) const QUOTA_BACKOFF_STEPS: [Duration; 3] = [
+    Duration::from_secs(120),
+    Duration::from_secs(300),
+    Duration::from_secs(600),
+];
 /// Immediate circuit-breaker cooldown when `/usage` is blocked by region eligibility or auth.
 pub(crate) const QUOTA_BLOCKED_COOLDOWN: Duration = Duration::from_secs(600);
 
@@ -304,7 +307,8 @@ pub(crate) fn build_quota_command_with(
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
-    cmd.envs(shell_env.iter().map(|(k, v)| (k, v))).envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())));
+    cmd.envs(shell_env.iter().map(|(k, v)| (k, v)))
+        .envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())));
     ide_core::process::prepare(&mut cmd);
     let _ = crate::apply_strict_agent_proxy_command_with(&mut cmd, env, global_proxy, true)?;
     if let Some(ref proxy) = resolved.proxy_url {

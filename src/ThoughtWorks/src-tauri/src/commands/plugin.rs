@@ -90,8 +90,10 @@ fn bundled_plugins_dir(app: &AppHandle) -> Option<PathBuf> {
 /// installations ship with them enabled while respecting later user uninstalls/disables.
 fn seed_bundled_plugins(host: &PluginHost, plugins_dir: &Path, bundled_dir: &Path) {
     let marker = plugins_dir.join(".bundled-seeded.json");
-    let mut seeded: std::collections::BTreeMap<String, String> =
-        std::fs::read_to_string(&marker).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    let mut seeded: std::collections::BTreeMap<String, String> = std::fs::read_to_string(&marker)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
     let Ok(entries) = std::fs::read_dir(bundled_dir) else { return };
     let mut changed = false;
     for entry in entries.flatten() {
@@ -775,7 +777,8 @@ pub async fn plugin_media_next(
     on_frame: Channel<tauri::ipc::Response>,
 ) -> IdeResult<()> {
     let frame = state.plugins.next_sidecar_frame(window.label(), &id).await?;
-    on_frame.send(tauri::ipc::Response::new(frame.to_vec())).map_err(|e| IdeError::unavailable(e.to_string()))
+    on_frame.send(tauri::ipc::Response::new(frame.to_vec()))
+        .map_err(|e| IdeError::unavailable(e.to_string()))
 }
 
 ide_command::desktop_domain!(

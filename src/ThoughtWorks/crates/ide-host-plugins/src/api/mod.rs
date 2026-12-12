@@ -3793,7 +3793,7 @@ impl HostApi for PluginApi {
     ) -> Result<Option<String>, HostError> {
         let result = self.shared.loopbacks.read().clone().wait(self.id(), id, timeout, cancel)?;
         if result.is_some() {
-            // Bring the invoking OpenIDEA window back to the front once the browser finishes redirecting.
+            // Bring the invoking ThoughtWorks window back to the front once the browser finishes redirecting.
             self.shared.sink.emit(Some(client), PluginEvent::PromptWaiting { plugin_id: self.id().to_owned() });
         }
         Ok(result)

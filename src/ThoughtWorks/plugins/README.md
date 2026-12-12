@@ -493,7 +493,7 @@ matching SDK. Plugins for 1.22 and earlier keep working. New in 1.23:
   `http://localhost:<port>/<path>`, for OAuth providers whose registered
   localhost redirect URI requires a fixed port. Passing `port = 0` chooses an
   ephemeral port on `127.0.0.1` like `begin_loopback`. On callback arrival,
-  OpenIDEA serves an HTML completion page and brings the invoking window back
+  ThoughtWorks serves an HTML completion page and brings the invoking window back
   to focus.
 
 ### API 1.22

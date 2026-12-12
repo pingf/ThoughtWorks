@@ -197,11 +197,7 @@ impl PluginHost {
             return Err(IdeError::cancelled());
         }
         let host_dyn: std::sync::Arc<dyn super::PluginTerminalHost> = host.clone();
-        entries.push(WebPtySession {
-            id: info.id,
-            host: std::sync::Arc::downgrade(&host_dyn),
-            window: window.to_owned(),
-        });
+        entries.push(WebPtySession { id: info.id, host: std::sync::Arc::downgrade(&host_dyn), window: window.to_owned() });
         Ok(info)
     }
 
