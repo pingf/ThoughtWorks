@@ -157,8 +157,9 @@ function MessageDialog({ message }: { message: Pending }) {
         onClose={() => done("cancel")}
         title={message.title}
         icon={form ? undefined : (message.icon ?? "question")}
-        // TODO(dishui): upstream `variant="message"` compact alert layout (#9440) is not in DishUI's Dialog yet.
-        width={message.width ?? (message.presentation === "message" ? undefined : 460)}
+        // TODO(dishui): upstream's compact `variant="message"` alert (#9440) sizes itself to its buttons and text;
+        // until DishUI's Dialog has that variant, message dialogs keep the 460px alert width.
+        width={message.width ?? 460}
         footerStart={!form && checkbox}
         buttons={withCancel ? [...declared, { label: t("common.cancel"), role: "cancel" }] : declared}
       >

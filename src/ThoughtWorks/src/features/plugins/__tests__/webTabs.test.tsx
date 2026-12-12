@@ -102,7 +102,7 @@ function setupWebTabPlugin(declOverrides: Record<string, unknown> = {}, assets: 
   const backend = {
     ...base,
     webPageUrl: vi.fn(
-      async (pluginId: string, view: string) => `openidea-plugin://localhost/${pluginId}/v1/web/${view}.html`,
+      async (pluginId: string, view: string) => `thoughtworks-plugin://localhost/${pluginId}/v1/web/${view}.html`,
     ),
     viewEvent: vi.fn(async (pluginId: string, view: string, event: ViewEvent) => {
       events.push({ pluginId, view, event });
