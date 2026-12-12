@@ -273,14 +273,23 @@ impl ClientLoopbacks {
 }
 
 impl super::auth::Service for ClientLoopbacks {
-    fn begin(
+    fn begin_on(
         &self,
         plugin: &str,
         _window: &str,
         path: &str,
+        port: u16,
     ) -> Result<(u64, String), ide_host_plugins::ide_plugin::HostError> {
-        serde_json::from_value(self.request(plugin, AuthOperation::Begin { path: path.into() }, None)?)
-            .map_err(|e| ide_host_plugins::ide_plugin::HostError::Failed(e.to_string()))
+        let (id, uri): (u64, String) =
+            serde_json::from_value(self.request(plugin, AuthOperation::Begin { path: path.into(), port }, None)?)
+                .map_err(|e| ide_host_plugins::ide_plugin::HostError::Failed(e.to_string()))?;
+        if port != 0 && !uri.contains(&format!(":{port}/")) {
+            self.close(plugin, id);
+            return Err(ide_host_plugins::ide_plugin::HostError::Failed(format!(
+                "desktop ThoughtWorks does not support fixed OAuth loopback port {port}; update desktop ThoughtWorks"
+            )));
+        }
+        Ok((id, uri))
     }
     fn wait(
         &self,

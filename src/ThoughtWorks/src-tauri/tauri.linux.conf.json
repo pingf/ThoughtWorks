@@ -14,5 +14,11 @@
         "dragDropEnabled": true
       }
     ]
+  },
+  "bundle": {
+    "linux": {
+      "deb": { "desktopTemplate": "linux/thoughtworks.desktop.hbs" },
+      "rpm": { "desktopTemplate": "linux/thoughtworks.desktop.hbs" }
+    }
   }
 }

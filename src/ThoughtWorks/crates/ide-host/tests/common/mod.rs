@@ -30,10 +30,8 @@ pub fn server_bin() -> PathBuf {
         return PathBuf::from(bin);
     }
     let exe = std::env::current_exe().expect("current_exe");
-    let target_dir = exe
-        .parent()
-        .and_then(|p| if p.ends_with("deps") { p.parent() } else { Some(p) })
-        .expect("target dir");
+    let target_dir =
+        exe.parent().and_then(|p| if p.ends_with("deps") { p.parent() } else { Some(p) }).expect("target dir");
     target_dir.join(format!("thoughtworks-server{}", std::env::consts::EXE_SUFFIX))
 }
 

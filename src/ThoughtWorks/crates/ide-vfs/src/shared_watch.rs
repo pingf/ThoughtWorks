@@ -114,18 +114,14 @@ struct SharedHubInner {
 
 #[cfg(not(target_os = "macos"))]
 fn desired_os_watches(refs: &HashMap<PathBuf, PathRef>) -> HashMap<PathBuf, RecursiveMode> {
-    let mut active: Vec<(PathBuf, RecursiveMode)> = refs
-        .iter()
-        .filter_map(|(path, r)| Some((path.clone(), r.effective_mode()?)))
-        .collect();
+    let mut active: Vec<(PathBuf, RecursiveMode)> =
+        refs.iter().filter_map(|(path, r)| Some((path.clone(), r.effective_mode()?))).collect();
     active.sort_by_key(|(p, _)| p.components().count());
 
     let mut desired: HashMap<PathBuf, RecursiveMode> = HashMap::new();
     for (path, mode) in active {
-        let covered_by_ancestor = path
-            .ancestors()
-            .skip(1)
-            .any(|anc| desired.get(anc) == Some(&RecursiveMode::Recursive));
+        let covered_by_ancestor =
+            path.ancestors().skip(1).any(|anc| desired.get(anc) == Some(&RecursiveMode::Recursive));
         if !covered_by_ancestor {
             desired.insert(path, mode);
         }
@@ -198,11 +194,7 @@ impl SharedHubInner {
         }
         let subscribers: Arc<RwLock<HashMap<u64, Arc<Subscriber>>>> = Arc::default();
         #[cfg(target_os = "macos")]
-        let hub = Arc::new(Self {
-            streams: Mutex::default(),
-            subscribers,
-            next_id: AtomicU64::new(1),
-        });
+        let hub = Arc::new(Self { streams: Mutex::default(), subscribers, next_id: AtomicU64::new(1) });
         #[cfg(not(target_os = "macos"))]
         let hub = {
             let dispatch_subs = Arc::clone(&subscribers);
@@ -223,10 +215,7 @@ impl SharedHubInner {
 
     fn subscribe<F: EventHandler>(&self, handler: F) -> (u64, Arc<Subscriber>) {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
-        let sub = Arc::new(Subscriber {
-            paths: RwLock::default(),
-            handler: Mutex::new(Box::new(handler)),
-        });
+        let sub = Arc::new(Subscriber { paths: RwLock::default(), handler: Mutex::new(Box::new(handler)) });
         self.subscribers.write().insert(id, Arc::clone(&sub));
         (id, sub)
     }
@@ -246,10 +235,7 @@ impl SharedHubInner {
         // open one dedicated stream for this new disjoint root.
         let stream_root = {
             let mut streams = self.streams.lock();
-            let covering = canonical
-                .ancestors()
-                .find(|anc| streams.contains_key(*anc))
-                .map(Path::to_path_buf);
+            let covering = canonical.ancestors().find(|anc| streams.contains_key(*anc)).map(Path::to_path_buf);
 
             if let Some(root) = covering {
                 if let Some(stream) = streams.get_mut(&root) {
@@ -262,18 +248,14 @@ impl SharedHubInner {
                     Self::dispatch(&dispatch_subs, res);
                 })?;
                 raw.watch(&canonical, RecursiveMode::Recursive)?;
-                streams.insert(
-                    canonical.clone(),
-                    Arc::new(OsStream { _raw: raw, ref_count: 1 }),
-                );
+                streams.insert(canonical.clone(), Arc::new(OsStream { _raw: raw, ref_count: 1 }));
                 canonical.clone()
             }
         };
 
-        sub.paths.write().insert(
-            canonical.clone(),
-            WatchedEntry { raw: path.to_path_buf(), canonical, mode, stream_root },
-        );
+        sub.paths
+            .write()
+            .insert(canonical.clone(), WatchedEntry { raw: path.to_path_buf(), canonical, mode, stream_root });
         Ok(())
     }
 
@@ -375,10 +357,7 @@ impl SharedHubInner {
             }
         }
 
-        sub.paths.write().insert(
-            canonical.clone(),
-            WatchedEntry { raw: path.to_path_buf(), canonical, mode },
-        );
+        sub.paths.write().insert(canonical.clone(), WatchedEntry { raw: path.to_path_buf(), canonical, mode });
         Ok(())
     }
 
@@ -414,8 +393,7 @@ impl SharedHubInner {
         }
         #[cfg(not(target_os = "macos"))]
         {
-            let pairs: Vec<(PathBuf, RecursiveMode)> =
-                entries.into_iter().map(|e| (e.canonical, e.mode)).collect();
+            let pairs: Vec<(PathBuf, RecursiveMode)> = entries.into_iter().map(|e| (e.canonical, e.mode)).collect();
             self.decrement_refs(&pairs);
         }
     }
@@ -527,14 +505,8 @@ impl SharedWatchDispatcher {
         let in_flight = Arc::new((Mutex::new(false), Condvar::new()));
         {
             let mut st = self.state.lock();
-            st.tasks.insert(
-                id,
-                RegisteredTask {
-                    task,
-                    stopped: Arc::clone(&stopped),
-                    in_flight: Arc::clone(&in_flight),
-                },
-            );
+            st.tasks
+                .insert(id, RegisteredTask { task, stopped: Arc::clone(&stopped), in_flight: Arc::clone(&in_flight) });
             st.dirty = true;
             self.wake.notify_one();
         }
@@ -699,11 +671,7 @@ pub struct SharedDebouncer<T: Send + 'static> {
 }
 
 impl<T: Send + 'static> SharedDebouncer<T> {
-    pub fn new(
-        quiet: Duration,
-        max_wait: Option<Duration>,
-        on_flush: impl FnMut(Vec<T>) + Send + 'static,
-    ) -> Self {
+    pub fn new(quiet: Duration, max_wait: Option<Duration>, on_flush: impl FnMut(Vec<T>) + Send + 'static) -> Self {
         let task = Arc::new(DebouncerTask {
             quiet,
             max_wait,

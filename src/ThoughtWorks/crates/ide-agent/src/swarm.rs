@@ -908,20 +908,13 @@ impl AgentManager {
         let task = self.tasks.read().get(id).cloned()?;
         let s = task.state.lock();
         let entries = &s.history.conversation.main.entries;
-        let last_user_idx = entries
-            .iter()
-            .rposition(|e| matches!(e, crate::AgentEntry::User { .. }))
-            .map(|i| i + 1)
-            .unwrap_or(0);
+        let last_user_idx =
+            entries.iter().rposition(|e| matches!(e, crate::AgentEntry::User { .. })).map(|i| i + 1).unwrap_or(0);
         let last_agent_reply = entries[last_user_idx..].iter().rev().find_map(|e| match e {
             crate::AgentEntry::Agent { text, .. } if !text.trim().is_empty() => {
                 let trimmed = text.trim();
                 let excerpt: String = trimmed.chars().take(SILENT_FALLBACK_CHARS).collect();
-                if excerpt.len() < trimmed.len() {
-                    Some(format!("{excerpt} …(truncated)"))
-                } else {
-                    Some(excerpt)
-                }
+                if excerpt.len() < trimmed.len() { Some(format!("{excerpt} …(truncated)")) } else { Some(excerpt) }
             }
             _ => None,
         });
@@ -944,11 +937,7 @@ impl AgentManager {
     /// If `task_id` belongs to a cross-window member of a swarm owned by this manager, returns its window label.
     pub fn swarm_member_window_for_task(&self, task_id: &str) -> Option<String> {
         self.swarms.runs.lock().values().find_map(|r| {
-            r.swarm
-                .members
-                .iter()
-                .find(|m| m.task.as_deref() == Some(task_id))
-                .and_then(|m| m.window.clone())
+            r.swarm.members.iter().find(|m| m.task.as_deref() == Some(task_id)).and_then(|m| m.window.clone())
         })
     }
 
@@ -1164,11 +1153,7 @@ impl AgentManager {
         let target_ws = {
             let runs = self.swarms.runs.lock();
             let Some(run) = runs.get(id) else { return };
-            run.swarm
-                .members
-                .iter()
-                .find(|m| !m.removed && m.task.as_deref() == Some(target_task))
-                .map(|m| m.workspace)
+            run.swarm.members.iter().find(|m| !m.removed && m.task.as_deref() == Some(target_task)).map(|m| m.workspace)
         };
         let Some(ws) = target_ws else { return };
         let Some(handle) = self.member_task_handle(target_task, window) else { return };
@@ -1536,10 +1521,8 @@ impl AgentManager {
             )
         };
 
-        let needs_mcp_reload = self
-            .shared
-            .spec(&provider)
-            .is_none_or(|spec| spec.driver != crate::provider::Driver::ThoughtAgent);
+        let needs_mcp_reload =
+            self.shared.spec(&provider).is_none_or(|spec| spec.driver != crate::provider::Driver::ThoughtAgent);
 
         if enabled {
             if let Some(seat) = existing_seat {
@@ -1653,9 +1636,7 @@ impl AgentManager {
             if let Some(run) = runs.get(&seat.swarm_id)
                 && run.swarm.members.iter().any(|m| m.name != COORDINATOR)
             {
-                return Err(IdeError::invalid(
-                    "Swarm already has members; stop the swarm instead of turning it off",
-                ));
+                return Err(IdeError::invalid("Swarm already has members; stop the swarm instead of turning it off"));
             }
             if runs.remove(&seat.swarm_id).is_some() {
                 let _ = std::fs::remove_dir_all(self.swarms.folder(&seat.swarm_id));
@@ -1700,6 +1681,10 @@ impl AgentManager {
             let mut runs = self.swarms.runs.lock();
             let run = runs.get_mut(id).ok_or_else(|| IdeError::not_found(format!("no swarm {id}")))?;
             run.swarm.state = SwarmState::Stopped;
+            // Stopped by the user, not silent: their bosses aren't told the turns ended without a post.
+            for seen in run.seen.values_mut().filter(|s| s.busy) {
+                seen.broadcast = true;
+            }
             self.swarms.save_state(&run.swarm);
             self.emit_swarm(&run.swarm);
             run.swarm.workers().filter_map(|m| Some((m.task.clone()?, m.window.clone()))).collect()
@@ -1771,6 +1756,18 @@ impl AgentManager {
         Ok(())
     }
 
+    /// Whether `name` belongs to a member already. A name is free again when its member never
+    /// started (left by a failed start).
+    fn name_taken(swarm: &AgentSwarm, name: &str) -> bool {
+        swarm.member(name).is_some_and(|x| x.task.is_some() || !x.removed)
+    }
+
+    fn roster_full() -> IdeError {
+        IdeError::invalid(format!(
+            "a swarm runs at most {MAX_WORKERS} members at a time: remove members that are done first"
+        ))
+    }
+
     fn validate_members(&self, id: &str, adder: &str, members: &[NewMember]) -> IdeResult<()> {
         if members.is_empty() {
             return Err(IdeError::invalid("`members` is empty"));
@@ -1778,21 +1775,13 @@ impl AgentManager {
         let (worker_count, taken_names, policy, adder_info) = {
             let runs = self.swarms.runs.lock();
             let run = runs.get(id).ok_or_else(|| IdeError::not_found(format!("no swarm {id}")))?;
-            let taken: HashSet<String> = run
-                .swarm
-                .members
-                .iter()
-                .filter(|x| x.task.is_some() || !x.removed)
-                .map(|x| x.name.clone())
-                .collect();
-            let adder_info =
-                run.swarm.member(adder).map(|a| (a.provider.clone(), a.task.clone(), a.window.clone()));
+            let taken: HashSet<String> =
+                run.swarm.members.iter().filter(|x| x.task.is_some() || !x.removed).map(|x| x.name.clone()).collect();
+            let adder_info = run.swarm.member(adder).map(|a| (a.provider.clone(), a.task.clone(), a.window.clone()));
             (run.swarm.workers().count(), taken, run.swarm.policy.clone(), adder_info)
         };
         if worker_count + members.len() > MAX_WORKERS {
-            return Err(IdeError::invalid(format!(
-                "a swarm runs at most {MAX_WORKERS} members at a time: remove members that are done first"
-            )));
+            return Err(Self::roster_full());
         }
         let (adder_provider, adder_task, adder_window) = match adder_info {
             Some((p, t, w)) => (p, t, w),
@@ -1901,10 +1890,7 @@ impl AgentManager {
         let mut failures = Vec::new();
         let mut placed = Vec::new();
         for m in members {
-            match self
-                .add_member(id, &coordinator, &adder_task, parent.as_deref(), adder_window.as_deref(), m)
-                .await
-            {
+            match self.add_member(id, &coordinator, &adder_task, parent.as_deref(), adder_window.as_deref(), m).await {
                 Ok(at) => placed.push((m.name.clone(), at)),
                 Err(e) => failures.push(format!("{}: {}", m.name, e.message)),
             }
@@ -2002,10 +1988,7 @@ impl AgentManager {
         let mut want = self.resolve_machine(m.machine.as_deref())?;
         if target_win.is_some() {
             if want.as_deref().is_some_and(|w| w != LOCAL_HANDLE) {
-                return Err(IdeError::invalid(format!(
-                    "{}: `window` cannot be combined with remote machine",
-                    m.name
-                )));
+                return Err(IdeError::invalid(format!("{}: `window` cannot be combined with remote machine", m.name)));
             }
             want = Some(LOCAL_HANDLE.to_owned());
         }
@@ -2016,6 +1999,14 @@ impl AgentManager {
         {
             let mut runs = self.swarms.runs.lock();
             let run = runs.get_mut(id).ok_or_else(|| IdeError::not_found(format!("no swarm {id}")))?;
+            // Checked again: another add may have taken the name or the last place while this one
+            // looked for a machine.
+            if Self::name_taken(&run.swarm, &m.name) {
+                return Err(IdeError::invalid(format!("the swarm already has a member named {}", m.name)));
+            }
+            if run.swarm.workers().count() >= MAX_WORKERS {
+                return Err(Self::roster_full());
+            }
             let policy_model =
                 run.swarm.policy.as_ref().and_then(|p| p.rule_for(&provider)).and_then(|r| r.model.clone());
             run.swarm.members.retain(|x| !(x.name == m.name && x.task.is_none() && x.removed));
@@ -2104,22 +2095,23 @@ impl AgentManager {
                 Ok(())
             }
             Err(e) => {
-                // It never started: it leaves the roster, and the name can be used again.
-                run.swarm.members.retain(|m| m.name != name);
-                run.seen.remove(name);
                 let place = machine
                     .as_ref()
                     .map(|m| format!(" on {}", m.label))
                     .or_else(|| member.project_name.as_ref().map(|p| format!(" in window {p}")))
                     .unwrap_or_default();
-                self.post_locked(
-                    run,
-                    SYSTEM_AUTHOR,
-                    &format!("@{author} [error] {name} could not start{place}: {}", e.message),
-                );
+                self.drop_unstarted(run, name, &author, &format!("{place}: {}", e.message));
                 Err(e)
             }
         }
+    }
+
+    /// Member `name` never started: it leaves the roster, the name can be used again, and its boss
+    /// hears why.
+    fn drop_unstarted(&self, run: &mut Run, name: &str, boss: &str, why: &str) {
+        run.swarm.members.retain(|m| m.name != name);
+        run.seen.remove(name);
+        self.post_locked(run, SYSTEM_AUTHOR, &format!("@{boss} [error] {name} could not start{why}"));
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -2472,7 +2464,20 @@ impl AgentManager {
             };
             let local_mgr = target_mgr.as_deref().unwrap_or(self);
             let slots = self.slots_for(&member.provider, member.want.as_deref(), local_mgr).await;
-            let Ok(Some(slot)) = place(member.want.as_deref(), &slots) else { continue };
+            let slot = match place(member.want.as_deref(), &slots) {
+                Ok(Some(slot)) => slot,
+                Ok(None) => continue,
+                // Its machine was turned off, or its agent is gone: waiting would never end (#9571).
+                Err(why) => {
+                    let mut runs = self.swarms.runs.lock();
+                    if let Some(run) = runs.get_mut(id)
+                        && run.swarm.member(&member.name).is_some_and(|m| m.queued && !m.removed && m.task.is_none())
+                    {
+                        self.drop_unstarted(run, &member.name, member.boss(), &format!(": {why}"));
+                    }
+                    continue;
+                }
+            };
             let adder_info = {
                 let runs = self.swarms.runs.lock();
                 runs.get(id).and_then(|r| {
@@ -2620,7 +2625,9 @@ impl AgentManager {
         }
         .ok_or_else(|| IdeError::not_found(format!("no member {name}")))?;
         if member.window.is_some() {
-            return Err(IdeError::invalid(format!("{name} runs in another window and cannot be moved to another machine")));
+            return Err(IdeError::invalid(format!(
+                "{name} runs in another window and cannot be moved to another machine"
+            )));
         }
         let task_id = member.task.clone().ok_or_else(|| IdeError::invalid(format!("{name} has not started yet")))?;
         let want = self.resolve_machine(machine)?;
@@ -2640,6 +2647,18 @@ impl AgentManager {
             return Ok(());
         }
         let handle = self.task(&task_id)?;
+        // A move that can't happen leaves its turn alone: what it takes along is checked first.
+        if target.is_some() && member.workspace != SwarmWorkspace::Scratch {
+            if member.workspace == SwarmWorkspace::Shared && member.machine.is_none() {
+                return Err(IdeError::invalid(format!(
+                    "{name} works in {}'s folder, not on a branch of its own: it can't move to another machine",
+                    member.boss()
+                )));
+            }
+            if handle.state.lock().task.branch.is_none() {
+                return Err(IdeError::invalid(format!("{name} has no branch of its own to take along")));
+            }
+        }
         // Its turn ends first: a commit made after the pull below would stay behind there, or,
         // made on this computer, be dropped when its commits from the new machine come here.
         self.stop_turn_for_move(id, name, &task_id).await?;
@@ -2742,9 +2761,7 @@ impl AgentManager {
         if let Some(active) = self.is_active_seat(&seat, task_id) {
             return active;
         }
-        self.swarm_home(&seat.swarm_id)
-            .and_then(|home| home.is_active_seat(&seat, task_id))
-            .unwrap_or(false)
+        self.swarm_home(&seat.swarm_id).and_then(|home| home.is_active_seat(&seat, task_id)).unwrap_or(false)
     }
 
     /// Runs swarm tool `name` for task `task_id`. The text goes back to the agent.
@@ -2755,9 +2772,7 @@ impl AgentManager {
         if self.has_swarm(&seat.swarm_id) {
             return self.swarm_tool_for_seat(seat, task_id, name, args).await;
         }
-        let home = self
-            .swarm_home(&seat.swarm_id)
-            .ok_or_else(|| IdeError::not_found("the swarm no longer exists"))?;
+        let home = self.swarm_home(&seat.swarm_id).ok_or_else(|| IdeError::not_found("the swarm no longer exists"))?;
         home.swarm_tool_for_seat(seat, task_id, name, args).await
     }
 
@@ -2801,8 +2816,7 @@ impl AgentManager {
                         if contract.strict {
                             let mut details = result.warnings.clone();
                             if details.is_empty() && !result.missing_fields.is_empty() {
-                                details
-                                    .push(format!("missing required fields: {}", result.missing_fields.join(", ")));
+                                details.push(format!("missing required fields: {}", result.missing_fields.join(", ")));
                             }
                             return Err(IdeError::invalid(format!(
                                 "Return contract validation failed (strict mode): {}. Fix and repost.",
@@ -2904,8 +2918,7 @@ impl AgentManager {
                     "guide" => {
                         let (coordinator_id, member) = {
                             let runs = self.swarms.runs.lock();
-                            let run =
-                                runs.get(&id).ok_or_else(|| IdeError::not_found("the swarm no longer exists"))?;
+                            let run = runs.get(&id).ok_or_else(|| IdeError::not_found("the swarm no longer exists"))?;
                             let member =
                                 run.swarm.member(&me).cloned().ok_or_else(|| IdeError::not_found("no such member"))?;
                             (run.swarm.coordinator.clone(), member)
@@ -3184,32 +3197,38 @@ impl AgentManager {
             ));
         }
         if let Some((current_window, dispatcher)) = self.attached_dispatcher() {
-            let windows: Vec<_> = dispatcher
-                .list_windows(Some(&current_window))
-                .into_iter()
-                .filter(|w| w.trusted && !w.light)
-                .collect();
+            let windows: Vec<_> =
+                dispatcher.list_windows(Some(&current_window)).into_iter().filter(|w| w.trusted && !w.light).collect();
             if !windows.is_empty() {
                 lines.push(
                     "Open windows a member can run in (`window`, by label, project name, or root path):".to_owned(),
                 );
                 for w in windows {
                     let current = if w.current { " (current)" } else { "" };
-                    lines.push(format!(
-                        "- {} ({}; {}){current}",
-                        w.window,
-                        w.project_name,
-                        w.project_root.0.display()
-                    ));
+                    lines.push(format!("- {} ({}; {}){current}", w.window, w.project_name, w.project_root.0.display()));
                 }
             }
         }
         lines.join("\n")
     }
 
-    /// Drops the swarm a coordinator task held, with its board.
+    /// Drops the swarm a deleted coordinator task held, with its board, or takes a deleted
+    /// member off its swarm as [`Self::swarm_remove_member`] does.
     pub(crate) fn forget_swarm_of(&self, task: &AgentTask) {
-        let Some(seat) = task.swarm.as_deref().filter(|s| s.is_coordinator()) else { return };
+        let Some(seat) = task.swarm.as_deref() else { return };
+        if !seat.is_coordinator() {
+            let holds_seat = self
+                .swarms
+                .runs
+                .lock()
+                .get(&seat.swarm_id)
+                .and_then(|r| r.swarm.member(&seat.member))
+                .is_some_and(|m| !m.removed && m.task.as_deref() == Some(task.id.as_str()));
+            if holds_seat && let Err(e) = self.swarm_remove_member(&seat.swarm_id, &seat.member) {
+                tracing::debug!("taking deleted swarm member {} off: {e}", seat.member);
+            }
+            return;
+        }
         if self.swarms.runs.lock().remove(&seat.swarm_id).is_some() {
             let _ = std::fs::remove_dir_all(self.swarms.folder(&seat.swarm_id));
             self.shared.emit(crate::AgentEvent::SwarmRemoved { swarm: seat.swarm_id.clone() });
@@ -3664,7 +3683,15 @@ mod tests {
             members: vec![member("coordinator"), member("api")],
         };
         let text = fill_branch(
-            &member_preface(&swarm, "api", "claude", "coordinator", Some(BRANCH_PLACEHOLDER), SwarmWorkspace::Own, None),
+            &member_preface(
+                &swarm,
+                "api",
+                "claude",
+                "coordinator",
+                Some(BRANCH_PLACEHOLDER),
+                SwarmWorkspace::Own,
+                None,
+            ),
             Some("agent/api"),
         );
         assert!(text.contains("[ThoughtWorks swarm]"));

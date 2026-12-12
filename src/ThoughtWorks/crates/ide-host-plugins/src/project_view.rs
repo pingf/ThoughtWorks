@@ -29,10 +29,7 @@ pub(super) fn resolve_path(root: &Path, path: &str) -> Result<PathBuf, HostError
     };
     native_path(root)
         .or_else(|project_error| {
-            crate::workspace_member_roots(root)
-                .iter()
-                .find_map(|member| native_path(member).ok())
-                .ok_or(project_error)
+            crate::workspace_member_roots(root).iter().find_map(|member| native_path(member).ok()).ok_or(project_error)
         })
         .map_err(HostError::Invalid)
 }

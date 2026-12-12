@@ -1,7 +1,7 @@
 //! Persistent task files, lazy conversation history, and legacy session migration.
 
-use crate::*;
 use crate::conversation::{Conversation, SavedSubagent};
+use crate::*;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -250,7 +250,10 @@ pub(crate) enum HistorySource {
     None,
     #[allow(dead_code)]
     File(PathBuf),
-    Db { sessions: ide_store::sessions::SessionsRepo, task_id: String },
+    Db {
+        sessions: ide_store::sessions::SessionsRepo,
+        task_id: String,
+    },
 }
 
 /// A task's [`History`], read from DuckDB (or legacy file) the first time anything needs it:
@@ -406,7 +409,6 @@ impl Drop for DiscoveringModel<'_> {
     }
 }
 
-
 /// Commit each legacy source independently; malformed tasks remain available for repair.
 pub(crate) fn import_task_files(shared: &Shared) {
     for file in std::fs::read_dir(&shared.paths.store_dir).into_iter().flatten().flatten() {
@@ -457,4 +459,3 @@ pub(crate) fn upgrade_entry(entry: &mut Value) {
         e.entry("attachments").or_insert(json!([]));
     }
 }
-

@@ -144,6 +144,7 @@ pub fn run() {
     // Before the first window: one taskbar identity for every launch path.
     jump_list::set_app_id(&context.config().identifier);
     logging::init(&context.config().identifier);
+    ide_core::process::raise_open_file_limit();
     #[cfg(target_os = "linux")]
     linux_webkit::configure();
 
@@ -228,16 +229,14 @@ pub fn run() {
         commands::fs::fs_read_range_raw,
         commands::plugin::plugin_media_next
     ];
-    let invoke = Arc::new(move |request: tauri::ipc::Invoke| {
-        match request.message.command() {
-            "clipboard_image_raw"
-            | "clipboard_write_image_raw"
-            | "user_font_data"
-            | "fs_read_image_raw"
-            | "fs_read_range_raw"
-            | "plugin_media_next" => raw_invoke(request),
-            _ => typed_invoke(request),
-        }
+    let invoke = Arc::new(move |request: tauri::ipc::Invoke| match request.message.command() {
+        "clipboard_image_raw"
+        | "clipboard_write_image_raw"
+        | "user_font_data"
+        | "fs_read_image_raw"
+        | "fs_read_range_raw"
+        | "plugin_media_next" => raw_invoke(request),
+        _ => typed_invoke(request),
     });
     app.invoke_handler(move |request| {
         let webview = request.message.webview_ref();
@@ -569,6 +568,7 @@ fn dispatch_menu_action_with_source(app: &tauri::AppHandle, id: &str, from_key_e
 
 fn run_headless_scheduler(identifier: &str) -> i32 {
     logging::init(identifier);
+    ide_core::process::raise_open_file_limit();
     let _ = ide_host::shell_env::inherit_login_shell_path(identifier);
     let Ok(config_dir) = ide_host::data_dirs::config_dir(identifier) else { return 1 };
     let Ok(data_dir) = ide_host::data_dirs::data_dir(identifier) else { return 1 };

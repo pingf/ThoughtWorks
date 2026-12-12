@@ -78,15 +78,7 @@ pub(crate) fn connect_with_env(
         }
         on_stderr(line);
     });
-    let child = Peer::spawn_framed(
-        &spec.command,
-        &spec.args,
-        cwd,
-        &spawn_env,
-        bridge,
-        wrapped_stderr,
-        Framing::Lines,
-    )?;
+    let child = Peer::spawn_framed(&spec.command, &spec.args, cwd, &spawn_env, bridge, wrapped_stderr, Framing::Lines)?;
     let _ = shim.child.set(child.clone());
     let peer = crate::native::serve(shim.clone(), client);
     let watcher = shim.clone();
@@ -149,11 +141,7 @@ pub(crate) async fn auth_status(spec: &ProviderSpec, cwd: &Path) -> IdeResult<Ag
 
     // Return cached quota immediately without blocking auth_status on `agy --print /usage`.
     // Callers can kick off `refresh_quota_auto` asynchronously in the background.
-    let limits = if authenticated {
-        quota::cached_limits(&resolved.command, &resolved.env)
-    } else {
-        Vec::new()
-    };
+    let limits = if authenticated { quota::cached_limits(&resolved.command, &resolved.env) } else { Vec::new() };
 
     Ok(AgentAuthStatus {
         provider: resolved.id,
@@ -239,9 +227,7 @@ pub(crate) async fn refresh_quota(spec: &ProviderSpec, cwd: &Path) -> IdeResult<
             .await
             .map_err(|e| IdeError::internal(e.to_string()))?
     };
-    quota::fetch_quota_manual(&resolved.command, &resolved.env, &cwd)
-        .await
-        .map_err(IdeError::internal)
+    quota::fetch_quota_manual(&resolved.command, &resolved.env, &cwd).await.map_err(IdeError::internal)
 }
 
 /// Background automatic quota refresh: respects cache TTL, in-flight dedup, and circuit-breaker
@@ -328,9 +314,7 @@ impl AntigravityShim {
         self.live_env.as_ref().map(|lookup| lookup()).unwrap_or_else(|| self.env.clone())
     }
     fn child(&self) -> Result<&Peer, (i64, String, Option<Value>)> {
-        self.child
-            .get()
-            .ok_or_else(|| (codes::INTERNAL_ERROR, "Antigravity process not attached".to_owned(), None))
+        self.child.get().ok_or_else(|| (codes::INTERNAL_ERROR, "Antigravity process not attached".to_owned(), None))
     }
 
     fn is_allow_all(&self, session_id: &str) -> bool {
@@ -347,11 +331,8 @@ impl AntigravityShim {
     fn decorate_config_options(&self, session_id: &str, options: &mut Vec<Value>) {
         // Remember upstream options (excluding our synthetic entry) so toggling `allow_all`
         // can return the complete, up-to-date `configOptions` list immediately.
-        let upstream: Vec<Value> = options
-            .iter()
-            .filter(|o| o.get("id").and_then(Value::as_str) != Some(ALLOW_ALL_ID))
-            .cloned()
-            .collect();
+        let upstream: Vec<Value> =
+            options.iter().filter(|o| o.get("id").and_then(Value::as_str) != Some(ALLOW_ALL_ID)).cloned().collect();
         self.last_config_options.lock().insert(session_id.to_owned(), upstream);
         inject_allow_all_option(options, self.is_allow_all(session_id));
     }
@@ -411,8 +392,7 @@ impl Handler for AntigravityShim {
     }
 
     fn on_request_with_data(&self, method: &str, params: Value) -> Result<Value, (i64, String, Option<Value>)> {
-        if method == "session/set_config_option"
-            && params.get("configId").and_then(Value::as_str) == Some(ALLOW_ALL_ID)
+        if method == "session/set_config_option" && params.get("configId").and_then(Value::as_str) == Some(ALLOW_ALL_ID)
         {
             let sid = params.get("sessionId").and_then(Value::as_str).unwrap_or_default();
             let val = params.get("value").and_then(Value::as_str).unwrap_or("off");
@@ -497,10 +477,7 @@ pub(crate) fn pick_allow_option_id(params: &Value) -> Option<String> {
     let chosen = arr
         .iter()
         .find(|o| o.get("kind").and_then(Value::as_str) == Some("allow_always"))
-        .or_else(|| {
-            arr.iter()
-                .find(|o| o.get("kind").and_then(Value::as_str).is_some_and(|k| k.starts_with("allow")))
-        })
+        .or_else(|| arr.iter().find(|o| o.get("kind").and_then(Value::as_str).is_some_and(|k| k.starts_with("allow"))))
         .or_else(|| arr.first())?;
     chosen.get("optionId").and_then(Value::as_str).map(str::to_owned)
 }

@@ -880,7 +880,8 @@ pub async fn remote_connect(
         path.trim().to_owned()
     };
     progress(RemoteStage::Opening, None);
-    let call = Invoke { window: SERVER_WINDOW.into(), cmd: "open_project".into(), args: serde_json::json!({ "path": root }) };
+    let call =
+        Invoke { window: SERVER_WINDOW.into(), cmd: "open_project".into(), args: serde_json::json!({ "path": root }) };
     let project: ide_host::ops::project::ProjectInfo =
         peer.request("invoke", call, None).await.map_err(ide_host::rpc::error_from_reply)?;
     // As the server resolved it (symlinks, a trailing `/`): the frontend compares it with the project's.
@@ -924,6 +925,9 @@ pub async fn remote_connect(
     crate::mobile::remote_connected(window.app_handle(), &connection);
     state.host.close_project(&label);
     state.host.mcp_reports.set_remote(&label, std::path::PathBuf::from(&connection.root));
+    if let Err(error) = crate::window_groups::ensure_merged_into_existing(window.app_handle(), &label) {
+        tracing::warn!(%error, "cannot merge remote project window into existing window");
+    }
     crate::window_groups::notify_changed(window.app_handle());
     let weak = Arc::downgrade(&connection);
     let peer = connection.peer.clone();

@@ -241,17 +241,13 @@ pub(super) async fn search(
             window_by_key.insert(pk, (w.window.clone(), w.current));
         }
 
-        let live_tasks = dispatcher
-            .list_tasks(None, Some(&current_window), true, None, None, true)
-            .unwrap_or_default();
+        let live_tasks = dispatcher.list_tasks(None, Some(&current_window), true, None, None, true).unwrap_or_default();
         let mut live_by_key: HashMap<(String, String), (String, AgentStatus, Option<String>, f64)> = HashMap::new();
         for dt in live_tasks {
             let canonical = dunce::canonicalize(&dt.project_root.0).unwrap_or_else(|_| dt.project_root.0.clone());
             let pk = ide_store::project_key(&canonical);
-            live_by_key.insert(
-                (pk, dt.task.id.clone()),
-                (dt.task.title, dt.task.status, dt.task.model, dt.task.updated_ms),
-            );
+            live_by_key
+                .insert((pk, dt.task.id.clone()), (dt.task.title, dt.task.status, dt.task.model, dt.task.updated_ms));
         }
 
         let mut out = Vec::with_capacity(raw_hits.len());
@@ -265,7 +261,9 @@ pub(super) async fn search(
                 None => (None, current_project_key.as_deref() == Some(hit.project_key.as_str())),
             };
             let (title, status, model, updated_ms) = match live {
-                Some((t, st, m, upd)) => (t.clone(), live_status_str(*st).to_owned(), m.clone(), (*upd).max(hit.updated_ms)),
+                Some((t, st, m, upd)) => {
+                    (t.clone(), live_status_str(*st).to_owned(), m.clone(), (*upd).max(hit.updated_ms))
+                }
                 None => (hit.title, hit.status, hit.model, hit.updated_ms),
             };
             out.push(AgentContextHit {
@@ -339,11 +337,8 @@ pub(super) async fn match_conversation(
     if trimmed.is_empty() || items.is_empty() {
         return Ok(ConversationVectorResult { engine: "local".to_owned(), model: None, hits: Vec::new() });
     }
-    let items: Vec<ConversationVectorItem> = items
-        .into_iter()
-        .filter(|it| !it.text.trim().is_empty())
-        .take(MAX_VECTOR_ITEMS)
-        .collect();
+    let items: Vec<ConversationVectorItem> =
+        items.into_iter().filter(|it| !it.text.trim().is_empty()).take(MAX_VECTOR_ITEMS).collect();
     if items.is_empty() {
         return Ok(ConversationVectorResult { engine: "local".to_owned(), model: None, hits: Vec::new() });
     }
@@ -415,17 +410,10 @@ fn score_neural_conversation(
         let raw = cosine_similarity(query_vec, vec);
         let (overlap_ratio, matched_terms) = term_overlap(&q_terms, &item.text);
         // Neural cosine for relevant pairs typically sits in 0.30..0.90; calibrate smoothly to 0..1.
-        let calibrated = if raw <= 0.22 {
-            0.0
-        } else {
-            ((raw - 0.22) / 0.68).clamp(0.0, 1.0)
-        };
+        let calibrated = if raw <= 0.22 { 0.0 } else { ((raw - 0.22) / 0.68).clamp(0.0, 1.0) };
         let blended = (calibrated * 0.88 + overlap_ratio * 0.12).clamp(0.0, 0.99);
-        let final_score = if item.text.to_lowercase().contains(&query.to_lowercase()) {
-            blended.max(0.86)
-        } else {
-            blended
-        };
+        let final_score =
+            if item.text.to_lowercase().contains(&query.to_lowercase()) { blended.max(0.86) } else { blended };
         if final_score >= 0.30 {
             hits.push(ConversationVectorHit {
                 row_index: item.row_index,
@@ -623,12 +611,11 @@ mod tests {
         let items = vec![
             ConversationVectorItem {
                 row_index: 1,
-                text: format!("{long_padding}\nFixed WebKit CSS.highlights repaint bug in FindBar when stepping across folded blocks.\n{long_padding}"),
+                text: format!(
+                    "{long_padding}\nFixed WebKit CSS.highlights repaint bug in FindBar when stepping across folded blocks.\n{long_padding}"
+                ),
             },
-            ConversationVectorItem {
-                row_index: 3,
-                text: "Changed font family for terminal window.".to_owned(),
-            },
+            ConversationVectorItem { row_index: 3, text: "Changed font family for terminal window.".to_owned() },
         ];
         let hits = score_local_conversation("WebKit CSS highlights FindBar folded", &items);
         assert!(!hits.is_empty());

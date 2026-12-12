@@ -140,13 +140,7 @@ mod platform {
 
     pub(super) fn acquire(reason: &str) -> Option<Hold> {
         let child = Command::new("systemd-inhibit")
-            .args([
-                "--what=idle",
-                "--who=ThoughtWorks",
-                &format!("--why={reason}"),
-                "--mode=block",
-                "cat",
-            ])
+            .args(["--what=idle", "--who=ThoughtWorks", &format!("--why={reason}"), "--mode=block", "cat"])
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::null())

@@ -1,7 +1,7 @@
 //! ACP `Client` RPC handler, prompt encoding, MCP stdio helpers, and timeline event streaming.
 
-use crate::*;
 use crate::conversation::Session;
+use crate::*;
 use ide_core::{IdeError, IdeResult};
 use ide_jsonrpc::{Handler, RpcError, codes};
 use parking_lot::Mutex;
@@ -260,7 +260,6 @@ pub(crate) fn embeddable(path: &Path) -> Option<String> {
     String::from_utf8(std::fs::read(path).ok()?).ok()
 }
 
-
 pub(crate) enum NetworkWaitOutcome {
     Recovered { forced: bool },
     Expired,
@@ -391,8 +390,7 @@ pub(crate) fn cursor_error_line(text: &str) -> Option<&str> {
 /// server-side context cache or routing entity drops during a long turn.
 pub(crate) fn is_antigravity_entity_not_found(message: &str) -> bool {
     let lower = message.to_ascii_lowercase();
-    lower.contains("requested entity was not found")
-        && (lower.contains("not_found") || lower.contains("404"))
+    lower.contains("requested entity was not found") && (lower.contains("not_found") || lower.contains("404"))
 }
 
 /// Whether the conversation already contains substantive agent output (text, thought, plan,
@@ -479,6 +477,11 @@ pub(crate) fn continuation_prompt_for(reason: InterruptionReason) -> AgentPrompt
     }
 }
 
+pub(crate) fn is_usage_limit_text(text: &str) -> bool {
+    let m = text.to_lowercase();
+    ["usage limit", "rate limit", "rate_limit", "quota", "too many requests", "429"].iter().any(|k| m.contains(k))
+}
+
 /// Whether `e` reports a usage or rate limit, and when it resets: as native agents report
 /// it (`data.thoughtworks.usageLimit.resetsAtMs`), or as ACP agents word it.
 pub(crate) fn usage_limit(e: &RpcError) -> Option<Option<f64>> {
@@ -486,11 +489,7 @@ pub(crate) fn usage_limit(e: &RpcError) -> Option<Option<f64>> {
     if let Some(limit) = data.as_ref().and_then(|d| d.pointer("/thoughtworks/usageLimit")) {
         return Some(limit.get("resetsAtMs").and_then(Value::as_f64));
     }
-    let m = message.to_lowercase();
-    ["usage limit", "rate limit", "rate_limit", "quota", "too many requests", "429"]
-        .iter()
-        .any(|k| m.contains(k))
-        .then_some(None)
+    is_usage_limit_text(message).then_some(None)
 }
 
 /// An error's message with the detail ACP agents put in `data` (`{"details": …}` or a string):
@@ -779,7 +778,10 @@ pub(crate) fn git_enabled(shared: &Shared) -> bool {
 
 /// [`blocking`] for work that runs git: the repositories it opens run the project's git.
 /// Fails without running it while Git integration is off.
-pub(crate) async fn vcs<T: Send + 'static>(shared: &Shared, f: impl FnOnce() -> IdeResult<T> + Send + 'static) -> IdeResult<T> {
+pub(crate) async fn vcs<T: Send + 'static>(
+    shared: &Shared,
+    f: impl FnOnce() -> IdeResult<T> + Send + 'static,
+) -> IdeResult<T> {
     if !git_enabled(shared) {
         return Err(IdeError::unavailable("Git integration is disabled"));
     }
@@ -799,7 +801,6 @@ pub(crate) async fn read_changes<T: Send + 'static>(
     })
     .await
 }
-
 
 /// The name agents know the built-in server by (its tools are `mcp__ThoughtWorks__…` in Claude Code).
 pub(crate) const BUILTIN_SERVER: &str = "ThoughtWorks";

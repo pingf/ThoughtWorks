@@ -21,10 +21,10 @@
 //! are still imported once on first access if present.
 
 use ide_core::{IdeError, IdeResult};
+use ide_store::memory::{AgentMemoryRow, MemoryRepo, ScoredMemoryRow, TIER_L1, TIER_L2, TIER_L3, normalize_tier};
 pub use ide_store::memory::{
     GLOBAL_PROJECT_KEY, MemoryLineageRef, MemoryQueryIntent, MemorySourceRef, MemoryTierStats, classify_query_intent,
 };
-use ide_store::memory::{AgentMemoryRow, MemoryRepo, ScoredMemoryRow, TIER_L1, TIER_L2, TIER_L3, normalize_tier};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::path::{Path, PathBuf};
@@ -53,9 +53,7 @@ impl MemoryTier {
             "l1" | "1" | "surface" | "episodic" => Ok(Self::L1),
             "l2" | "2" | "mid" | "middle" | "pattern" => Ok(Self::L2),
             "l3" | "3" | "deep" | "principle" => Ok(Self::L3),
-            other => Err(IdeError::invalid(format!(
-                "invalid memory tier `{other}`: expected `l1`, `l2`, or `l3`"
-            ))),
+            other => Err(IdeError::invalid(format!("invalid memory tier `{other}`: expected `l1`, `l2`, or `l3`"))),
         }
     }
 
@@ -100,9 +98,7 @@ impl MemoryOrigin {
         match raw.trim().to_ascii_lowercase().as_str() {
             "manual" | "human" | "user" => Ok(Self::Manual),
             "auto" | "agent" | "automatic" => Ok(Self::Auto),
-            other => Err(IdeError::invalid(format!(
-                "invalid memory origin `{other}`: expected `manual` or `auto`"
-            ))),
+            other => Err(IdeError::invalid(format!("invalid memory origin `{other}`: expected `manual` or `auto`"))),
         }
     }
 
@@ -269,11 +265,7 @@ struct ProjectIdentity {
 
 impl ProjectIdentity {
     fn global() -> Self {
-        Self {
-            key: GLOBAL_PROJECT_KEY.to_owned(),
-            name: GLOBAL_PROJECT_NAME.to_owned(),
-            root: String::new(),
-        }
+        Self { key: GLOBAL_PROJECT_KEY.to_owned(), name: GLOBAL_PROJECT_NAME.to_owned(), root: String::new() }
     }
 
     fn for_path(cwd: &Path) -> Self {
@@ -283,11 +275,7 @@ impl ProjectIdentity {
             .map(|n| n.to_string_lossy().into_owned())
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| canonical.to_string_lossy().into_owned());
-        Self {
-            key: ide_store::project_key(&canonical),
-            name,
-            root: canonical.to_string_lossy().into_owned(),
-        }
+        Self { key: ide_store::project_key(&canonical), name, root: canonical.to_string_lossy().into_owned() }
     }
 
     fn resolve_target(repo: &MemoryRepo, cwd: &Path, target: Option<&str>) -> Self {
@@ -313,11 +301,7 @@ impl ProjectIdentity {
                     root: first.project_root.clone(),
                 };
             }
-            return Self {
-                key: raw.to_owned(),
-                name: raw.to_owned(),
-                root: String::new(),
-            };
+            return Self { key: raw.to_owned(), name: raw.to_owned(), root: String::new() };
         }
         Self::for_path(Path::new(raw))
     }
@@ -364,9 +348,8 @@ impl MemoryStore {
     fn import_legacy_if_needed(&self) {
         let tw_dir = self.cwd.join(".thoughtworks");
         let candidates = [tw_dir.join("memory.json"), tw_dir.join("thought-agent").join("memory.json")];
-        let Some((path, raw)) = candidates
-            .into_iter()
-            .find_map(|p| std::fs::read_to_string(&p).ok().map(|raw| (p, raw)))
+        let Some((path, raw)) =
+            candidates.into_iter().find_map(|p| std::fs::read_to_string(&p).ok().map(|raw| (p, raw)))
         else {
             return;
         };
@@ -426,16 +409,7 @@ impl MemoryStore {
         origin: MemoryOrigin,
         author: &str,
     ) -> IdeResult<ThoughtMemoryItem> {
-        self.save_tiered(
-            target_project,
-            key,
-            content,
-            tags,
-            previous_key,
-            origin,
-            author,
-            MemorySaveMeta::default(),
-        )
+        self.save_tiered(target_project, key, content, tags, previous_key, origin, author, MemorySaveMeta::default())
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -464,20 +438,9 @@ impl MemoryStore {
             MemoryTier::L2 => 0.80,
             MemoryTier::L1 => 0.75,
         };
-        let confidence = meta
-            .confidence
-            .filter(|c| c.is_finite())
-            .map(|c| c.clamp(0.05, 1.0))
-            .unwrap_or(default_conf);
-        let inferred_evidence = meta
-            .parent_refs
-            .len()
-            .max(meta.source_refs.len())
-            .max(1) as i32;
-        let evidence_count = meta
-            .evidence_count
-            .map(|n| n.max(1) as i32)
-            .unwrap_or(inferred_evidence);
+        let confidence = meta.confidence.filter(|c| c.is_finite()).map(|c| c.clamp(0.05, 1.0)).unwrap_or(default_conf);
+        let inferred_evidence = meta.parent_refs.len().max(meta.source_refs.len()).max(1) as i32;
+        let evidence_count = meta.evidence_count.map(|n| n.max(1) as i32).unwrap_or(inferred_evidence);
         let now = now_ms();
         let row = AgentMemoryRow {
             project_key: target.key.clone(),
@@ -521,9 +484,7 @@ impl MemoryStore {
                 }
             })
             .unwrap_or_else(|| self.current_project.key.clone());
-        self.repo
-            .delete(&pk, key)
-            .map_err(|e| IdeError::internal(format!("failed to delete ThoughtWorks memory: {e}")))
+        self.repo.delete(&pk, key).map_err(|e| IdeError::internal(format!("failed to delete ThoughtWorks memory: {e}")))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -630,13 +591,8 @@ impl MemoryStore {
                 line.push_str(&format!(" _(Boundary: {})_", item.generalizability.trim()));
             }
             if !item.source_refs.is_empty() {
-                let titles: Vec<&str> = item
-                    .source_refs
-                    .iter()
-                    .take(2)
-                    .map(|s| s.title.as_str())
-                    .filter(|s| !s.is_empty())
-                    .collect();
+                let titles: Vec<&str> =
+                    item.source_refs.iter().take(2).map(|s| s.title.as_str()).filter(|s| !s.is_empty()).collect();
                 if !titles.is_empty() {
                     line.push_str(&format!(" [Sources: {}]", titles.join("; ")));
                 }

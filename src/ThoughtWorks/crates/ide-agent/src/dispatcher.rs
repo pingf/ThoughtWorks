@@ -392,12 +392,8 @@ impl AgentDispatcher {
         }
 
         // 3. Unique case-insensitive project name match.
-        let name_matches: Vec<usize> = live
-            .iter()
-            .enumerate()
-            .filter(|(_, w)| w.project_name.eq_ignore_ascii_case(sel))
-            .map(|(i, _)| i)
-            .collect();
+        let name_matches: Vec<usize> =
+            live.iter().enumerate().filter(|(_, w)| w.project_name.eq_ignore_ascii_case(sel)).map(|(i, _)| i).collect();
         if name_matches.len() == 1 {
             return Ok(live.into_iter().nth(name_matches[0]).unwrap());
         }
@@ -412,12 +408,8 @@ impl AgentDispatcher {
             )));
         }
 
-        let available: Vec<String> =
-            live.iter().map(|w| format!("`{}` ({})", w.window, w.project_name)).collect();
-        Err(IdeError::not_found(format!(
-            "window `{sel}` not found; open windows: {}",
-            available.join(", ")
-        )))
+        let available: Vec<String> = live.iter().map(|w| format!("`{}` ({})", w.window, w.project_name)).collect();
+        Err(IdeError::not_found(format!("window `{sel}` not found; open windows: {}", available.join(", "))))
     }
 
     /// Resolves `task_id`, checking `window_hint` if given, otherwise checking `default_window`
@@ -434,17 +426,12 @@ impl AgentDispatcher {
         }
         if let Some(hint) = window_hint.map(str::trim).filter(|s| !s.is_empty()) {
             let win = self.resolve_window(Some(hint), default_window)?;
-            let task = win
-                .manager
-                .list_tasks()
-                .into_iter()
-                .find(|t| t.id == task_id)
-                .ok_or_else(|| {
-                    IdeError::not_found(format!(
-                        "agent task `{task_id}` not found in window `{}` ({})",
-                        win.window, win.project_name
-                    ))
-                })?;
+            let task = win.manager.list_tasks().into_iter().find(|t| t.id == task_id).ok_or_else(|| {
+                IdeError::not_found(format!(
+                    "agent task `{task_id}` not found in window `{}` ({})",
+                    win.window, win.project_name
+                ))
+            })?;
             return Ok((win, task));
         }
 
@@ -506,11 +493,8 @@ impl AgentDispatcher {
     ) -> IdeResult<Vec<DispatchedTask>> {
         let raw_window = window.map(str::trim).filter(|s| !s.is_empty());
         let query_all = matches!(raw_window, Some("all" | "*")) || (raw_window.is_none() && all_windows);
-        let targets = if query_all {
-            self.live_windows()
-        } else {
-            vec![self.resolve_window(raw_window, default_window)?]
-        };
+        let targets =
+            if query_all { self.live_windows() } else { vec![self.resolve_window(raw_window, default_window)?] };
 
         let mut out = Vec::new();
         for win in targets {
@@ -593,7 +577,8 @@ impl AgentDispatcher {
         let preview = truncate_chars(req.prompt.text.trim(), 160);
         let task = win.manager.create(req).await?;
         let snapshot = win.snapshot(default_window);
-        let source_project = from_window.and_then(|w| self.resolve_window(Some(w), None).ok().map(|rw| rw.project_name));
+        let source_project =
+            from_window.and_then(|w| self.resolve_window(Some(w), None).ok().map(|rw| rw.project_name));
         self.record_log(DispatchLogEntry {
             id: uuid::Uuid::new_v4().to_string(),
             kind: DispatchAction::Spawn,
@@ -629,7 +614,8 @@ impl AgentDispatcher {
         win.manager.prompt(&task.id, prompt, now).await?;
         let updated = win.manager.list_tasks().into_iter().find(|t| t.id == task.id).unwrap_or(task);
         let snapshot = win.snapshot(default_window);
-        let source_project = from_window.and_then(|w| self.resolve_window(Some(w), None).ok().map(|rw| rw.project_name));
+        let source_project =
+            from_window.and_then(|w| self.resolve_window(Some(w), None).ok().map(|rw| rw.project_name));
         self.record_log(DispatchLogEntry {
             id: uuid::Uuid::new_v4().to_string(),
             kind: DispatchAction::Dispatch,
@@ -678,21 +664,11 @@ impl AgentDispatcher {
                 .filter(|s| !s.is_empty())
                 .map(str::to_owned)
                 .unwrap_or_else(|| format!("{} ({})", st.title, st.provider));
-            let qualified = if sw.window != target_win.window {
-                format!("[{}] {base}", sw.project_name)
-            } else {
-                base
-            };
+            let qualified = if sw.window != target_win.window { format!("[{}] {base}", sw.project_name) } else { base };
             (Some(sw.window), Some(sw.project_name), Some(st.id), qualified)
         } else {
-            let sw = from_window
-                .or(default_window)
-                .and_then(|w| self.resolve_window(Some(w), None).ok());
-            let base = from_name
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .unwrap_or("ThoughtWorker")
-                .to_owned();
+            let sw = from_window.or(default_window).and_then(|w| self.resolve_window(Some(w), None).ok());
+            let base = from_name.map(str::trim).filter(|s| !s.is_empty()).unwrap_or("ThoughtWorker").to_owned();
             let qualified = match &sw {
                 Some(w) if w.window != target_win.window => format!("[{}] {base}", w.project_name),
                 _ => base,
@@ -703,12 +679,8 @@ impl AgentDispatcher {
         let text = format!("[Message from {sender_label}]\n{message}");
         let prompt = AgentPrompt { text, ..Default::default() };
         target_win.manager.prompt(&target_task.id, prompt, now).await?;
-        let updated = target_win
-            .manager
-            .list_tasks()
-            .into_iter()
-            .find(|t| t.id == target_task.id)
-            .unwrap_or(target_task);
+        let updated =
+            target_win.manager.list_tasks().into_iter().find(|t| t.id == target_task.id).unwrap_or(target_task);
 
         let entry = DispatchLogEntry {
             id: uuid::Uuid::new_v4().to_string(),
@@ -743,7 +715,8 @@ impl AgentDispatcher {
             win.manager.archive(&task.id)?;
         }
         let updated = win.manager.list_tasks().into_iter().find(|t| t.id == task.id).unwrap_or(task);
-        let source_project = from_window.and_then(|w| self.resolve_window(Some(w), None).ok().map(|rw| rw.project_name));
+        let source_project =
+            from_window.and_then(|w| self.resolve_window(Some(w), None).ok().map(|rw| rw.project_name));
         self.record_log(DispatchLogEntry {
             id: uuid::Uuid::new_v4().to_string(),
             kind: DispatchAction::Stop,
@@ -845,10 +818,7 @@ impl AgentDispatcher {
             }
         }
 
-        resolved
-            .into_iter()
-            .map(|item| item.map(|(task_id, win)| snapshot_of(win, &task_id)))
-            .collect()
+        resolved.into_iter().map(|item| item.map(|(task_id, win)| snapshot_of(win, &task_id))).collect()
     }
 
     /// Formats an `<open_windows>` topology section for ThoughtWorker's system prompt when
@@ -970,11 +940,7 @@ mod tests {
                 "initialize" => Ok(json!({ "protocolVersion": 1 })),
                 "session/new" => Ok(json!({ "sessionId": "s-1" })),
                 "session/prompt" => {
-                    let text = params
-                        .pointer("/prompt/0/text")
-                        .and_then(Value::as_str)
-                        .unwrap_or("")
-                        .to_owned();
+                    let text = params.pointer("/prompt/0/text").and_then(Value::as_str).unwrap_or("").to_owned();
                     self.prompts.lock().unwrap().push(text.clone());
                     if let Some(peer) = self.peer.lock().unwrap().clone() {
                         let reply = format!("[{}] echo: {text}", self.prefix);
@@ -1002,11 +968,8 @@ mod tests {
         let prompts_cb = prompts.clone();
         let prefix = prefix.to_owned();
         let connector: crate::Connector = Arc::new(move |_spec, _cwd, client, _stderr| {
-            let agent = Arc::new(EchoAgent {
-                prefix: prefix.clone(),
-                peer: StdMutex::new(None),
-                prompts: prompts_cb.clone(),
-            });
+            let agent =
+                Arc::new(EchoAgent { prefix: prefix.clone(), peer: StdMutex::new(None), prompts: prompts_cb.clone() });
             Ok(crate::native::serve(agent, client))
         });
         let paths = AgentPaths {
@@ -1060,10 +1023,8 @@ mod tests {
             prompt: AgentPrompt { text: "Check /api/users schema".into(), ..Default::default() },
             ..Default::default()
         };
-        let (target_win, be_task) = dispatcher
-            .spawn(Some("backend"), Some("main"), Some("main"), Some("ThoughtWorker"), req)
-            .await
-            .unwrap();
+        let (target_win, be_task) =
+            dispatcher.spawn(Some("backend"), Some("main"), Some("main"), Some("ThoughtWorker"), req).await.unwrap();
         assert_eq!(target_win.window, "project-2");
 
         // 4. Wait for the cross-window task to finish (auto-resolved without specifying window).
@@ -1207,8 +1168,7 @@ mod tests {
         assert!(dispatcher.swarm_home("nonexistent-swarm").is_none());
 
         // `swarm{action:"agents"}` lists trusted, non-light open windows only.
-        let agents_text =
-            fe_mgr.swarm_tool(&coord.id, "swarm", json!({ "action": "agents" })).await.unwrap();
+        let agents_text = fe_mgr.swarm_tool(&coord.id, "swarm", json!({ "action": "agents" })).await.unwrap();
         assert!(agents_text.contains("main (frontend;"), "{agents_text}");
         assert!(agents_text.contains("win-be (backend;"), "{agents_text}");
         assert!(!agents_text.contains("win-light"), "light window must be hidden: {agents_text}");
@@ -1268,11 +1228,13 @@ mod tests {
         let api_task = be_mgr.list_tasks().into_iter().find(|t| t.id == api_task_id).expect("task in be_mgr");
         assert_eq!(api_task.cwd.0, be_root);
         assert_eq!(api_task.swarm.as_deref().map(|s| s.swarm_id.as_str()), Some(swarm_id.as_str()));
-        let notes_task = be_mgr.list_tasks().into_iter().find(|t| t.id == notes_task_id).expect("scratch task in be_mgr");
+        let notes_task =
+            be_mgr.list_tasks().into_iter().find(|t| t.id == notes_task_id).expect("scratch task in be_mgr");
         assert!(notes_task.cwd.0.starts_with(base.join("store-be").join("scratch")));
 
         // Wait for initial turns to finish so we can test routing and waking.
-        let waited = dispatcher.wait_for_task(&api_task_id, Some("win-be"), Some("main"), Some(10), None).await.unwrap();
+        let waited =
+            dispatcher.wait_for_task(&api_task_id, Some("win-be"), Some("main"), Some(10), None).await.unwrap();
         assert!(waited.completed);
 
         // `active_swarm_member` and `swarm_tool` called on window B route to home manager (`fe_mgr`).

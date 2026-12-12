@@ -98,15 +98,10 @@ impl AgentReturnContract {
 
     /// Cleans whitespace and empty entries before persisting.
     pub fn normalized(&self) -> Self {
-        let required_fields = self
-            .required_fields
-            .iter()
-            .map(|f| f.trim().to_owned())
-            .filter(|f| !f.is_empty())
-            .collect();
+        let required_fields =
+            self.required_fields.iter().map(|f| f.trim().to_owned()).filter(|f| !f.is_empty()).collect();
         let schema = self.schema.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
-        let instructions =
-            self.instructions.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
+        let instructions = self.instructions.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
         let max_chars = self.max_chars.filter(|&n| n > 0);
         Self { format: self.format, required_fields, schema, max_chars, instructions, strict: self.strict }
     }
@@ -121,13 +116,17 @@ impl AgentReturnContract {
         match self.format {
             ReturnFormat::Freeform => {}
             ReturnFormat::Json => {
-                lines.push("- Format: Return a valid JSON object (wrapped in a ```json fenced block or raw JSON).".to_owned());
+                lines.push(
+                    "- Format: Return a valid JSON object (wrapped in a ```json fenced block or raw JSON).".to_owned(),
+                );
             }
             ReturnFormat::MarkdownSections => {
                 lines.push("- Format: Structure your final answer using Markdown `## <Section>` headings.".to_owned());
             }
             ReturnFormat::SummaryOnly => {
-                lines.push("- Format: Return ONLY a concise executive summary (no verbose logs or preamble).".to_owned());
+                lines.push(
+                    "- Format: Return ONLY a concise executive summary (no verbose logs or preamble).".to_owned(),
+                );
             }
         }
         if !self.required_fields.is_empty() {
@@ -147,7 +146,10 @@ impl AgentReturnContract {
             lines.push(format!("- Additional constraints: {}", extra.trim()));
         }
         if self.strict {
-            lines.push("- Strict mode is enabled: responses missing required fields or invalid format will be rejected.".to_owned());
+            lines.push(
+                "- Strict mode is enabled: responses missing required fields or invalid format will be rejected."
+                    .to_owned(),
+            );
         }
         lines.push("</return_contract>".to_owned());
         lines.join("\n")
@@ -230,14 +232,7 @@ impl AgentReturnContract {
 
         (
             effective,
-            ReturnValidationResult {
-                valid,
-                format: self.format,
-                missing_fields,
-                truncated,
-                warnings,
-                extracted_json,
-            },
+            ReturnValidationResult { valid, format: self.format, missing_fields, truncated, warnings, extracted_json },
         )
     }
 }
@@ -289,11 +284,8 @@ impl ThoughtDispatchPolicy {
             if pid.is_empty() || pid == crate::thought_agent::PROVIDER_ID || !seen.insert(pid.to_owned()) {
                 continue;
             }
-            let return_contract = rule
-                .return_contract
-                .as_ref()
-                .map(AgentReturnContract::normalized)
-                .filter(|c| !c.is_empty());
+            let return_contract =
+                rule.return_contract.as_ref().map(AgentReturnContract::normalized).filter(|c| !c.is_empty());
             agents.push(DispatchableAgentRule {
                 provider_id: pid.to_owned(),
                 enabled: rule.enabled,
@@ -303,11 +295,8 @@ impl ThoughtDispatchPolicy {
                 return_contract,
             });
         }
-        let default_return_contract = self
-            .default_return_contract
-            .as_ref()
-            .map(AgentReturnContract::normalized)
-            .filter(|c| !c.is_empty());
+        let default_return_contract =
+            self.default_return_contract.as_ref().map(AgentReturnContract::normalized).filter(|c| !c.is_empty());
         Self { agents, default_return_contract, require_plan_approval: self.require_plan_approval }
     }
 
@@ -843,9 +832,7 @@ pub fn build_and_validate_graph(
                 .as_deref()
                 .ok_or_else(|| IdeError::invalid(format!("agent node `{id}` requires a `provider`")))?;
             if pid == crate::thought_agent::PROVIDER_ID {
-                return Err(IdeError::invalid(format!(
-                    "agent node `{id}` cannot recursively dispatch `{pid}`"
-                )));
+                return Err(IdeError::invalid(format!("agent node `{id}` cannot recursively dispatch `{pid}`")));
             }
             if let Some(pol) = policy
                 && !pol.is_provider_allowed(pid)
@@ -905,18 +892,16 @@ pub fn build_and_validate_graph(
         if from == to && !e.is_feedback_edge {
             return Err(IdeError::invalid(format!("self-loop on node `{from}` requires `isFeedbackEdge: true`")));
         }
-        let eid = e
-            .id
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_owned)
-            .unwrap_or_else(|| format!("e-{idx}-{from}-{to}"));
+        let eid =
+            e.id.as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+                .unwrap_or_else(|| format!("e-{idx}-{from}-{to}"));
         if !seen_edges.insert(eid.clone()) {
             return Err(IdeError::invalid(format!("duplicate edge id `{eid}`")));
         }
-        let is_feedback_edge =
-            e.is_feedback_edge || matches!(e.condition, EdgeCondition::OnFeedbackRejected);
+        let is_feedback_edge = e.is_feedback_edge || matches!(e.condition, EdgeCondition::OnFeedbackRejected);
         edges.push(WorkflowEdge {
             id: eid,
             from,
@@ -935,8 +920,7 @@ pub fn build_and_validate_graph(
     verify_forward_dag(&nodes, &edges)?;
 
     // Initialize root vs waiting node states.
-    let has_incoming: HashSet<&str> =
-        edges.iter().filter(|e| !e.is_feedback_edge).map(|e| e.to.as_str()).collect();
+    let has_incoming: HashSet<&str> = edges.iter().filter(|e| !e.is_feedback_edge).map(|e| e.to.as_str()).collect();
     for node in &mut nodes {
         node.status = if has_incoming.contains(node.id.as_str()) {
             WorkflowNodeStatus::Waiting
@@ -945,8 +929,7 @@ pub fn build_and_validate_graph(
         };
     }
 
-    let require_approval =
-        spec.require_approval.unwrap_or_else(|| policy.is_some_and(|p| p.require_plan_approval));
+    let require_approval = spec.require_approval.unwrap_or_else(|| policy.is_some_and(|p| p.require_plan_approval));
     let created_ms = now_ms();
     let mut graph = WorkflowGraph {
         id: format!("wf-{}", &uuid::Uuid::new_v4().simple().to_string()[..12]),
@@ -980,10 +963,7 @@ fn verify_forward_dag(nodes: &[WorkflowNode], edges: &[WorkflowEdge]) -> IdeResu
         *indegree.entry(e.to.as_str()).or_insert(0) += 1;
         adj.entry(e.from.as_str()).or_default().push(e.to.as_str());
     }
-    let mut queue: VecDeque<&str> = indegree
-        .iter()
-        .filter_map(|(&id, &deg)| (deg == 0).then_some(id))
-        .collect();
+    let mut queue: VecDeque<&str> = indegree.iter().filter_map(|(&id, &deg)| (deg == 0).then_some(id)).collect();
     let mut visited = 0usize;
     while let Some(id) = queue.pop_front() {
         visited += 1;
@@ -1062,8 +1042,7 @@ fn evaluate_edge_condition(edge: &WorkflowEdge, src: &WorkflowNode) -> Option<bo
 /// `Ready`, `WaitingFeedback`, or `Skipped`. Returns all node IDs currently in `Ready`.
 pub fn evaluate_graph_transitions(graph: &mut WorkflowGraph) -> Vec<String> {
     // 1. Update forward edge states based on source nodes.
-    let src_snapshots: HashMap<String, WorkflowNode> =
-        graph.nodes.iter().map(|n| (n.id.clone(), n.clone())).collect();
+    let src_snapshots: HashMap<String, WorkflowNode> = graph.nodes.iter().map(|n| (n.id.clone(), n.clone())).collect();
     for edge in &mut graph.edges {
         if edge.is_feedback_edge {
             continue;
@@ -1092,12 +1071,8 @@ pub fn evaluate_graph_transitions(graph: &mut WorkflowGraph) -> Vec<String> {
             if !matches!(status, WorkflowNodeStatus::Pending | WorkflowNodeStatus::Waiting) {
                 continue;
             }
-            let incoming: Vec<WorkflowEdge> = graph
-                .edges
-                .iter()
-                .filter(|e| !e.is_feedback_edge && e.to == node_id)
-                .cloned()
-                .collect();
+            let incoming: Vec<WorkflowEdge> =
+                graph.edges.iter().filter(|e| !e.is_feedback_edge && e.to == node_id).cloned().collect();
 
             if incoming.is_empty() {
                 let needs_approval = matches!(graph.nodes[node_idx].wait_condition, WaitCondition::FeedbackApproved);
@@ -1109,12 +1084,7 @@ pub fn evaluate_graph_transitions(graph: &mut WorkflowGraph) -> Vec<String> {
                 };
                 if next != status {
                     graph.nodes[node_idx].status = next;
-                    graph.record_event(
-                        Some(node_id),
-                        format!("{status:?}"),
-                        format!("{next:?}"),
-                        "Root node ready",
-                    );
+                    graph.record_event(Some(node_id), format!("{status:?}"), format!("{next:?}"), "Root node ready");
                     progressed = true;
                 }
                 continue;
@@ -1123,13 +1093,15 @@ pub fn evaluate_graph_transitions(graph: &mut WorkflowGraph) -> Vec<String> {
             let total = incoming.len();
             let satisfied = incoming
                 .iter()
-                .filter(|e| matches!(e.state, EdgeFlowState::Satisfied | EdgeFlowState::Active | EdgeFlowState::Transferred))
+                .filter(|e| {
+                    matches!(e.state, EdgeFlowState::Satisfied | EdgeFlowState::Active | EdgeFlowState::Transferred)
+                })
                 .count();
             let not_taken = incoming.iter().filter(|e| e.state == EdgeFlowState::NotTaken).count();
             let possible = total.saturating_sub(not_taken);
-            let all_sources_terminal = incoming.iter().all(|e| {
-                graph.nodes.iter().find(|n| n.id == e.from).is_some_and(|n| n.status.is_terminal())
-            });
+            let all_sources_terminal = incoming
+                .iter()
+                .all(|e| graph.nodes.iter().find(|n| n.id == e.from).is_some_and(|n| n.status.is_terminal()));
 
             let wait_cond = graph.nodes[node_idx].wait_condition.clone();
             let next_status = match wait_cond {
@@ -1189,7 +1161,9 @@ pub fn evaluate_graph_transitions(graph: &mut WorkflowGraph) -> Vec<String> {
                 graph.nodes[node_idx].status = next;
                 let reason = match next {
                     WorkflowNodeStatus::Ready => format!("Wait condition satisfied ({satisfied}/{total})"),
-                    WorkflowNodeStatus::Skipped => format!("Upstream condition not met ({not_taken}/{total} not taken)"),
+                    WorkflowNodeStatus::Skipped => {
+                        format!("Upstream condition not met ({not_taken}/{total} not taken)")
+                    }
                     WorkflowNodeStatus::WaitingFeedback => "Waiting for approval feedback".to_owned(),
                     _ => format!("Transitioned to {next:?}"),
                 };
@@ -1213,19 +1187,13 @@ pub fn evaluate_graph_transitions(graph: &mut WorkflowGraph) -> Vec<String> {
         }
     }
 
-    graph
-        .nodes
-        .iter()
-        .filter(|n| n.status == WorkflowNodeStatus::Ready)
-        .map(|n| n.id.clone())
-        .collect()
+    graph.nodes.iter().filter(|n| n.status == WorkflowNodeStatus::Ready).map(|n| n.id.clone()).collect()
 }
 
 /// Resolves all incoming dataflow edge payloads for `node_id`, interpolates prompt placeholders,
 /// marks edges `Transferred`, and returns `(resolved_prompt, input_payloads)`.
 pub fn resolve_node_dataflow(graph: &mut WorkflowGraph, node_id: &str) -> (String, BTreeMap<String, String>) {
-    let snapshots: HashMap<String, WorkflowNode> =
-        graph.nodes.iter().map(|n| (n.id.clone(), n.clone())).collect();
+    let snapshots: HashMap<String, WorkflowNode> = graph.nodes.iter().map(|n| (n.id.clone(), n.clone())).collect();
     let mut payloads = BTreeMap::new();
     let mut template_vars: HashMap<String, String> = HashMap::new();
 
@@ -1240,14 +1208,9 @@ pub fn resolve_node_dataflow(graph: &mut WorkflowGraph, node_id: &str) -> (Strin
             continue;
         };
         let raw_val = if let Some(field) = edge.extract_field.as_deref() {
-            extract_node_field(src, field)
-                .or_else(|| src.output.clone())
-                .unwrap_or_default()
+            extract_node_field(src, field).or_else(|| src.output.clone()).unwrap_or_default()
         } else {
-            src.output
-                .clone()
-                .or_else(|| src.error.as_ref().map(|e| format!("Error: {e}")))
-                .unwrap_or_default()
+            src.output.clone().or_else(|| src.error.as_ref().map(|e| format!("Error: {e}"))).unwrap_or_default()
         };
         let key = edge.data_key.clone().unwrap_or_else(|| edge.from.clone());
         let (preview, _) = truncate_chars(raw_val.trim(), MAX_PAYLOAD_PREVIEW_CHARS);
@@ -1359,12 +1322,7 @@ pub fn reset_node_and_downstream(graph: &mut WorkflowGraph, start_node_id: &str)
 
 /// Applies submitted feedback to a node and updates state transitions.
 /// Returns `true` if the execution loop should wake up / resume.
-pub fn apply_node_feedback(
-    graph: &mut WorkflowGraph,
-    node_id: &str,
-    fb: NodeFeedback,
-    rerun: bool,
-) -> IdeResult<bool> {
+pub fn apply_node_feedback(graph: &mut WorkflowGraph, node_id: &str, fb: NodeFeedback, rerun: bool) -> IdeResult<bool> {
     let (old_status, kind, msg, author) = {
         let node = graph
             .node_mut(node_id)
@@ -1431,9 +1389,7 @@ pub fn apply_node_feedback(
                     })
                     .map(|e| (e.id.clone(), e.to.clone()));
                 if let Some((edge_id, target_id)) = rework_target {
-                    let can_rework = graph
-                        .node(&target_id)
-                        .is_some_and(|t| t.attempt <= t.max_retries.max(1));
+                    let can_rework = graph.node(&target_id).is_some_and(|t| t.attempt <= t.max_retries.max(1));
                     if can_rework {
                         if let Some(target) = graph.node_mut(&target_id) {
                             target.feedback.push(NodeFeedback {
@@ -1469,12 +1425,7 @@ pub fn apply_node_feedback(
                         format!("Rejected: {}", msg.trim())
                     });
                 }
-                graph.record_event(
-                    Some(node_id.to_owned()),
-                    "WaitingFeedback",
-                    "Failed",
-                    "Rejected by feedback",
-                );
+                graph.record_event(Some(node_id.to_owned()), "WaitingFeedback", "Failed", "Rejected by feedback");
                 Ok(true)
             }
             FeedbackKind::Comment | FeedbackKind::Warning => Ok(false),
@@ -1515,11 +1466,7 @@ fn extract_json_value(text: &str) -> Option<Value> {
     // Fallback: locate outermost `{ ... }`.
     let first = text.find('{')?;
     let last = text.rfind('}')?;
-    if last > first {
-        serde_json::from_str::<Value>(&text[first..=last]).ok()
-    } else {
-        None
-    }
+    if last > first { serde_json::from_str::<Value>(&text[first..=last]).ok() } else { None }
 }
 
 fn json_has_path(obj: &serde_json::Map<String, Value>, path: &str) -> bool {
@@ -1540,11 +1487,7 @@ fn json_has_path(obj: &serde_json::Map<String, Value>, path: &str) -> bool {
 }
 
 fn extract_node_field(node: &WorkflowNode, field: &str) -> Option<String> {
-    let raw = node
-        .return_validation
-        .as_ref()
-        .and_then(|v| v.extracted_json.as_deref())
-        .or(node.output.as_deref())?;
+    let raw = node.return_validation.as_ref().and_then(|v| v.extracted_json.as_deref()).or(node.output.as_deref())?;
     let val = extract_json_value(raw)?;
     let mut cur = &val;
     for part in field.split('.') {
@@ -1646,18 +1589,11 @@ impl WorkflowManager {
             return;
         };
         let key = graph.owner_task_id.as_deref().unwrap_or(&graph.id);
-        let safe: String = key
-            .chars()
-            .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
-            .collect();
+        let safe: String =
+            key.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
         let path = dir.join(format!("{safe}.json"));
-        let list: Vec<WorkflowGraph> = self
-            .graphs
-            .read()
-            .values()
-            .filter(|g| g.owner_task_id == graph.owner_task_id)
-            .cloned()
-            .collect();
+        let list: Vec<WorkflowGraph> =
+            self.graphs.read().values().filter(|g| g.owner_task_id == graph.owner_task_id).cloned().collect();
         let _ = std::fs::create_dir_all(&dir);
         if let Ok(bytes) = serde_json::to_vec_pretty(&list) {
             let _ = std::fs::write(path, bytes);
@@ -1668,10 +1604,8 @@ impl WorkflowManager {
         let Some(dir) = self.persist_dir.read().clone() else {
             return;
         };
-        let safe: String = task_id
-            .chars()
-            .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
-            .collect();
+        let safe: String =
+            task_id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
         let path = dir.join(format!("{safe}.json"));
         let Ok(bytes) = std::fs::read(&path) else {
             return;
@@ -1702,11 +1636,7 @@ impl WorkflowManager {
     }
 
     fn control_for(&self, graph_id: &str) -> Arc<GraphRunControl> {
-        self.runs
-            .lock()
-            .entry(graph_id.to_owned())
-            .or_insert_with(|| Arc::new(GraphRunControl::new()))
-            .clone()
+        self.runs.lock().entry(graph_id.to_owned()).or_insert_with(|| Arc::new(GraphRunControl::new())).clone()
     }
 
     pub fn list(&self, owner_task_id: Option<&str>) -> Vec<WorkflowGraph> {
@@ -1860,7 +1790,13 @@ impl WorkflowManager {
                     (g.clone(), to_stop)
                 };
                 for (tid, win) in running_tasks {
-                    let _ = dispatcher.stop(&tid, win.as_deref(), snap.owner_window.as_deref(), snap.owner_window.as_deref(), false);
+                    let _ = dispatcher.stop(
+                        &tid,
+                        win.as_deref(),
+                        snap.owner_window.as_deref(),
+                        snap.owner_window.as_deref(),
+                        false,
+                    );
                 }
                 self.emit_graph(&dispatcher, &snap);
                 Ok(snap)
@@ -1896,7 +1832,12 @@ impl WorkflowManager {
                 .get_mut(graph_id)
                 .ok_or_else(|| IdeError::not_found(format!("workflow graph `{graph_id}` not found")))?;
             let wake = apply_node_feedback(g, node_id, fb, rerun)?;
-            if wake && matches!(g.status, WorkflowGraphStatus::WaitingFeedback | WorkflowGraphStatus::Completed | WorkflowGraphStatus::Failed) {
+            if wake
+                && matches!(
+                    g.status,
+                    WorkflowGraphStatus::WaitingFeedback | WorkflowGraphStatus::Completed | WorkflowGraphStatus::Failed
+                )
+            {
                 g.status = WorkflowGraphStatus::Running;
                 g.ended_ms = None;
             }
@@ -1952,12 +1893,7 @@ impl WorkflowManager {
         }
     }
 
-    async fn run_loop(
-        self: Arc<Self>,
-        dispatcher: Arc<AgentDispatcher>,
-        graph_id: String,
-        ctrl: Arc<GraphRunControl>,
-    ) {
+    async fn run_loop(self: Arc<Self>, dispatcher: Arc<AgentDispatcher>, graph_id: String, ctrl: Arc<GraphRunControl>) {
         let mut active_nodes: HashSet<String> = HashSet::new();
         let (done_tx, mut done_rx) = tokio::sync::mpsc::unbounded_channel::<String>();
 
@@ -1982,8 +1918,7 @@ impl WorkflowManager {
                     break;
                 }
                 let ready = evaluate_graph_transitions(g);
-                let to_launch: Vec<String> =
-                    ready.into_iter().filter(|id| !active_nodes.contains(id)).collect();
+                let to_launch: Vec<String> = ready.into_iter().filter(|id| !active_nodes.contains(id)).collect();
 
                 if to_launch.is_empty() && active_nodes.is_empty() {
                     let any_waiting_fb = g.nodes.iter().any(|n| n.status == WorkflowNodeStatus::WaitingFeedback);
@@ -2121,13 +2056,9 @@ impl WorkflowManager {
             WorkflowNodeKind::FeedbackGate => {}
             WorkflowNodeKind::Condition => {
                 // Deterministic pass-through node: aggregates upstream payloads into JSON for conditional edge routing.
-                let payload_json = serde_json::to_string_pretty(&node_cfg.input_payloads).unwrap_or_else(|_| "{}".into());
-                self.finish_node(
-                    &dispatcher,
-                    graph_id,
-                    node_id,
-                    Ok((payload_json, None, None)),
-                );
+                let payload_json =
+                    serde_json::to_string_pretty(&node_cfg.input_payloads).unwrap_or_else(|_| "{}".into());
+                self.finish_node(&dispatcher, graph_id, node_id, Ok((payload_json, None, None)));
             }
             WorkflowNodeKind::Synthesize if node_cfg.provider.is_none() => {
                 // Pure deterministic aggregator when no worker provider is assigned.
@@ -2228,9 +2159,7 @@ impl WorkflowManager {
                 }
 
                 if matches!(wait_res.status, Some(AgentStatus::Failed)) {
-                    let err_msg = wait_res
-                        .error
-                        .unwrap_or_else(|| format!("worker task `{}` failed", task.id));
+                    let err_msg = wait_res.error.unwrap_or_else(|| format!("worker task `{}` failed", task.id));
                     self.finish_node(&dispatcher, graph_id, node_id, Err(err_msg));
                     return;
                 }
@@ -2288,10 +2217,7 @@ impl WorkflowManager {
                     }
                 }
 
-                let strict_failed = node_cfg
-                    .return_contract
-                    .as_ref()
-                    .is_some_and(|c| c.strict)
+                let strict_failed = node_cfg.return_contract.as_ref().is_some_and(|c| c.strict)
                     && validation.as_ref().is_some_and(|v| !v.valid);
 
                 self.finish_node(
@@ -2343,7 +2269,9 @@ impl WorkflowManager {
                                     Value::String(s) if !s.trim().is_empty() => Some(s.trim().to_owned()),
                                     Value::Array(arr) if !arr.is_empty() => Some(
                                         arr.iter()
-                                            .filter_map(|x| x.as_str().map(str::to_owned).or_else(|| Some(x.to_string())))
+                                            .filter_map(|x| {
+                                                x.as_str().map(str::to_owned).or_else(|| Some(x.to_string()))
+                                            })
                                             .collect::<Vec<_>>()
                                             .join("; "),
                                     ),

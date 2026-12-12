@@ -2023,7 +2023,8 @@ mod tests {
     fn acp_adapters_of_native_agents_are_unlisted_until_customized() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = agents_dir(&tmp);
-        let unlisted = |dir: &Path| load(Some(dir), None).into_iter().filter(is_unlisted).map(|s| s.id).collect::<Vec<_>>();
+        let unlisted =
+            |dir: &Path| load(Some(dir), None).into_iter().filter(is_unlisted).map(|s| s.id).collect::<Vec<_>>();
         assert_eq!(unlisted(&dir), ["claude-acp", "codex-acp"]);
         set_builtin_env(&dir, None, "codex-acp", BTreeMap::from([("A".to_owned(), "1".to_owned())])).unwrap();
         assert_eq!(unlisted(&dir), ["claude-acp"]);
@@ -2110,7 +2111,10 @@ mod tests {
         set_builtin_command(&dir, None, "codex", None).unwrap();
 
         assert!(stored(&dir, "codex").is_none());
-        assert_eq!(load(Some(&dir), None).into_iter().find(|s| s.id == "codex").unwrap(), builtin_spec("codex").unwrap());
+        assert_eq!(
+            load(Some(&dir), None).into_iter().find(|s| s.id == "codex").unwrap(),
+            builtin_spec("codex").unwrap()
+        );
     }
 
     #[test]
@@ -2242,8 +2246,7 @@ mod tests {
         let dir = agents_dir(&tmp);
         let secrets = MemorySecrets::default();
         let s = Some(&secrets as &dyn EnvSecrets);
-        std::fs::write(dir.join("mine.toml"), "command = \"/opt/mine\"\n[env]\nK = \"v-91f\"\nS = \"\"\n")
-            .unwrap();
+        std::fs::write(dir.join("mine.toml"), "command = \"/opt/mine\"\n[env]\nK = \"v-91f\"\nS = \"\"\n").unwrap();
         secrets.set("agent/mine/env/S", "saved").unwrap();
         let registry =
             "command = \"/registry/amp\"\n[env]\nR = \"1\"\n[registry]\nid = \"amp-acp\"\nversion = \"1.0\"\n";

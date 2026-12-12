@@ -88,11 +88,7 @@
               },
               {
                 "group": "AI",
-                "pages": [
-                  "en/guide/agents",
-                  "en/guide/mcp",
-                  "en/guide/agent-resources"
-                ]
+                "pages": ["en/guide/agents", "en/guide/mcp", "en/guide/agent-resources"]
               },
               {
                 "group": "Remote development",
@@ -105,12 +101,7 @@
               },
               {
                 "group": "Customize",
-                "pages": [
-                  "en/guide/settings",
-                  "en/guide/keymap",
-                  "en/guide/themes",
-                  "en/guide/locale"
-                ]
+                "pages": ["en/guide/settings", "en/guide/keymap", "en/guide/themes", "en/guide/locale"]
               },
               {
                 "group": "Reference",
@@ -129,9 +120,7 @@
             "groups": [
               {
                 "group": "Overview",
-                "pages": [
-                  "en/languages/index"
-                ]
+                "pages": ["en/languages/index"]
               },
               {
                 "group": "Languages",
@@ -146,21 +135,18 @@
                   "en/languages/csharp",
                   "en/languages/rust",
                   "en/languages/swift",
-                  "en/languages/sql"
+                  "en/languages/sql",
+                  "en/languages/wgsl",
+                  "en/languages/asm"
                 ]
               },
               {
                 "group": "Game engines",
-                "pages": [
-                  "en/languages/unity",
-                  "en/languages/godot"
-                ]
+                "pages": ["en/languages/unity", "en/languages/godot"]
               },
               {
                 "group": "Extend",
-                "pages": [
-                  "en/languages/adding"
-                ]
+                "pages": ["en/languages/adding"]
               }
             ]
           },
@@ -169,11 +155,7 @@
             "groups": [
               {
                 "group": "Get started",
-                "pages": [
-                  "en/plugins/index",
-                  "en/plugins/quickstart",
-                  "en/plugins/examples"
-                ]
+                "pages": ["en/plugins/index", "en/plugins/quickstart", "en/plugins/examples"]
               },
               {
                 "group": "Concepts",
@@ -203,9 +185,7 @@
               },
               {
                 "group": "Develop",
-                "pages": [
-                  "en/plugins/testing"
-                ]
+                "pages": ["en/plugins/testing"]
               },
               {
                 "group": "Publish",
@@ -218,9 +198,7 @@
               },
               {
                 "group": "Reference",
-                "pages": [
-                  "en/plugins/api/index"
-                ]
+                "pages": ["en/plugins/api/index"]
               }
             ]
           },
@@ -229,11 +207,7 @@
             "groups": [
               {
                 "group": "Get started",
-                "pages": [
-                  "en/contribute/setup",
-                  "en/contribute/workflow",
-                  "en/contribute/security"
-                ]
+                "pages": ["en/contribute/setup", "en/contribute/workflow", "en/contribute/security"]
               },
               {
                 "group": "Architecture",
@@ -258,11 +232,7 @@
               },
               {
                 "group": "Testing",
-                "pages": [
-                  "en/contribute/testing/unit-e2e",
-                  "en/contribute/testing/smoke",
-                  "en/contribute/testing/perf"
-                ]
+                "pages": ["en/contribute/testing/unit-e2e", "en/contribute/testing/smoke", "en/contribute/testing/perf"]
               }
             ]
           },
@@ -271,9 +241,7 @@
             "groups": [
               {
                 "group": "Changelog",
-                "pages": [
-                  "en/changelog"
-                ]
+                "pages": ["en/changelog"]
               }
             ]
           }
@@ -348,11 +316,7 @@
               },
               {
                 "group": "AI",
-                "pages": [
-                  "zh/guide/agents",
-                  "zh/guide/mcp",
-                  "zh/guide/agent-resources"
-                ]
+                "pages": ["zh/guide/agents", "zh/guide/mcp", "zh/guide/agent-resources"]
               },
               {
                 "group": "远程开发",
@@ -365,12 +329,7 @@
               },
               {
                 "group": "定制",
-                "pages": [
-                  "zh/guide/settings",
-                  "zh/guide/keymap",
-                  "zh/guide/themes",
-                  "zh/guide/locale"
-                ]
+                "pages": ["zh/guide/settings", "zh/guide/keymap", "zh/guide/themes", "zh/guide/locale"]
               },
               {
                 "group": "参考",
@@ -389,9 +348,7 @@
             "groups": [
               {
                 "group": "总览",
-                "pages": [
-                  "zh/languages/index"
-                ]
+                "pages": ["zh/languages/index"]
               },
               {
                 "group": "主要语言",
@@ -406,21 +363,18 @@
                   "zh/languages/csharp",
                   "zh/languages/rust",
                   "zh/languages/swift",
-                  "zh/languages/sql"
+                  "zh/languages/sql",
+                  "zh/languages/wgsl",
+                  "zh/languages/asm"
                 ]
               },
               {
                 "group": "游戏引擎",
-                "pages": [
-                  "zh/languages/unity",
-                  "zh/languages/godot"
-                ]
+                "pages": ["zh/languages/unity", "zh/languages/godot"]
               },
               {
                 "group": "扩展",
-                "pages": [
-                  "zh/languages/adding"
-                ]
+                "pages": ["zh/languages/adding"]
               }
             ]
           },
@@ -429,11 +383,7 @@
             "groups": [
               {
                 "group": "开始",
-                "pages": [
-                  "zh/plugins/index",
-                  "zh/plugins/quickstart",
-                  "zh/plugins/examples"
-                ]
+                "pages": ["zh/plugins/index", "zh/plugins/quickstart", "zh/plugins/examples"]
               },
               {
                 "group": "概念",
@@ -463,9 +413,7 @@
               },
               {
                 "group": "开发",
-                "pages": [
-                  "zh/plugins/testing"
-                ]
+                "pages": ["zh/plugins/testing"]
               },
               {
                 "group": "发布与市场",
@@ -478,9 +426,7 @@
               },
               {
                 "group": "参考",
-                "pages": [
-                  "zh/plugins/api/index"
-                ]
+                "pages": ["zh/plugins/api/index"]
               }
             ]
           },
@@ -489,11 +435,7 @@
             "groups": [
               {
                 "group": "开始",
-                "pages": [
-                  "zh/contribute/setup",
-                  "zh/contribute/workflow",
-                  "zh/contribute/security"
-                ]
+                "pages": ["zh/contribute/setup", "zh/contribute/workflow", "zh/contribute/security"]
               },
               {
                 "group": "架构",
@@ -518,11 +460,7 @@
               },
               {
                 "group": "测试",
-                "pages": [
-                  "zh/contribute/testing/unit-e2e",
-                  "zh/contribute/testing/smoke",
-                  "zh/contribute/testing/perf"
-                ]
+                "pages": ["zh/contribute/testing/unit-e2e", "zh/contribute/testing/smoke", "zh/contribute/testing/perf"]
               }
             ]
           },
@@ -531,9 +469,7 @@
             "groups": [
               {
                 "group": "更新日志",
-                "pages": [
-                  "zh/changelog"
-                ]
+                "pages": ["zh/changelog"]
               }
             ]
           }

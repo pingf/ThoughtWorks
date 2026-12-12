@@ -1539,10 +1539,8 @@ fn is_incompressible_ext(rel: &str) -> bool {
 fn encode_blob(bytes: &[u8], rel: &str) -> Vec<u8> {
     use std::io::Write;
     if bytes.len() >= BLOB_COMPRESS_MIN_BYTES && !is_incompressible_ext(rel) {
-        let mut encoder = flate2::write::DeflateEncoder::new(
-            Vec::with_capacity(bytes.len() / 2 + 8),
-            flate2::Compression::fast(),
-        );
+        let mut encoder =
+            flate2::write::DeflateEncoder::new(Vec::with_capacity(bytes.len() / 2 + 8), flate2::Compression::fast());
         if encoder.write_all(bytes).is_ok()
             && let Ok(compressed) = encoder.finish()
             && compressed.len() + 5 < bytes.len() * 9 / 10
@@ -1621,10 +1619,8 @@ pub(crate) fn manifest_entries_with_sizes(dir: &Path) -> Vec<(String, String, u6
     read_manifest(dir)
         .into_iter()
         .map(|(key, hash)| {
-            let size = blob_path(store_dir, &hash)
-                .and_then(|p| std::fs::metadata(p).ok())
-                .map(|m| m.len())
-                .unwrap_or(0);
+            let size =
+                blob_path(store_dir, &hash).and_then(|p| std::fs::metadata(p).ok()).map(|m| m.len()).unwrap_or(0);
             (key, hash, size)
         })
         .collect()
@@ -1982,12 +1978,7 @@ pub(crate) fn start_turn(cwd: &Path, dir: &Path) -> IdeResult<TurnStart> {
     start_turn_with_limits(cwd, dir, SAVED_MAX_FILES, SAVED_MAX_TOTAL_BYTES)
 }
 
-fn start_turn_with_limits(
-    cwd: &Path,
-    dir: &Path,
-    max_files: usize,
-    max_total_bytes: u64,
-) -> IdeResult<TurnStart> {
+fn start_turn_with_limits(cwd: &Path, dir: &Path, max_files: usize, max_total_bytes: u64) -> IdeResult<TurnStart> {
     let started_ms = Some(crate::now_ms());
     let Some(at) = TurnRepos::of(cwd)? else {
         return Ok(TurnStart { stamped: true, started_ms, ..Default::default() });
@@ -2297,13 +2288,6 @@ fn rel_in(root: &Path, path: &Path) -> IdeResult<String> {
     Ok(rel.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/"))
 }
 
-/// Puts `change` back as it was when the turn `start` began.
-pub(crate) fn restore_turn(cwd: &Path, start: &TurnStart, dir: &Path, change: &AgentChange) -> IdeResult<()> {
-    let at = TurnRepos::of(cwd)?
-        .ok_or_else(|| IdeError::unavailable(format!("{} is not in a git repository", cwd.display())))?;
-    put(&change.path.0, at_turn_start(&at, &change.rel_path, start, dir)?)
-}
-
 pub(crate) fn file_at(cwd: &Path, path: &Path, rev: &str) -> IdeResult<Option<String>> {
     // With nested repositories, the file's own one.
     let at = if spans_repos(cwd) { path.parent().unwrap_or(cwd) } else { cwd };
@@ -2445,9 +2429,7 @@ pub(crate) fn base_text_for(
             })
             .flatten()
             .is_none();
-        if let Some(then) =
-            pre_task_bytes(repo_dir, path, &rel, before, saved, absent_in_head, now.as_deref())
-        {
+        if let Some(then) = pre_task_bytes(repo_dir, path, &rel, before, saved, absent_in_head, now.as_deref()) {
             return Ok(then.map(|bytes| decode_bytes_for(path, &bytes)));
         }
     }

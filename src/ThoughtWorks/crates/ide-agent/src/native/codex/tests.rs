@@ -38,15 +38,12 @@ async fn gateway_pins_new_resumed_forked_threads_and_turns_to_the_route() {
     let _codex = Peer::connect_framed(read, write, server.clone(), Framing::Lines);
     let acp = attach_with_gateway(
         Arc::new(Client::default()),
-        Some(crate::AgentGatewayBinding {
-            base_url: String::new(),
-            token: "test".into(),
-            route_id: route.into(),
-        }),
+        Some(crate::AgentGatewayBinding { base_url: String::new(), token: "test".into(), route_id: route.into() }),
         |events| {
-        let (read, write) = tokio::io::split(ours);
-        Ok(Peer::connect_framed(read, write, events, Framing::Lines))
-    })
+            let (read, write) = tokio::io::split(ours);
+            Ok(Peer::connect_framed(read, write, events, Framing::Lines))
+        },
+    )
     .unwrap();
     for method in ["session/new", "session/load", "session/fork"] {
         let reply = request(&acp, method, json!({"sessionId": "thread", "cwd": "/work"})).await.unwrap();

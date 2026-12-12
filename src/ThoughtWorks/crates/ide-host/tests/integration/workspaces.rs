@@ -45,7 +45,7 @@ case " $* " in *" test-compile "*) mkdir -p app/target/test-classes;; esac
 scope=runtime
 for arg in "$@"; do
   case "$arg" in
-    -Dmdep.includeScope=*) scope="${arg#*=}";;
+    -DincludeScope=*) scope="${arg#*=}";;
   esac
 done
 for arg in "$@"; do
@@ -432,7 +432,10 @@ async fn attach_and_detach_preserve_the_primary_project_session() {
     assert!(!base.join("data/workspaces").exists());
     assert_eq!(Workspace::load(&roots[0]).unwrap().unwrap().projects, roots);
     assert!(
-        std::fs::read_to_string(roots[0].join(".thoughtworks/.gitignore")).unwrap().lines().any(|l| l == "/workspace.json")
+        std::fs::read_to_string(roots[0].join(".thoughtworks/.gitignore"))
+            .unwrap()
+            .lines()
+            .any(|l| l == "/workspace.json")
     );
     assert_eq!(project.content_roots(), vec![roots[1].clone()]);
     let attached = ops::project::info(&project);

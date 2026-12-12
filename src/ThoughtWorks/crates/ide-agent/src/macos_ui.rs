@@ -174,11 +174,8 @@ impl ControlRequest {
         let ax_action = clean_opt(&self.ax_action);
         let menu_path: Vec<String> =
             self.menu_path.iter().map(|s| s.trim().to_owned()).filter(|s| !s.is_empty()).collect();
-        let modifiers: Vec<String> = self
-            .modifiers
-            .iter()
-            .map(|m| normalize_modifier(m))
-            .collect::<IdeResult<Vec<_>>>()?;
+        let modifiers: Vec<String> =
+            self.modifiers.iter().map(|m| normalize_modifier(m)).collect::<IdeResult<Vec<_>>>()?;
 
         match self.action {
             ControlAction::Activate => {
@@ -232,8 +229,7 @@ impl ControlRequest {
         }
 
         let activate_first = Some(
-            self.activate_first
-                .unwrap_or(matches!(self.action, ControlAction::Keystroke | ControlAction::MenuClick)),
+            self.activate_first.unwrap_or(matches!(self.action, ControlAction::Keystroke | ControlAction::MenuClick)),
         );
 
         Ok(Self {
@@ -261,38 +257,22 @@ impl ControlRequest {
             ControlAction::Activate => format!("Activate macOS app `{app}`"),
             ControlAction::Click => format!(
                 "Click UI component ({}) in `{app}`",
-                self.path
-                    .as_deref()
-                    .or(self.query.as_deref())
-                    .or(self.role.as_deref())
-                    .unwrap_or("target")
+                self.path.as_deref().or(self.query.as_deref()).or(self.role.as_deref()).unwrap_or("target")
             ),
             ControlAction::SetValue => format!(
                 "Set value on UI component ({}) in `{app}`",
-                self.path
-                    .as_deref()
-                    .or(self.query.as_deref())
-                    .or(self.role.as_deref())
-                    .unwrap_or("target")
+                self.path.as_deref().or(self.query.as_deref()).or(self.role.as_deref()).unwrap_or("target")
             ),
             ControlAction::Focus => format!(
                 "Focus UI component ({}) in `{app}`",
-                self.path
-                    .as_deref()
-                    .or(self.query.as_deref())
-                    .or(self.role.as_deref())
-                    .unwrap_or("target")
+                self.path.as_deref().or(self.query.as_deref()).or(self.role.as_deref()).unwrap_or("target")
             ),
             ControlAction::MenuClick => format!("Click menu `{}` in `{app}`", self.menu_path.join(" > ")),
             ControlAction::Keystroke => format!("Send keystroke to `{app}`"),
             ControlAction::PerformAction => format!(
                 "Perform `{}` on UI component ({}) in `{app}`",
                 self.ax_action.as_deref().unwrap_or("AXPress"),
-                self.path
-                    .as_deref()
-                    .or(self.query.as_deref())
-                    .or(self.role.as_deref())
-                    .unwrap_or("target")
+                self.path.as_deref().or(self.query.as_deref()).or(self.role.as_deref()).unwrap_or("target")
             ),
         }
     }

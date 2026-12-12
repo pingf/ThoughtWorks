@@ -88,13 +88,7 @@ pub(super) fn append(events: &mut Vec<WorkbenchEvent>, incoming: Vec<WorkbenchEv
 }
 
 impl PluginHost {
-    pub fn post_files_changed(
-        &self,
-        client: &str,
-        root: &Path,
-        active: &Arc<AtomicBool>,
-        batch: &ide_vfs::FsBatch,
-    ) {
+    pub fn post_files_changed(&self, client: &str, root: &Path, active: &Arc<AtomicBool>, batch: &ide_vfs::FsBatch) {
         if !active.load(Ordering::Acquire) || self.shared.project_of(client).as_deref() != Some(root) {
             return;
         }
