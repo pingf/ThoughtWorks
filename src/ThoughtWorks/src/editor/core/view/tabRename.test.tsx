@@ -153,9 +153,7 @@ describe("renaming an editor tab", () => {
     expect(screen.queryByRole("textbox", { name: "New name" })).toBeNull();
   });
 
-  // TODO(dishui): DishUI host Tabs ignores TabItem.editor, so the inline rename field never renders
-  // (pre-existing: the other rename tests here fail the same way). Upstream comparison rename #9674-era.
-  it.skip("pre-fills the rename field from renameInitial when provided", () => {
+  it("pre-fills the rename field from renameInitial when provided", () => {
     show([tab("cmp", "prefixed-renamable")]);
     render(<EditorAreaView />);
     act(() => requestTabRename("p1", "cmp"));

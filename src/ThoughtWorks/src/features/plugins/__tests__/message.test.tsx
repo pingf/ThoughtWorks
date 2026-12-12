@@ -55,8 +55,7 @@ describe("plugin message dialogs", () => {
     },
   );
 
-  // TODO(dishui): needs the compact `variant="message"` alert (upstream #9440) in DishUI's host Dialog.
-  it.skip.each(["windows", "linux", "macos"] as const)(
+  it.each(["windows", "linux", "macos"] as const)(
     "keeps platform-specific message chrome without a title bar on %s",
     async (os) => {
       usePlatform.setState({ os });
