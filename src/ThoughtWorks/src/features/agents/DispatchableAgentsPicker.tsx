@@ -31,11 +31,13 @@ export interface DispatchableAgentsPickerProps {
   policy: ThoughtDispatchPolicy | null | undefined;
   onChange: (next: ThoughtDispatchPolicy) => void;
   disabled?: boolean;
-  /**
-   * Coordinator agent (provider id) whose choices are remembered: edits are saved for it, and its
-   * last policy is restored when this picker shows an empty policy or the coordinator changes.
-   */
+  /** Coordinator agent (provider id) whose choices are remembered: every edit is saved for it. */
   rememberFor?: string;
+  /**
+   * Also restore `rememberFor`'s saved policy on mount or coordinator change, when the policy is empty
+   * or still the previous coordinator's. Only for the New Task draft: an existing task's policy is its own.
+   */
+  restore?: boolean;
   /** Optional providers override for isolated unit tests. */
   providers?: readonly (Pick<AgentProvider, "id" | "name" | "installed"> & {
     config?: readonly AgentConfigOption[];
@@ -46,8 +48,17 @@ export interface DispatchableAgentsPickerProps {
 
 const EMPTY_POLICY: ThoughtDispatchPolicy = { agents: [], defaultReturnContract: null, requirePlanApproval: false };
 
+/** JSON with object keys sorted, so equal policies compare equal whatever their key order. */
+function stableJson(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)))
+      : v,
+  );
+}
+
 const samePolicy = (a: ThoughtDispatchPolicy | null | undefined, b: ThoughtDispatchPolicy | null | undefined) =>
-  JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  stableJson(a ?? null) === stableJson(b ?? null);
 
 const EMPTY_CONTRACT: AgentReturnContract = {
   format: "freeform",
@@ -94,6 +105,7 @@ export function DispatchableAgentsPicker({
   onChange: onChangeProp,
   disabled = false,
   rememberFor,
+  restore = false,
   providers: providersProp,
   onRefreshModels,
 }: DispatchableAgentsPickerProps) {
@@ -115,7 +127,7 @@ export function DispatchableAgentsPicker({
   };
 
   useEffect(() => {
-    if (!rememberFor || disabled) return;
+    if (!restore || !rememberFor || disabled) return;
     const previous = restoredForRef.current;
     if (previous === rememberFor) return;
     restoredForRef.current = rememberFor;
@@ -126,7 +138,7 @@ export function DispatchableAgentsPicker({
     const next = remembered ?? EMPTY_POLICY;
     if (!samePolicy(policy ?? EMPTY_POLICY, next)) onChangeProp(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rememberFor, disabled]);
+  }, [restore, rememberFor, disabled]);
 
   const candidates = useMemo(() => {
     return allProviders

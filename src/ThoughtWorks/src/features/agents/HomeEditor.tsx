@@ -639,6 +639,7 @@ export function HomeEditor({ docked = false, input }: { docked?: boolean; input?
                 <DispatchableAgentsPicker
                   policy={draft.dispatchPolicy}
                   rememberFor={provider?.id}
+                  restore
                   onChange={setDraftDispatchPolicy}
                 />
               )}
