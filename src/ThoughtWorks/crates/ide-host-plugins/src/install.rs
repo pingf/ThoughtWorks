@@ -159,13 +159,7 @@ fn nonce() -> String {
 
 /// Copies `files` (plus manifest and licence files) from `src` into `target`
 /// atomically, recording `hash`.
-fn install_package(
-    src: &Path,
-    target: &Path,
-    files: &[PathBuf],
-    hash: &str,
-    sidecars: &super::sidecar::Pins,
-) -> io::Result<()> {
+fn install_package(src: &Path, target: &Path, files: &[PathBuf], hash: &str, sidecars: &super::sidecar::Pins) -> io::Result<()> {
     let parent = target.parent().ok_or_else(|| io::Error::other("plugin target has no parent"))?;
     let name = target.file_name().and_then(|n| n.to_str()).ok_or_else(|| io::Error::other("bad target"))?;
     std::fs::create_dir_all(parent)?;
@@ -482,16 +476,10 @@ mod tests {
         assert_eq!(active_dir(&root), Some(root.clone()));
 
         std::fs::write(src.join(ide_extension::MANIFEST_FILE), "v1").unwrap();
-        assert_eq!(
-            install_version(&src, &root, "1.0.0", &[], "h1", &Default::default(), version_of).unwrap().as_deref(),
-            Some("0.9.0")
-        );
+        assert_eq!(install_version(&src, &root, "1.0.0", &[], "h1", &Default::default(), version_of).unwrap().as_deref(), Some("0.9.0"));
         assert_eq!(active_dir(&root), Some(root.join("1.0.0")));
         std::fs::write(src.join(ide_extension::MANIFEST_FILE), "v2").unwrap();
-        assert_eq!(
-            install_version(&src, &root, "2.0.0", &[], "h2", &Default::default(), version_of).unwrap().as_deref(),
-            Some("1.0.0")
-        );
+        assert_eq!(install_version(&src, &root, "2.0.0", &[], "h2", &Default::default(), version_of).unwrap().as_deref(), Some("1.0.0"));
         assert_eq!(previous_version(&root).as_deref(), Some("1.0.0"));
         prune(&root);
         assert!(!root.join("0.9.0").exists(), "older than previous: pruned");

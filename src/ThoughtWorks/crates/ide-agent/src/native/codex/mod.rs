@@ -191,8 +191,17 @@ async fn fetch_gateway_models(binding: &crate::AgentGatewayBinding) -> Vec<Model
             if out.iter().any(|m: &ModelInfo| m.id == id) {
                 continue;
             }
-            let name = item.get("name").and_then(Value::as_str).filter(|s| !s.is_empty()).unwrap_or(id).to_owned();
-            let description = item.get("owned_by").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_owned);
+            let name = item
+                .get("name")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .unwrap_or(id)
+                .to_owned();
+            let description = item
+                .get("owned_by")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned);
             out.push(ModelInfo {
                 id: id.to_owned(),
                 model: id.to_owned(),

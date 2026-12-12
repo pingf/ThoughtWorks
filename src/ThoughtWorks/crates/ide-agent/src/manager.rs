@@ -125,6 +125,25 @@ impl AgentManager {
         )
     }
 
+    /// [`Self::with_connector`], leaving `externally_live` tasks running as another worker would.
+    #[cfg(test)]
+    pub(crate) fn with_connector_and_live(
+        paths: AgentPaths,
+        runtime: tokio::runtime::Handle,
+        connector: Connector,
+        externally_live: &HashSet<String>,
+    ) -> Self {
+        let providers = Arc::new(RwLock::new(paths.provider_specs()));
+        Self::with_connector_and_providers(
+            paths,
+            runtime,
+            connector,
+            providers,
+            Arc::new(RwLock::new(None)),
+            externally_live,
+        )
+    }
+
     pub(crate) fn with_connector_and_providers(
         paths: AgentPaths,
         runtime: tokio::runtime::Handle,

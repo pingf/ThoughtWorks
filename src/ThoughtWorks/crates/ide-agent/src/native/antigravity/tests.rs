@@ -94,8 +94,11 @@ async fn live_agy_shim_prompt_completes_cleanly() {
     impl Handler for Collector {
         fn on_notification(&self, method: &str, params: Value) {
             if method == "session/update" {
-                let kind =
-                    params.pointer("/update/sessionUpdate").and_then(Value::as_str).unwrap_or("unknown").to_owned();
+                let kind = params
+                    .pointer("/update/sessionUpdate")
+                    .and_then(Value::as_str)
+                    .unwrap_or("unknown")
+                    .to_owned();
                 self.0.lock().push(kind);
             }
         }
@@ -143,11 +146,7 @@ async fn live_agy_shim_permission_and_prompt_completes() {
                 let opt = params
                     .get("options")
                     .and_then(Value::as_array)
-                    .and_then(|arr| {
-                        arr.iter()
-                            .find(|o| o.get("kind").and_then(Value::as_str).is_some_and(|k| k.contains("allow")))
-                            .or_else(|| arr.first())
-                    })
+                    .and_then(|arr| arr.iter().find(|o| o.get("kind").and_then(Value::as_str).is_some_and(|k| k.contains("allow"))).or_else(|| arr.first()))
                     .and_then(|o| o.get("optionId"))
                     .and_then(Value::as_str)
                     .unwrap_or("allow")
@@ -224,8 +223,10 @@ fn pick_allow_option_id_prefers_allow_always_then_allow_once() {
 
 #[tokio::test]
 async fn shim_current_env_reads_live_proxy_updates() {
-    let dynamic_env =
-        Arc::new(Mutex::new(vec![(crate::AGENT_PROXY_ENV.to_owned(), "http://127.0.0.1:7890".to_owned())]));
+    let dynamic_env = Arc::new(Mutex::new(vec![(
+        crate::AGENT_PROXY_ENV.to_owned(),
+        "http://127.0.0.1:7890".to_owned(),
+    )]));
     let reader = dynamic_env.clone();
     let shim = AntigravityShim {
         runtime: tokio::runtime::Handle::current(),
@@ -239,9 +240,15 @@ async fn shim_current_env_reads_live_proxy_updates() {
         last_config_options: Mutex::new(HashMap::new()),
         active_session_id: Mutex::new(None),
     };
-    assert_eq!(shim.current_env(), vec![(crate::AGENT_PROXY_ENV.to_owned(), "http://127.0.0.1:7890".to_owned())]);
+    assert_eq!(
+        shim.current_env(),
+        vec![(crate::AGENT_PROXY_ENV.to_owned(), "http://127.0.0.1:7890".to_owned())]
+    );
     *dynamic_env.lock() = vec![(crate::AGENT_PROXY_ENV.to_owned(), "socks5h://127.0.0.1:23897".to_owned())];
-    assert_eq!(shim.current_env(), vec![(crate::AGENT_PROXY_ENV.to_owned(), "socks5h://127.0.0.1:23897".to_owned())]);
+    assert_eq!(
+        shim.current_env(),
+        vec![(crate::AGENT_PROXY_ENV.to_owned(), "socks5h://127.0.0.1:23897".to_owned())]
+    );
 }
 
 #[test]
@@ -257,12 +264,19 @@ fn quota_tracker_caches_success_and_dedups_in_flight() {
     // Concurrent auto fetch for same key is deduplicated.
     assert_eq!(tracker.plan_auto_fetch(key.clone(), t0), AutoFetchPlan::SkipInFlight);
 
-    let sample = vec![AgentLimit { window: "antigravity_gemini_5h".into(), used_percent: 12.5, resets_ms: None }];
+    let sample = vec![AgentLimit {
+        window: "antigravity_gemini_5h".into(),
+        used_percent: 12.5,
+        resets_ms: None,
+    }];
     tracker.record_result(generation, t0, &Ok(sample.clone()));
     assert_eq!(tracker.cached_limits(&key), sample);
 
     // Within TTL, auto fetch returns cached limits without spawning a child process.
-    assert_eq!(tracker.plan_auto_fetch(key.clone(), t0 + Duration::from_secs(60)), AutoFetchPlan::UseCached(sample));
+    assert_eq!(
+        tracker.plan_auto_fetch(key.clone(), t0 + Duration::from_secs(60)),
+        AutoFetchPlan::UseCached(sample)
+    );
 
     // Once TTL expires, auto fetch proceeds again.
     assert!(matches!(
@@ -291,7 +305,11 @@ fn quota_tracker_backs_off_transient_errors_and_circuit_breaks_eligibility_block
         AutoFetchPlan::Fetch(g) => g,
         other => panic!("expected Fetch, got {other:?}"),
     };
-    tracker.record_result(g1, t0, &Err("Eligibility check failed: not currently available in your location.".into()));
+    tracker.record_result(
+        g1,
+        t0,
+        &Err("Eligibility check failed: not currently available in your location.".into()),
+    );
 
     // Auto fetch is suppressed during the 10-minute blocked cooldown.
     assert!(matches!(
@@ -317,7 +335,10 @@ fn quota_tracker_backs_off_transient_errors_and_circuit_breaks_eligibility_block
     // Stale result from old generation is ignored and does not poison the new key.
     tracker.record_result(g1, t0 + Duration::from_secs(303), &Err("stale failure".into()));
     tracker.clear_in_flight(g_new);
-    assert!(matches!(tracker.plan_auto_fetch(new_key, t0 + Duration::from_secs(304)), AutoFetchPlan::Fetch(_)));
+    assert!(matches!(
+        tracker.plan_auto_fetch(new_key, t0 + Duration::from_secs(304)),
+        AutoFetchPlan::Fetch(_)
+    ));
 }
 
 #[test]
@@ -438,10 +459,7 @@ fn quota_command_injects_inline_proxy_vars_when_proxy_is_configured() {
     let direct_env = vec![(crate::AGENT_PROXY_ENV.into(), "direct".into())];
     let direct = build_quota_command_with("agy", &direct_env, &[], false, cwd, &settings).unwrap();
     assert_eq!(direct.command.get_program(), OsStr::new("agy"));
-    assert_eq!(
-        cmd_args(&direct.command),
-        vec!["--print", "/usage", "--output-format", "json", "--print-timeout", "15s"]
-    );
+    assert_eq!(cmd_args(&direct.command), vec!["--print", "/usage", "--output-format", "json", "--print-timeout", "15s"]);
     assert_eq!(direct.display_command, "agy --print /usage --output-format json --print-timeout 15s");
 
     // 5. Invalid proxy fails closed.
