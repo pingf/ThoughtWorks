@@ -1,8 +1,6 @@
 import type { AgentEntry, AgentPlanItem, AgentTask } from "@/bindings";
-import { iconMarkup } from "@/ui";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import styles from "../Session.module.css";
 import { useAgents } from "../store";
 import { Stream } from "./Stream";
 import { PlanEntry, PlanList } from "./toolEntries";
@@ -51,23 +49,18 @@ describe("PlanEntry and PlanList", () => {
     expect(screen.getByText("Run tests")).toBeInTheDocument();
   });
 
-  it("uses check, step-active and step-pending icons for step statuses", () => {
+  it("renders steps as DishUI task rows with their statuses", () => {
     const { container } = render(<PlanList items={sampleItems} />);
-    const items = [...container.querySelectorAll(`.${styles.planItem}`)];
-    expect(items).toHaveLength(3);
-    expect(items[0]).toHaveClass(styles.planDone!);
-    expect(items[1]).toHaveClass(styles.planCurrent!);
-    const svgs = items.map((item) => item.querySelector("svg"));
-    expect(svgs[0]).toHaveClass(styles.planStepDone!);
-    expect(svgs[1]).toHaveClass(styles.planStepActive!);
-    const expected = (name: "check" | "step-active" | "step-pending") => {
-      const host = document.createElement("div");
-      host.innerHTML = iconMarkup(name)!;
-      return host.querySelector("svg")!.innerHTML;
-    };
-    expect(svgs[0]?.innerHTML).toBe(expected("check"));
-    expect(svgs[1]?.innerHTML).toBe(expected("step-active"));
-    expect(svgs[2]?.innerHTML).toBe(expected("step-pending"));
+    const rows = [...container.querySelectorAll(".dishui-ai-task-rows__task")];
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toHaveClass("dishui-ai-task-rows__task--completed");
+    expect(rows[1]).toHaveClass("dishui-ai-task-rows__task--running");
+    expect(rows[2]).toHaveClass("dishui-ai-task-rows__task--pending");
+    expect(rows.map((row) => row.querySelector(".dishui-ai-task-rows__title")?.textContent)).toEqual([
+      "Inspect backend",
+      "Update UI",
+      "Run tests",
+    ]);
   });
 
   it("keeps an opened plan expanded when a new tool call moves it into a process run", () => {
