@@ -35,6 +35,9 @@ import {
 function makePlugin(id = "dengliu.slack", overrides: Partial<PluginInfo> = {}): PluginInfo {
   return {
     id,
+    engine: "^1.23",
+    ecosystem: "openidea",
+    openideaCompatible: true,
     name: "Slack",
     version: "0.1.0",
     description: "",

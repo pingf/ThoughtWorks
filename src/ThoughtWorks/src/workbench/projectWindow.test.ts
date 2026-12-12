@@ -18,6 +18,7 @@ const remoteSession: RemoteSession = {
   host: "devbox",
   os: "linux",
   commands: ["workspace_attach"],
+  capabilities: {},
 };
 vi.mock("./messages", () => ({ ask: vi.fn() }));
 vi.mock("@/platform/projectTrust", () => ({ confirmProjectTrust: vi.fn() }));
