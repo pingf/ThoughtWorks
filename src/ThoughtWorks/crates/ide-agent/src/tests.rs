@@ -6150,6 +6150,16 @@ async fn rolling_back_to_a_message_puts_back_the_files_as_it_was_sent() {
     }
 }
 
+/// The stored header (`TaskFile`) of task `id`: ThoughtWorks keeps it in the sessions store, not `<id>.json`.
+fn stored_header(sessions: &ide_store::sessions::SessionsRepo, id: &str) -> Value {
+    sessions.list_metadata().unwrap().into_iter().find(|row| row.id == id).expect("stored task").metadata
+}
+
+fn store_header(sessions: &ide_store::sessions::SessionsRepo, id: &str, header: &Value) {
+    let updated = header["task"]["updatedMs"].as_f64().unwrap();
+    sessions.save_metadata(id, updated, header).unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn reopening_prunes_inactive_checkpoints_and_preserves_fork_baselines() {
     let repo = Checkout::new(Eol::Lf);
@@ -6163,10 +6173,10 @@ async fn reopening_prunes_inactive_checkpoints_and_preserves_fork_baselines() {
     one_turn(&mgr, &task.id, None, || repo.write("a.txt", "agent edit\n")).await;
     let fork = mgr.create(NewAgentTask { idle: true, ..request() }).await.unwrap();
     let store = repo.dir.join("store");
-    let task_filename = |id: &str| store.join(format!("{id}.json"));
     let baseline = |id: &str| store.join(format!("{id}.before"));
     let turn_dir = store.join(format!("{}.turn", task.id));
     let entries = mgr.entries(&task.id, None).unwrap();
+    let sessions = mgr.shared.sessions.clone();
     let shared = Arc::downgrade(&mgr.shared);
     mgr.shutdown();
     drop(mgr);
@@ -6178,19 +6188,17 @@ async fn reopening_prunes_inactive_checkpoints_and_preserves_fork_baselines() {
     .await
     .expect("the closed project's tasks and store lease should be released");
 
-    let saved = |id: &str| serde_json::from_slice::<Value>(&std::fs::read(task_filename(id)).unwrap()).unwrap();
-    let save = |id: &str, file: Value| std::fs::write(task_filename(id), serde_json::to_vec(&file).unwrap()).unwrap();
     let older = now_ms() - 31.0 * 24.0 * 60.0 * 60.0 * 1_000.0;
     for old in [&task, &parent] {
-        let mut file = saved(&old.id);
-        file["task"]["updatedMs"] = json!(older);
-        save(&old.id, file);
+        let mut header = stored_header(&sessions, &old.id);
+        header["task"]["updatedMs"] = json!(older);
+        store_header(&sessions, &old.id, &header);
     }
-    let mut fork_file = saved(&fork.id);
-    let parent_file = saved(&parent.id);
-    fork_file["saved"] = parent_file["saved"].clone();
-    fork_file["before"] = parent_file["before"].clone();
-    save(&fork.id, fork_file);
+    // The fork shares its source's baseline: that one must survive although the source is inactive.
+    let mut fork_header = stored_header(&sessions, &fork.id);
+    fork_header["saved"] = stored_header(&sessions, &parent.id)["saved"].clone();
+    assert!(fork_header["saved"].is_string(), "the parent has a baseline to share");
+    store_header(&sessions, &fork.id, &fork_header);
     assert!(turn_dir.is_dir());
     assert!(baseline(&task.id).is_dir());
     assert!(baseline(&parent.id).is_dir());
@@ -6199,6 +6207,7 @@ async fn reopening_prunes_inactive_checkpoints_and_preserves_fork_baselines() {
     assert!(!turn_dir.exists());
     assert!(!baseline(&task.id).exists());
     assert!(baseline(&parent.id).is_dir());
+    assert!(stored_header(&sessions, &task.id)["task"]["expiredCheckpoints"].is_object(), "expiry is stored");
     assert_eq!(reopened.entries(&task.id, None).unwrap(), entries);
     let error = reopened.rollback(&task.id, 0, true).await.unwrap_err();
     assert_eq!(error.message, checkpoint_retention::EXPIRED);
@@ -6234,29 +6243,29 @@ async fn reopening_expires_interrupted_checkpoints_but_pins_live_workers() {
             .unwrap();
         tasks.push(task.id);
     }
+    let sessions = mgr.shared.sessions.clone();
+    mgr.shutdown();
     drop(mgr);
 
     let older = now_ms() - 31.0 * 24.0 * 60.0 * 60.0 * 1_000.0;
-    let saved_task = |id: &str| store.join(format!("{id}.json"));
     let baseline = |id: &str| store.join(format!("{id}.before"));
     let turn_dir = |id: &str| store.join(format!("{id}.turn"));
     let background = json!([{ "id": "b1", "kind": "local_bash", "description": "Running task", "startedMs": older }]);
     let saved_states = [(AgentStatus::Running, false), (AgentStatus::Ready, true), (AgentStatus::Running, true)];
     for (id, (status, has_background)) in tasks.iter().zip(saved_states) {
-        let path = saved_task(id);
-        let mut saved: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-        saved["task"]["updatedMs"] = json!(older);
-        saved["task"]["status"] = json!(status);
+        let mut header = stored_header(&sessions, id);
+        header["task"]["updatedMs"] = json!(older);
+        header["task"]["status"] = json!(status);
         if has_background {
-            saved["task"]["background"] = background.clone();
+            header["task"]["background"] = background.clone();
         }
-        std::fs::write(path, serde_json::to_vec(&saved).unwrap()).unwrap();
+        store_header(&sessions, id, &header);
         assert!(baseline(id).is_dir());
         std::fs::create_dir(turn_dir(id)).unwrap();
         std::fs::write(turn_dir(id).join("copy"), b"checkpoint").unwrap();
     }
     let live = tasks.last().unwrap();
-    let live_bytes = std::fs::read(saved_task(live)).unwrap();
+    let live_header = stored_header(&sessions, live);
     let reopened = manager_at_with_live_tasks(
         &repo.dir,
         &repo.dir.join("models.json"),
@@ -6277,7 +6286,7 @@ async fn reopening_expires_interrupted_checkpoints_but_pins_live_workers() {
     assert_eq!(task.state.lock().task.background.len(), 1);
     assert!(baseline(live).is_dir());
     assert!(turn_dir(live).join("copy").is_file());
-    assert_eq!(std::fs::read(saved_task(live)).unwrap(), live_bytes);
+    assert_eq!(stored_header(&sessions, live), live_header, "a live worker's task is left as stored");
 }
 
 #[tokio::test(flavor = "multi_thread")]
