@@ -14,7 +14,7 @@ if (!(days > 0)) throw new Error("--days must be a positive number");
 const token = process.env.GITHUB_TOKEN;
 const headers = {
   accept: "application/vnd.github+json",
-  "user-agent": "openidea-smoke-flakes",
+  "user-agent": "thoughtworks-smoke-flakes",
   "x-github-api-version": "2022-11-28",
   ...(token ? { authorization: `Bearer ${token}` } : {}),
 };

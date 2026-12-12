@@ -308,6 +308,55 @@ mod tests {
     }
 
     #[test]
+    fn response_handler_results_round_trip_with_and_without_a_response() {
+        use crate::script::{HttpScriptResult, HttpScriptTest};
+        let tmp = tempfile::tempdir().unwrap();
+        let h = History::new(tmp.path().join("h"));
+        let script = HttpScriptResult {
+            tests: vec![HttpScriptTest {
+                name: "status is 200".into(),
+                passed: false,
+                message: Some("got 500".into()),
+            }],
+            logs: vec!["token saved".into()],
+            error: None,
+        };
+        let mut answered = exchange("answered");
+        answered.response = Some(HttpResponse {
+            status: 500,
+            status_text: "Internal Server Error".into(),
+            version: "HTTP/1.1".into(),
+            headers: vec![],
+            content_type: Some("text/plain".into()),
+            body: Some("boom".into()),
+            size: 4.0,
+            truncated: false,
+            ttfb_ms: 1.0,
+            total_ms: 3.0,
+            redirects: vec![],
+        });
+        answered.script = Some(script.clone());
+        h.add(&answered).unwrap();
+        let read = h.get("answered").unwrap();
+        assert_eq!(read.script.as_ref(), Some(&script));
+        let response = read.response.expect("the response survives next to the script");
+        assert_eq!((response.status, response.body.as_deref()), (500, Some("boom")));
+
+        // A request whose handlers ran but which got no response: the script alone comes back.
+        let mut unanswered = exchange("unanswered");
+        let failed = HttpScriptResult { error: Some("handler threw".into()), ..script };
+        unanswered.script = Some(failed.clone());
+        h.add(&unanswered).unwrap();
+        let read = h.get("unanswered").unwrap();
+        assert!(read.response.is_none(), "metadata holding only a script is no response");
+        assert_eq!(read.script, Some(failed));
+
+        h.add(&exchange("plain")).unwrap();
+        let plain = h.get("plain").unwrap();
+        assert!(plain.response.is_none() && plain.script.is_none());
+    }
+
+    #[test]
     fn stores_newest_first_and_caps() {
         let tmp = tempfile::tempdir().unwrap();
         let h = History::new(tmp.path().join("h"));
@@ -362,6 +411,7 @@ mod migration_tests {
                 total_ms: 3.0,
                 redirects: vec![],
             }),
+            script: None,
         }
     }
 

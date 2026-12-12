@@ -198,9 +198,9 @@ fn checkout_and_rebase_restores_staged_and_unstaged_changes_after_conflict() {
     assert_eq!(fx.git(&["show", ":3:shared.txt"]), "feature");
     assert_eq!(fx.read("staged.txt"), "base\n");
     assert_eq!(fx.read("untracked.txt"), "untracked edit\n");
-    assert!(fx.exists(".git/openidea-saved-changes"));
+    assert!(fx.exists(".git/thoughtworks-saved-changes"));
     let stash = repo.stashes().unwrap().remove(0);
-    fx.write(".git/openidea-saved-changes", &stash.id);
+    fx.write(".git/thoughtworks-saved-changes", &stash.id);
 
     repo.skip_operation(&cancel, &out).unwrap();
     assert_eq!(fx.git(&["branch", "--show-current"]), "feature");
@@ -210,7 +210,7 @@ fn checkout_and_rebase_restores_staged_and_unstaged_changes_after_conflict() {
     assert_eq!(fx.git(&["show", ":shared.txt"]), "main");
     assert_eq!(fx.read("shared.txt"), "working edit\n");
     assert_eq!(fx.read("untracked.txt"), "untracked edit\n");
-    assert!(!fx.exists(".git/openidea-saved-changes"));
+    assert!(!fx.exists(".git/thoughtworks-saved-changes"));
     assert!(fx.git(&["stash", "list"]).is_empty());
 }
 
@@ -3670,7 +3670,7 @@ fn rebase_restores_its_shelf_after_garbage_collection_and_a_settings_change() {
     assert!(repo.stashes().unwrap().is_empty());
     let entries = shelf::list(&shelf_dir).unwrap();
     assert_eq!(entries.len(), 1);
-    let marker: serde_json::Value = serde_json::from_str(&fx.read(".git/openidea-saved-changes")).unwrap();
+    let marker: serde_json::Value = serde_json::from_str(&fx.read(".git/thoughtworks-saved-changes")).unwrap();
     let snapshot = marker["snapshot"].as_str().unwrap();
     fx.git(&["gc", "--prune=now"]);
     assert!(!fx.git(&["rev-list", "--all"]).lines().any(|id| id == snapshot));
@@ -3681,7 +3681,7 @@ fn rebase_restores_its_shelf_after_garbage_collection_and_a_settings_change() {
     assert_eq!(reopened.branch_info().unwrap().operation, None);
     assert_eq!(fx.git(&["show", ":local.txt"]), "staged");
     assert!(shelf::list(&shelf_dir).unwrap().is_empty());
-    assert!(!fx.exists(".git/openidea-saved-changes"));
+    assert!(!fx.exists(".git/thoughtworks-saved-changes"));
 }
 
 fn pause_rebase_with_grouped_shelves() -> (Fixture, PathBuf) {
@@ -3911,7 +3911,7 @@ fn a_conflicting_restore_leaves_the_added_then_deleted_file_alone() {
     // The rest of the restore ran: the deleted file stays deleted, the stash keeps a copy.
     assert_eq!(fx.repo().stashes().unwrap().len(), 1);
     assert!(!fx.exists("new.txt"), "new.txt came back");
-    assert!(!fx.exists(".git/openidea-saved-deletions"));
+    assert!(!fx.exists(".git/thoughtworks-saved-deletions"));
     fx.write("staged.txt", "resolved\n");
     fx.git(&["add", "staged.txt"]);
     assert!(!fx.exists("new.txt"));
@@ -3940,14 +3940,14 @@ fn blocked_restore_keeps_the_deletion_record_for_the_next_attempt() {
     assert!(repo.continue_operation(&cancel, &out).is_err());
     assert_eq!(repo.branch_info().unwrap().operation, None);
     assert_eq!(fx.read("new.txt"), "untracked blocker\n");
-    assert!(fx.exists(".git/openidea-saved-changes"));
-    assert!(fx.exists(".git/openidea-saved-deletions"));
+    assert!(fx.exists(".git/thoughtworks-saved-changes"));
+    assert!(fx.exists(".git/thoughtworks-saved-deletions"));
 
     std::fs::remove_file(fx.path("new.txt")).unwrap();
     repo.merge("side").unwrap();
     assert_ad_kept(&fx, "new.txt", &before);
-    assert!(!fx.exists(".git/openidea-saved-changes"));
-    assert!(!fx.exists(".git/openidea-saved-deletions"));
+    assert!(!fx.exists(".git/thoughtworks-saved-changes"));
+    assert!(!fx.exists(".git/thoughtworks-saved-deletions"));
 }
 
 /// A folder and file name whose 700 paths overflow one command line (32,000 chars on Windows,

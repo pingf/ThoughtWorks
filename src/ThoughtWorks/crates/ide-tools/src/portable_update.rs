@@ -133,9 +133,7 @@ fn safe_name(name: &str) -> bool {
             let stem = part.split('.').next().unwrap_or_default();
             !["CON", "PRN", "AUX", "NUL"].iter().any(|reserved| stem.eq_ignore_ascii_case(reserved))
                 && !(stem.len() == 4
-                    && stem
-                        .get(..3)
-                        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("COM") || prefix.eq_ignore_ascii_case("LPT"))
+                    && stem.get(..3).is_some_and(|prefix| prefix.eq_ignore_ascii_case("COM") || prefix.eq_ignore_ascii_case("LPT"))
                     && matches!(stem.as_bytes()[3], b'1'..=b'9'))
         })
 }
@@ -246,18 +244,9 @@ mod tests {
         fs::write(&exe, b"old").unwrap();
         assert!(install(&exe, &package(&[("WebView2Loader.dll", b"new")])).is_err());
         for name in [
-            "settings.toml",
-            "../outside.txt",
-            "server/../../outside.txt",
-            "server/../settings.toml",
-            "server\\escape",
-            "server/x:stream",
-            "server/file.",
-            "server/NUL",
-            "server/COM1.txt",
-            "/server/absolute",
-            "duckdb/other/file",
-            "server//file",
+            "settings.toml", "../outside.txt", "server/../../outside.txt", "server/../settings.toml",
+            "server\\escape", "server/x:stream", "server/file.", "server/NUL", "server/COM1.txt",
+            "/server/absolute", "duckdb/other/file", "server//file",
         ] {
             let files = [("thoughtworks.exe", b"new".as_slice()), (name, b"escape")];
             assert!(install(&exe, &package(&files)).is_err(), "{name}");

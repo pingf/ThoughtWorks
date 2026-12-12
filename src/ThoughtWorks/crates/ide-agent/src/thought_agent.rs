@@ -59,7 +59,9 @@ pub(crate) fn backend_config_option(installed: &[(String, String)], default_id: 
     let mut values = vec![AgentConfigValue {
         value: INDEPENDENT_BACKEND.into(),
         name: "ThoughtEngine".into(),
-        description: Some("Independent built-in session, context, memory, and agent.md / soul.md runtime".into()),
+        description: Some(
+            "Independent built-in session, context, memory, and agent.md / soul.md runtime".into(),
+        ),
         cost_category: None,
         usage_multiplier: None,
         pricing: None,

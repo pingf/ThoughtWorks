@@ -155,7 +155,7 @@ mod tests {
     #[test]
     fn only_explicit_standalone_new_window_launches_request_a_new_window() {
         let requests_new_window_for = |tail: &[&str]| {
-            let args: Vec<_> = std::iter::once("openidea").chain(tail.iter().copied()).map(str::to_owned).collect();
+            let args: Vec<_> = std::iter::once("thoughtworks").chain(tail.iter().copied()).map(str::to_owned).collect();
             requests_new_window(&args)
         };
         assert!(requests_new_window_for(&["--new-window"]));

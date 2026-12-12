@@ -38,15 +38,11 @@ async fn workspace_servers_from_the_project_file_stay_off_until_the_user_turns_t
     assert!(enabled(&mcp_list(&host, "main").unwrap(), "workspace::helper"));
 
     // A changed definition is off again until turned back on.
-    host.project("main")
-        .unwrap()
-        .settings
-        .set(
-            ide_workspace::settings::SettingsScope::Project,
-            "agents.mcpServers.helper.args",
-            serde_json::json!(["other.js"]),
-        )
-        .unwrap();
+    host.project("main").unwrap().settings.set(
+        ide_workspace::settings::SettingsScope::Project,
+        "agents.mcpServers.helper.args",
+        serde_json::json!(["other.js"]),
+    ).unwrap();
     assert!(!enabled(&mcp_list(&host, "main").unwrap(), "workspace::helper"));
 
     // What the user adds in Settings is on.

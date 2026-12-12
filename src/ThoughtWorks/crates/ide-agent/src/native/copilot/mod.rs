@@ -139,7 +139,7 @@ pub(crate) fn catalog_cache_key(spec: &ProviderSpec) -> String {
             field(h, &meta.len().to_le_bytes());
         }
     };
-    field(&mut hash, b"openidea.copilot.catalog.v2");
+    field(&mut hash, b"thoughtworks.copilot.catalog.v2");
     let exe = spec.executable();
     let canonical = dunce::canonicalize(exe).unwrap_or_else(|_| PathBuf::from(exe));
     field(&mut hash, canonical.as_os_str().as_encoded_bytes());

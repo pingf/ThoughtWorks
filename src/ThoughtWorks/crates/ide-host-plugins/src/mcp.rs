@@ -29,9 +29,7 @@ pub(super) fn declaration(pkg: &Package, value: toml::Value) -> Result<UiDecl, S
     let sidecar = match d.handler.as_deref() {
         Some(handler) => {
             pkg.manifest.needs_api("mcpTools.handler", 19)?;
-            let id = handler
-                .strip_prefix("sidecar:")
-                .filter(|id| pkg.manifest.sidecars.iter().any(|s| s.id == *id))
+            let id = handler.strip_prefix("sidecar:").filter(|id| pkg.manifest.sidecars.iter().any(|s| s.id == *id))
                 .ok_or("mcpTools.handler must name a declared sidecar:<id>")?;
             Some(id)
         }
@@ -91,7 +89,8 @@ impl PluginHost {
             } else if !matches!(plugin.status(), PluginStatus::Active | PluginStatus::Inactive) {
                 continue;
             }
-            if plugin.dev_root.as_deref().is_some_and(|r| r != root) {
+            if plugin.dev_root.as_deref().is_some_and(|r| r != root)
+            {
                 continue;
             }
             let Some(name) = d["name"].as_str() else { continue };

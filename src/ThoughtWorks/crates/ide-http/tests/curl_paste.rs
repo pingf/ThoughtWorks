@@ -58,7 +58,7 @@ async fn receive(listener: &TcpListener) -> Received {
             .filter(|h| {
                 !["host:", "content-length:", "accept: */*", "user-agent: curl/"].iter().any(|p| h.starts_with(p))
             })
-            .filter(|h| !h.starts_with("accept-encoding:") && !h.starts_with("user-agent: OpenIDEA"))
+            .filter(|h| !h.starts_with("accept-encoding:") && !h.starts_with("user-agent: ThoughtWorks"))
             .collect();
         headers.sort();
         return Received { request_line: request_line.to_owned(), headers, body: unify(body) };

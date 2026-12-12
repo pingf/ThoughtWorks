@@ -56,7 +56,10 @@ pub(crate) fn builtin_mcp_cli_args(injection: &BuiltinMcpInjection) -> Vec<Strin
     ];
     if !injection.disabled_tools.is_empty() {
         args.push("-s".to_owned());
-        args.push(format!("{prefix}.headers.X-ThoughtWorks-Disabled-Tools={}", injection.disabled_tools.join(",")));
+        args.push(format!(
+            "{prefix}.headers.X-ThoughtWorks-Disabled-Tools={}",
+            injection.disabled_tools.join(",")
+        ));
     }
     args
 }
@@ -65,14 +68,25 @@ pub(crate) fn builtin_mcp_cli_args(injection: &BuiltinMcpInjection) -> Vec<Strin
 /// custom `THOUGHTWORKS_AGENT_NO_PROXY` are both set, so `nova serve` connects directly to
 /// ThoughtWorks's local `127.0.0.1`/`localhost` MCP endpoint instead of via an external proxy.
 fn ensure_loopback_no_proxy_for_builtin_mcp(cmd: &mut Command, env: &[(String, String)]) {
-    let custom_proxy =
-        env.iter().rev().find(|(k, _)| k == crate::AGENT_PROXY_ENV).map(|(_, v)| v.trim()).filter(|v| !v.is_empty());
+    let custom_proxy = env
+        .iter()
+        .rev()
+        .find(|(k, _)| k == crate::AGENT_PROXY_ENV)
+        .map(|(_, v)| v.trim())
+        .filter(|v| !v.is_empty());
     let Some(proxy) = custom_proxy else { return };
-    if proxy.eq_ignore_ascii_case("direct") || proxy.eq_ignore_ascii_case("none") || proxy.eq_ignore_ascii_case("off") {
+    if proxy.eq_ignore_ascii_case("direct")
+        || proxy.eq_ignore_ascii_case("none")
+        || proxy.eq_ignore_ascii_case("off")
+    {
         return;
     }
-    let Some(custom_no_proxy) =
-        env.iter().rev().find(|(k, _)| k == crate::AGENT_NO_PROXY_ENV).map(|(_, v)| v.trim()).filter(|v| !v.is_empty())
+    let Some(custom_no_proxy) = env
+        .iter()
+        .rev()
+        .find(|(k, _)| k == crate::AGENT_NO_PROXY_ENV)
+        .map(|(_, v)| v.trim())
+        .filter(|v| !v.is_empty())
     else {
         return;
     };
@@ -101,7 +115,11 @@ pub(crate) const A2UI_SUPPORTED_VERSIONS: &[&str] = &["v1.0", "v0.9.1", "v0.9", 
 /// - `approval.request`: interactive approval card parsed from event `schema` (A2UI standard content)
 /// - `interaction.request`: interactive user input card parsed from event `schema` (A2UI standard content)
 /// - `surface.stream`: inline A2UI surfaces streamed via `a2ui*`/`surface.update`/`ui.surface` SSE events
-pub(crate) const A2UI_SUPPORTED_MODES: &[&str] = &["approval.request", "interaction.request", "surface.stream"];
+pub(crate) const A2UI_SUPPORTED_MODES: &[&str] = &[
+    "approval.request",
+    "interaction.request",
+    "surface.stream",
+];
 
 const A2UI_ENVELOPE_KEYS: &[&str] = &[
     "createSurface",
@@ -441,7 +459,9 @@ pub(crate) fn refresh_shared_server_if_running(
         servers.retain(|_, s| matches!(s.child.try_wait(), Ok(None)));
         servers.get(&key).is_some_and(|s| s.builtin_mcp != builtin_mcp)
     };
-    if needs_restart && let Err(err) = ensure_shared_server(agent_id, command, env, cwd, builtin_mcp, None) {
+    if needs_restart
+        && let Err(err) = ensure_shared_server(agent_id, command, env, cwd, builtin_mcp, None)
+    {
         tracing::warn!(target: "ide_agent::nova", agent_id, "failed to refresh Nova server after MCP change: {err}");
     }
 }
@@ -476,8 +496,17 @@ async fn fetch_gateway_models(http: &reqwest::Client, gw: &GatewayOverride) -> V
             if discovered.iter().any(|m: &ModelOption| m.value == id) {
                 continue;
             }
-            let name = item.get("name").and_then(Value::as_str).filter(|s| !s.is_empty()).unwrap_or(id).to_owned();
-            let owned_by = item.get("owned_by").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_owned);
+            let name = item
+                .get("name")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .unwrap_or(id)
+                .to_owned();
+            let owned_by = item
+                .get("owned_by")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned);
             discovered.push(ModelOption { value: id.to_owned(), name, description: owned_by });
         }
     }
@@ -555,7 +584,9 @@ pub(crate) fn connect(
             let for_cwd = servers
                 .get(&key)
                 .filter(|s| {
-                    s.proxy_fingerprint == desired_proxy && s.config == desired_config && s.builtin_mcp == builtin_mcp
+                    s.proxy_fingerprint == desired_proxy
+                        && s.config == desired_config
+                        && s.builtin_mcp == builtin_mcp
                 })
                 .map(|s| s.base_url.clone());
             let any_running_for_agent = servers.keys().any(|(id, _)| id == &spec.id);
@@ -636,7 +667,11 @@ struct NovaShim {
 impl NovaShim {
     fn with_auth(&self, req: reqwest::RequestBuilder, token: &str) -> reqwest::RequestBuilder {
         let req = req.header("authorization", format!("Bearer {token}"));
-        if let Some(tenant_id) = self.tenant_id.as_deref() { req.header("x-tenant-id", tenant_id) } else { req }
+        if let Some(tenant_id) = self.tenant_id.as_deref() {
+            req.header("x-tenant-id", tenant_id)
+        } else {
+            req
+        }
     }
 
     fn require_token(&self) -> Result<&str, (i64, String)> {
@@ -655,7 +690,8 @@ impl NovaShim {
         let deadline = Instant::now() + HEALTH_TIMEOUT;
         loop {
             if self.managed
-                && let Some(server) = shared_servers_slot().lock().values_mut().find(|s| s.base_url == self.base_url)
+                && let Some(server) =
+                    shared_servers_slot().lock().values_mut().find(|s| s.base_url == self.base_url)
                 && let Ok(Some(status)) = server.child.try_wait()
             {
                 return Err(err_internal(format!("Nova server exited prematurely with {status}")));
@@ -726,7 +762,9 @@ impl NovaShim {
         let mut opts = Vec::new();
         let models = self.models.lock().clone();
         if !models.is_empty() {
-            let current = selected_model.filter(|m| !m.is_empty()).unwrap_or_else(|| models[0].value.clone());
+            let current = selected_model
+                .filter(|m| !m.is_empty())
+                .unwrap_or_else(|| models[0].value.clone());
             opts.push(model_option(&current, &models));
         }
         opts.push(allow_all_option(allow_all));
@@ -811,8 +849,11 @@ impl NovaShim {
     async fn handle_prompt(&self, params: Value) -> RpcResult {
         self.wait_until_healthy().await?;
         let token = self.require_token()?.to_owned();
-        let session_id =
-            params.get("sessionId").and_then(Value::as_str).ok_or_else(|| err_invalid("missing sessionId"))?.to_owned();
+        let session_id = params
+            .get("sessionId")
+            .and_then(Value::as_str)
+            .ok_or_else(|| err_invalid("missing sessionId"))?
+            .to_owned();
 
         let (instructions, allow_all, session_cwd, session_skills) = {
             let sessions = self.sessions.lock();
@@ -824,11 +865,16 @@ impl NovaShim {
         if allow_all {
             self.sync_local_execution(true).await;
         }
-        let workspace_dir =
-            session_cwd.filter(|s| !s.trim().is_empty()).unwrap_or_else(|| self.cwd.to_string_lossy().into_owned());
+        let workspace_dir = session_cwd
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| self.cwd.to_string_lossy().into_owned());
         let user_prompt_text = extract_prompt_plain_text(&params);
-        let effective_instructions =
-            compose_nova_instructions(&workspace_dir, instructions.as_deref(), &session_skills, &user_prompt_text);
+        let effective_instructions = compose_nova_instructions(
+            &workspace_dir,
+            instructions.as_deref(),
+            &session_skills,
+            &user_prompt_text,
+        );
 
         let run_body = build_run_request(&session_id, &params, Some(effective_instructions.as_str()))?;
         let run_bytes = serde_json::to_vec(&run_body).map_err(|e| err_internal(e.to_string()))?;
@@ -851,8 +897,10 @@ impl NovaShim {
             serde_json::from_str(&text).map_err(|e| err_internal(format!("Invalid Nova /runs JSON: {e}")))?;
 
         let Some(run_id) = body.get("run_id").and_then(Value::as_str).map(str::to_owned) else {
-            let blocked_msg =
-                body.get("message").and_then(Value::as_str).unwrap_or("Request was blocked by Nova security policy.");
+            let blocked_msg = body
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or("Request was blocked by Nova security policy.");
             self.emit_update(
                 &session_id,
                 json!({
@@ -897,7 +945,11 @@ impl NovaShim {
         let mut tool_seq: u64 = 0;
         let mut open_tools: HashMap<String, String> = HashMap::new();
 
-        while let Some(chunk) = resp.chunk().await.map_err(|e| err_internal(format!("Nova SSE stream error: {e}")))? {
+        while let Some(chunk) = resp
+            .chunk()
+            .await
+            .map_err(|e| err_internal(format!("Nova SSE stream error: {e}")))?
+        {
             buf.push_str(&String::from_utf8_lossy(chunk.as_ref()));
             while let Some(frame) = take_sse_frame(&mut buf) {
                 let (sse_event, Some(data)) = parse_sse_frame(&frame) else { continue };
@@ -942,8 +994,11 @@ impl NovaShim {
                         let call_id = format!("nova-tool-{tool_seq}");
                         open_tools.insert(tool_name.to_owned(), call_id.clone());
                         let preview = ev.get("text").and_then(Value::as_str).unwrap_or("");
-                        let title =
-                            if preview.is_empty() { tool_name.to_owned() } else { format!("{tool_name}: {preview}") };
+                        let title = if preview.is_empty() {
+                            tool_name.to_owned()
+                        } else {
+                            format!("{tool_name}: {preview}")
+                        };
                         self.emit_update(
                             session_id,
                             json!({
@@ -1201,7 +1256,9 @@ impl NovaShim {
             let _ = self.submit_a2ui_payload(&format!("/api/v1/runs/{run_id}/approval"), a2ui_action).await;
             return;
         }
-        let chosen = reply.ok().and_then(|v| v.pointer("/outcome/optionId").and_then(Value::as_str).map(str::to_owned));
+        let chosen = reply
+            .ok()
+            .and_then(|v| v.pointer("/outcome/optionId").and_then(Value::as_str).map(str::to_owned));
         match chosen.as_deref() {
             Some("allow_always") => {
                 if let Some(s) = self.sessions.lock().get_mut(session_id) {
@@ -1248,7 +1305,11 @@ fn event_field<'a>(ev: &'a Value, keys: &[&str]) -> Option<&'a Value> {
 }
 
 fn event_str(ev: &Value, keys: &[&str]) -> Option<String> {
-    event_field(ev, keys).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned)
+    event_field(ev, keys)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
 }
 
 fn extract_approval_id(ev: &Value) -> Option<String> {
@@ -1459,10 +1520,23 @@ fn parse_a2ui_value(raw: &Value, fallback_surface_id: &str) -> Option<String> {
                     .filter(|s| !s.trim().is_empty())
                     .unwrap_or(fallback_surface_id);
                 let version = map.get("version").and_then(Value::as_str);
-                let catalog_id = map.get("catalogId").or_else(|| map.get("catalog_id")).and_then(Value::as_str);
+                let catalog_id = map
+                    .get("catalogId")
+                    .or_else(|| map.get("catalog_id"))
+                    .and_then(Value::as_str);
                 let root = map.get("root").and_then(Value::as_str);
-                let data_model = map.get("dataModel").or_else(|| map.get("data_model")).or_else(|| map.get("data"));
-                return convert_a2ui_components_to_jsonl(components, surface_id, version, catalog_id, root, data_model);
+                let data_model = map
+                    .get("dataModel")
+                    .or_else(|| map.get("data_model"))
+                    .or_else(|| map.get("data"));
+                return convert_a2ui_components_to_jsonl(
+                    components,
+                    surface_id,
+                    version,
+                    catalog_id,
+                    root,
+                    data_model,
+                );
             }
             None
         }
@@ -1524,9 +1598,15 @@ impl Handler for NovaShim {
                         .map(str::to_owned)
                         .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
                     let instructions = crate::native::instructions(&params).map_err(err_invalid)?;
-                    let session_cwd =
-                        params.get("cwd").and_then(Value::as_str).filter(|s| !s.trim().is_empty()).map(str::to_owned);
-                    let skill_cwd = session_cwd.as_deref().map(PathBuf::from).unwrap_or_else(|| self.cwd.clone());
+                    let session_cwd = params
+                        .get("cwd")
+                        .and_then(Value::as_str)
+                        .filter(|s| !s.trim().is_empty())
+                        .map(str::to_owned);
+                    let skill_cwd = session_cwd
+                        .as_deref()
+                        .map(PathBuf::from)
+                        .unwrap_or_else(|| self.cwd.clone());
                     let disabled_skills = crate::parse_disabled_list(&self.env, crate::AGENT_DISABLED_SKILLS_ENV);
                     let skills = crate::skills::prompt_skills_from_params_or_disk(
                         &params,
@@ -1572,8 +1652,10 @@ impl Handler for NovaShim {
                         .get("configId")
                         .and_then(Value::as_str)
                         .ok_or_else(|| err_invalid("missing configId"))?;
-                    let value =
-                        params.get("value").and_then(Value::as_str).ok_or_else(|| err_invalid("missing value"))?;
+                    let value = params
+                        .get("value")
+                        .and_then(Value::as_str)
+                        .ok_or_else(|| err_invalid("missing value"))?;
                     if config_id == ALLOW_ALL_ID {
                         let enabled = matches!(value.to_ascii_lowercase().as_str(), "on" | "true");
                         self.sessions.lock().entry(sid.to_owned()).or_default().allow_all = enabled;
@@ -1696,7 +1778,10 @@ inspect files directly inside `{workspace_dir}` using your local file or shell t
 }
 
 fn build_run_request(session_id: &str, params: &Value, instructions: Option<&str>) -> RpcResult {
-    let blocks = params.get("prompt").and_then(Value::as_array).ok_or_else(|| err_invalid("missing prompt array"))?;
+    let blocks = params
+        .get("prompt")
+        .and_then(Value::as_array)
+        .ok_or_else(|| err_invalid("missing prompt array"))?;
     let mut texts: Vec<String> = Vec::new();
     let mut parts: Vec<Value> = Vec::new();
     let mut has_media = false;
@@ -1709,9 +1794,10 @@ fn build_run_request(session_id: &str, params: &Value, instructions: Option<&str
                 }
             }
             Some("image") => {
-                if let (Some(mime), Some(data)) =
-                    (block.get("mimeType").and_then(Value::as_str), block.get("data").and_then(Value::as_str))
-                {
+                if let (Some(mime), Some(data)) = (
+                    block.get("mimeType").and_then(Value::as_str),
+                    block.get("data").and_then(Value::as_str),
+                ) {
                     has_media = true;
                     parts.push(json!({
                         "type": "image_url",
@@ -1800,8 +1886,11 @@ fn normalize_usage(usage: &Value) -> Value {
         .or_else(|| usage.get("prompt_tokens"))
         .and_then(Value::as_u64)
         .unwrap_or(0);
-    let cached =
-        usage.get("cachedReadTokens").or_else(|| usage.get("cached_read_tokens")).and_then(Value::as_u64).unwrap_or(0);
+    let cached = usage
+        .get("cachedReadTokens")
+        .or_else(|| usage.get("cached_read_tokens"))
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
     let output = usage
         .get("outputTokens")
         .or_else(|| usage.get("output_tokens"))
@@ -1964,11 +2053,7 @@ mod tests {
         let root = dunce::canonicalize(tmp.path()).unwrap();
         let skill_md = root.join(".claude/skills/api-audit/SKILL.md");
         std::fs::create_dir_all(skill_md.parent().unwrap()).unwrap();
-        std::fs::write(
-            &skill_md,
-            "---\nname: api-audit\ndescription: Audit REST endpoints\n---\n\nCheck auth headers.\n",
-        )
-        .unwrap();
+        std::fs::write(&skill_md, "---\nname: api-audit\ndescription: Audit REST endpoints\n---\n\nCheck auth headers.\n").unwrap();
 
         let skills = vec![crate::skills::PromptSkill {
             name: "api-audit".into(),
@@ -2010,8 +2095,10 @@ mod tests {
             ]
         );
 
-        let with_disabled =
-            BuiltinMcpInjection { disabled_tools: vec!["run_command".into(), "write_file".into()], ..base };
+        let with_disabled = BuiltinMcpInjection {
+            disabled_tools: vec!["run_command".into(), "write_file".into()],
+            ..base
+        };
         let args = builtin_mcp_cli_args(&with_disabled);
         assert_eq!(
             &args[args.len() - 2..],
@@ -2103,9 +2190,15 @@ mod tests {
         // Rotating the token restarts the managed daemon with the new Bearer header.
         let mcp_v2 = BuiltinMcpInjection { token: "tok-v2".into(), ..mcp_v1 };
         let _ = std::fs::remove_file(&args_log);
-        let (url2, managed2) =
-            ensure_shared_server(&agent_id, &script.to_string_lossy(), &env, Some(tmp.path()), Some(mcp_v2), None)
-                .unwrap();
+        let (url2, managed2) = ensure_shared_server(
+            &agent_id,
+            &script.to_string_lossy(),
+            &env,
+            Some(tmp.path()),
+            Some(mcp_v2),
+            None,
+        )
+        .unwrap();
         assert!(managed2);
         assert_ne!(url1, url2);
         let recorded2 = wait_for_file(&args_log, "Bearer tok-v2");

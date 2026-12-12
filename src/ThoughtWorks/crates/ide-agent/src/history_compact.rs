@@ -97,8 +97,12 @@ pub(crate) fn build_compact_history(entries: &[AgentEntry]) -> Option<String> {
         }
     }
 
-    let formatted: Vec<String> =
-        turns.iter().enumerate().map(|(i, t)| format_turn(i + 1, t)).filter(|s| !s.is_empty()).collect();
+    let formatted: Vec<String> = turns
+        .iter()
+        .enumerate()
+        .map(|(i, t)| format_turn(i + 1, t))
+        .filter(|s| !s.is_empty())
+        .collect();
     if formatted.is_empty() {
         return None;
     }
