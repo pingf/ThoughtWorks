@@ -45,6 +45,8 @@ fn components() -> Vec<PathBuf> {
         repo().join("crates/ide-plugin/tests/fixtures/search/dist/plugin.wasm"),
         repo().join("crates/ide-plugin/tests/fixtures/run-anything/dist/plugin.wasm"),
         repo().join("crates/ide-plugin/tests/fixtures/watch-paths/dist/plugin.wasm"),
+        repo().join("crates/ide-plugin/tests/fixtures/web-tabs/dist/plugin.wasm"),
+        repo().join("crates/ide-plugin/tests/fixtures/message/dist/plugin.wasm"),
     ];
     // Full plugins built with the SDK, not just one feature each.
     for name in ["ai-completion", "checkstyle", "csv-editor", "key-promoter", "solidity"] {
@@ -135,10 +137,7 @@ fn the_sdk_carries_the_hosts_thoughtworks_wit() {
         "sdk/rust/thoughtworks-plugin/wit-thoughtworks has other files than wit-thoughtworks/"
     );
     for ((name, a), (_, b)) in host.iter().zip(&sdk) {
-        assert!(
-            a == b,
-            "sdk/rust/thoughtworks-plugin/wit-thoughtworks/{name} differs from wit-thoughtworks/{name}"
-        );
+        assert!(a == b, "sdk/rust/thoughtworks-plugin/wit-thoughtworks/{name} differs from wit-thoughtworks/{name}");
     }
 }
 
@@ -216,10 +215,7 @@ fn a_components_api_is_the_highest_plugin_interface_version() {
         "thoughtworks:plugin/engine@2.0.0",
         "thoughtworks:plugin/sidecar@2.0.0",
     ];
-    assert_eq!(
-        component_apis(dual),
-        Ok(ComponentApis { openidea: Some(v("1.23.0")), thoughtworks: Some(v("2.0.0")) })
-    );
+    assert_eq!(component_apis(dual), Ok(ComponentApis { openidea: Some(v("1.23.0")), thoughtworks: Some(v("2.0.0")) }));
     assert_eq!(component_api(dual), Ok(Some(v("2.0.0"))));
 }
 
@@ -257,10 +253,7 @@ fn thoughtworks_v2_superset_component_links_against_dual_host() {
     )"#;
     let engine = PluginEngine::new().unwrap();
     let component = engine.compile_bytes(&wat::parse_str(wat).unwrap()).unwrap();
-    let apis = component_apis(
-        component.component_type().imports(engine.engine()).map(|(n, _)| n),
-    )
-    .unwrap();
+    let apis = component_apis(component.component_type().imports(engine.engine()).map(|(n, _)| n)).unwrap();
     assert_eq!(apis.openidea, Some(v("1.23.0")));
     assert_eq!(apis.thoughtworks, Some(v("2.0.0")));
     assert_eq!(check_api(apis.openidea.as_ref().unwrap(), &host_api()), Ok(()));
@@ -289,10 +282,7 @@ fn the_hover_actions_component_exports_the_optional_hover_actions_world() {
         engine.compile(&repo().join("crates/ide-plugin/tests/fixtures/hover-actions/dist/plugin.wasm")).unwrap();
     let exports: Vec<String> =
         component.component_type().exports(engine.engine()).map(|(name, _)| name.to_owned()).collect();
-    assert!(
-        exports.iter().any(|name| name.starts_with("openidea:plugin/hover-actions@")),
-        "{exports:?}"
-    );
+    assert!(exports.iter().any(|name| name.starts_with("openidea:plugin/hover-actions@")), "{exports:?}");
     // A plugin that does not export the optional world stays valid.
     let old = engine.compile(&repo().join("crates/ide-plugin/tests/fixtures/checkstyle/dist/plugin.wasm")).unwrap();
     let old_exports: Vec<String> =

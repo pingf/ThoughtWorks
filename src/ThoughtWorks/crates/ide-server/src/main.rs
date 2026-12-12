@@ -259,6 +259,7 @@ fn init_tracing() {
             tracing_subscriber::EnvFilter::try_from_env("THOUGHTWORKS_LOG").unwrap_or_else(|_| "info".into()),
         )
         .init();
+    ide_core::process::raise_open_file_limit();
 }
 
 fn init_process_env(base: &std::path::Path) {

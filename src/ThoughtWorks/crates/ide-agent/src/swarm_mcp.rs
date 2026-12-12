@@ -74,9 +74,8 @@ impl Board {
         if manager.has_swarm(&seat.swarm_id) {
             return Ok((Arc::clone(manager), seat));
         }
-        let home = manager
-            .swarm_home(&seat.swarm_id)
-            .ok_or_else(|| IdeError::not_found("the swarm no longer exists"))?;
+        let home =
+            manager.swarm_home(&seat.swarm_id).ok_or_else(|| IdeError::not_found("the swarm no longer exists"))?;
         Ok((home, seat))
     }
 }

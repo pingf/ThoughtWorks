@@ -52,6 +52,7 @@ pub fn workspace_member_roots(root: &Path) -> Vec<PathBuf> {
 
 mod api;
 pub use api::{install_net_runtime, net_runtime};
+mod agents;
 pub mod auth;
 pub mod build_graph;
 mod console_rules;
@@ -78,7 +79,6 @@ mod inlay_hints;
 mod install;
 pub mod intellij;
 mod ipc;
-mod agents;
 mod java_agents;
 pub mod language_features;
 mod linked_watch;
@@ -95,6 +95,7 @@ pub mod run_detectors;
 pub mod run_targets;
 pub mod search;
 mod semantic_tokens;
+pub mod sidecar;
 mod skills;
 mod snippets;
 mod theme;
@@ -102,7 +103,6 @@ mod types;
 pub mod ui_points;
 pub mod web;
 mod websocket;
-pub mod sidecar;
 
 pub use api::{KeychainSecretStore, PluginWorkspace, SecretStore, failed as api_failed};
 pub use build_graph::{BuildGraph, GradleModule};
@@ -119,7 +119,9 @@ pub use market::{
     reachable_from as market_href_reachable_from, read_url as read_market_url, resolve as resolve_market_href,
 };
 pub use points::{COMMANDS, CommandDecl, register_builtin_points};
-pub use providers::{ProviderKind, RenameEdits, editor_plugin_host, editor_providers as editor_providers_for, set_editor_providers};
+pub use providers::{
+    ProviderKind, RenameEdits, editor_plugin_host, editor_providers as editor_providers_for, set_editor_providers,
+};
 pub use semantic_tokens::merge as merge_semantic_tokens;
 pub use theme::{ThemeDef, ThemeKind};
 pub use types::*;
@@ -505,7 +507,7 @@ pub struct PluginHost {
     /// language store's policy (plugin language servers and debug adapters).
     pins: Arc<RwLock<HashMap<(String, String), ProgramPin>>>,
     /// The last marketplace index read: trust root for signatures, revocations.
-    market: RwLock<Option<ide_extension::package::Index>>,
+    market: RwLock<Option<Arc<market::CachedMarketIndex>>>,
     /// The official publisher's keys the index is pinned to (none: as listed).
     official_keys: RwLock<Vec<String>>,
     /// `id@version` of the updates last announced.
@@ -595,7 +597,7 @@ impl PluginHost {
             registry.clone(),
         );
         let official_keys = market::built_in_official_keys();
-        let market = RwLock::new(Self::load_market_index(&plugins_dir, &official_keys));
+        let market = RwLock::new(Self::load_market_index(&plugins_dir, &official_keys).map(Arc::new));
         let host = Self {
             market,
             official_keys: RwLock::new(official_keys),
@@ -1148,11 +1150,7 @@ impl PluginHost {
             );
         }
         if !manifest.sidecars.is_empty() {
-            let targets: Vec<String> = manifest
-                .sidecars
-                .iter()
-                .flat_map(|s| s.program.keys().cloned())
-                .collect();
+            let targets: Vec<String> = manifest.sidecars.iter().flat_map(|s| s.program.keys().cloned()).collect();
             log(
                 "validate",
                 InstallLogLevel::Info,
@@ -1262,7 +1260,11 @@ impl PluginHost {
     pub fn install_from_dir(&self, src: &Path, consent: &Consent) -> IdeResult<PluginInfo> {
         let _guard = self.lifecycle.lock();
         let (pkg, set) = self.validate_package(src).inspect_err(|e| {
-            self.emit_install_log("install", InstallLogLevel::Error, format!("Pre-install validation failed: {}", e.message));
+            self.emit_install_log(
+                "install",
+                InstallLogLevel::Error,
+                format!("Pre-install validation failed: {}", e.message),
+            );
         })?;
         let id = pkg.id().to_owned();
         let version = pkg.manifest.version.clone();
@@ -1313,7 +1315,7 @@ impl PluginHost {
             self.emit_install_log("signature", InstallLogLevel::Error, msg.clone());
             return Err(IdeError::invalid(msg));
         }
-        if let Some(r) = self.market.read().as_ref().and_then(|i| i.revocation(&id, &version)) {
+        if let Some(r) = self.market.read().as_ref().and_then(|cache| cache.index.revocation(&id, &version)) {
             let msg = format!("{id} {version} was revoked: {}", r.reason);
             self.emit_install_log("signature", InstallLogLevel::Error, msg.clone());
             return Err(IdeError::invalid(msg));
@@ -3218,10 +3220,7 @@ impl PluginHost {
         self.linked_watches.clear();
         let (plugins, actors): (Vec<(String, bool)>, Vec<_>) = {
             let plugins = self.plugins.read();
-            let list = plugins
-                .values()
-                .map(|p| (p.id().to_owned(), !p.manifest().sidecars.is_empty()))
-                .collect();
+            let list = plugins.values().map(|p| (p.id().to_owned(), !p.manifest().sidecars.is_empty())).collect();
             let actors = plugins.values().filter_map(|p| p.runtime.lock().take()).collect();
             (list, actors)
         };

@@ -33,11 +33,7 @@ pub(crate) fn connect(
     on_stderr: Box<dyn Fn(String) + Send + Sync>,
 ) -> std::io::Result<Peer> {
     let runtime = tokio::runtime::Handle::current();
-    let shim = Arc::new(CursorShim {
-        runtime: runtime.clone(),
-        child: OnceLock::new(),
-        client: OnceLock::new(),
-    });
+    let shim = Arc::new(CursorShim { runtime: runtime.clone(), child: OnceLock::new(), client: OnceLock::new() });
     let bridge = Arc::new(ChildBridge { shim: shim.clone() });
     // Prevent background ACP connections / model discovery from unexpectedly opening a browser
     // window if the user is signed out. Explicit `authenticate()` runs `cursor-agent login`
@@ -46,15 +42,7 @@ pub(crate) fn connect(
     if !env.iter().any(|(k, _)| k.eq_ignore_ascii_case("NO_OPEN_BROWSER")) {
         env.push(("NO_OPEN_BROWSER".into(), "1".into()));
     }
-    let child = Peer::spawn_framed(
-        &spec.command,
-        &spec.args,
-        cwd,
-        &env,
-        bridge,
-        on_stderr,
-        Framing::Lines,
-    )?;
+    let child = Peer::spawn_framed(&spec.command, &spec.args, cwd, &env, bridge, on_stderr, Framing::Lines)?;
     let _ = shim.child.set(child.clone());
     let peer = crate::native::serve(shim.clone(), client);
     let watcher = shim.clone();
@@ -110,9 +98,7 @@ pub(crate) async fn authenticate(spec: &ProviderSpec, cwd: &Path, method_id: &st
     let mut env = resolved.env.clone();
     env.retain(|(k, _)| !k.eq_ignore_ascii_case("NO_OPEN_BROWSER"));
 
-    run_cursor_cli(&resolved.command, &["login"], &env, &cwd, AUTH_OP_TIMEOUT)
-        .await
-        .map_err(IdeError::internal)?;
+    run_cursor_cli(&resolved.command, &["login"], &env, &cwd, AUTH_OP_TIMEOUT).await.map_err(IdeError::internal)?;
 
     auth_status(&resolved, &cwd).await
 }
@@ -131,9 +117,7 @@ pub(crate) async fn logout(spec: &ProviderSpec, cwd: &Path) -> IdeResult<()> {
 async fn resolve_spec(spec: &ProviderSpec, cwd: &Path) -> IdeResult<ProviderSpec> {
     let s = spec.clone();
     let c = cwd.to_path_buf();
-    tokio::task::spawn_blocking(move || s.resolve_for_launch(&c))
-        .await
-        .map_err(|e| IdeError::internal(e.to_string()))
+    tokio::task::spawn_blocking(move || s.resolve_for_launch(&c)).await.map_err(|e| IdeError::internal(e.to_string()))
 }
 
 async fn run_cursor_cli(
@@ -151,8 +135,7 @@ async fn run_cursor_cli(
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true);
     ide_core::process::prepare(cmd.as_std_mut());
-    cmd.envs(ide_core::process::shell_env_in(cwd))
-        .envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())));
+    cmd.envs(ide_core::process::shell_env_in(cwd)).envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())));
     crate::apply_agent_proxy_command(cmd.as_std_mut(), env);
 
     let sub = args.first().copied().unwrap_or_default();
@@ -256,9 +239,8 @@ pub(crate) fn parse_about_output(stdout: &str) -> ParsedAbout {
     let Some(v) = extract_json_object(stdout) else {
         return ParsedAbout::default();
     };
-    let version = ["cliVersion", "version"]
-        .into_iter()
-        .find_map(|k| normalize_text_field(v.get(k).and_then(Value::as_str)));
+    let version =
+        ["cliVersion", "version"].into_iter().find_map(|k| normalize_text_field(v.get(k).and_then(Value::as_str)));
     let tier = ["subscriptionTier", "tier", "plan"]
         .into_iter()
         .find_map(|k| normalize_text_field(v.get(k).and_then(Value::as_str)));
@@ -317,9 +299,7 @@ struct CursorShim {
 
 impl CursorShim {
     fn child(&self) -> Result<&Peer, (i64, String, Option<Value>)> {
-        self.child
-            .get()
-            .ok_or_else(|| (codes::INTERNAL_ERROR, "Cursor process not attached".to_owned(), None))
+        self.child.get().ok_or_else(|| (codes::INTERNAL_ERROR, "Cursor process not attached".to_owned(), None))
     }
 }
 
@@ -349,8 +329,7 @@ impl Handler for CursorShim {
 
     fn on_request_with_data(&self, method: &str, params: Value) -> Result<Value, (i64, String, Option<Value>)> {
         let child = self.child()?.clone();
-        let mut result: Value =
-            self.runtime.block_on(child.request(method, params, None)).map_err(rpc_to_tuple)?;
+        let mut result: Value = self.runtime.block_on(child.request(method, params, None)).map_err(rpc_to_tuple)?;
         if method == "initialize" {
             enhance_initialize_result(&mut result);
         }

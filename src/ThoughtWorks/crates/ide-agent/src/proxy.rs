@@ -23,13 +23,7 @@ pub fn max_sessions_for_env(env: &[(String, String)]) -> usize {
 pub fn parse_disabled_list(env: &[(String, String)], key: &str) -> BTreeSet<String> {
     env.iter()
         .find(|(k, _)| k == key)
-        .map(|(_, v)| {
-            v.split(',')
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(str::to_owned)
-                .collect()
-        })
+        .map(|(_, v)| v.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).collect())
         .unwrap_or_default()
 }
 
@@ -61,8 +55,7 @@ fn normalize_proxy_url(raw: &str) -> Result<String, String> {
     if trimmed.chars().any(char::is_whitespace) || trimmed.chars().any(char::is_control) {
         return Err("Agent proxy URL contains whitespace or control characters".to_owned());
     }
-    let normalized =
-        if trimmed.contains("://") { trimmed.to_owned() } else { format!("http://{trimmed}") };
+    let normalized = if trimmed.contains("://") { trimmed.to_owned() } else { format!("http://{trimmed}") };
     let rest = normalized.split_once("://").map_or("", |(_, r)| r);
     let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
     let hostport = authority.rsplit_once('@').map_or(authority, |(_, hp)| hp);
@@ -118,9 +111,7 @@ fn resolve_agent_proxy(
         .filter(|v| !v.is_empty());
 
     if let Some(mode) = custom_proxy {
-        if mode.eq_ignore_ascii_case("direct")
-            || mode.eq_ignore_ascii_case("none")
-            || mode.eq_ignore_ascii_case("off")
+        if mode.eq_ignore_ascii_case("direct") || mode.eq_ignore_ascii_case("none") || mode.eq_ignore_ascii_case("off")
         {
             return EffectiveAgentProxy::Direct { source: "agent setting" };
         }
@@ -151,10 +142,7 @@ fn resolve_agent_proxy(
     }
 }
 
-fn apply_agent_proxy_env_with(
-    env: &mut Vec<(String, String)>,
-    global_proxy: &ide_core::proxy_settings::ProxySettings,
-) {
+fn apply_agent_proxy_env_with(env: &mut Vec<(String, String)>, global_proxy: &ide_core::proxy_settings::ProxySettings) {
     match resolve_agent_proxy(env, global_proxy) {
         EffectiveAgentProxy::Direct { .. } | EffectiveAgentProxy::Invalid(_) => {
             for key in PROXY_KEYS {
@@ -201,16 +189,8 @@ pub(crate) fn apply_agent_proxy_env(env: &mut Vec<(String, String)>) {
     apply_agent_proxy_env_with(env, &global_proxy);
 }
 
-const ENV_PROXY_LOOKUP_KEYS: &[&str] = &[
-    "ALL_PROXY",
-    "all_proxy",
-    "HTTPS_PROXY",
-    "https_proxy",
-    "HTTP_PROXY",
-    "http_proxy",
-    "GRPC_PROXY",
-    "grpc_proxy",
-];
+const ENV_PROXY_LOOKUP_KEYS: &[&str] =
+    &["ALL_PROXY", "all_proxy", "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "GRPC_PROXY", "grpc_proxy"];
 
 fn extract_env_proxy_url(env: &[(String, String)]) -> Option<String> {
     ENV_PROXY_LOOKUP_KEYS.iter().find_map(|&key| {
@@ -263,10 +243,9 @@ pub(crate) fn resolve_strict_agent_proxy_with(
         EffectiveAgentProxy::Direct { source } => {
             Ok(StrictAgentProxy { summary: format!("direct ({source})"), proxy_url: None })
         }
-        EffectiveAgentProxy::Custom { url, .. } => Ok(StrictAgentProxy {
-            summary: format!("agent proxy {}", redact_proxy_url(&url)),
-            proxy_url: Some(url),
-        }),
+        EffectiveAgentProxy::Custom { url, .. } => {
+            Ok(StrictAgentProxy { summary: format!("agent proxy {}", redact_proxy_url(&url)), proxy_url: Some(url) })
+        }
         EffectiveAgentProxy::ScopedManual { settings: scoped, source } => {
             let proxy_url = scoped.proxy_url();
             let summary = proxy_url.as_deref().map(redact_proxy_url).unwrap_or_else(|| "direct".to_owned());
@@ -274,10 +253,7 @@ pub(crate) fn resolve_strict_agent_proxy_with(
         }
         EffectiveAgentProxy::ScopedAutoOverridingGlobal => {
             if let Some(url) = extract_env_proxy_url(env) {
-                Ok(StrictAgentProxy {
-                    summary: format!("agent env {}", redact_proxy_url(&url)),
-                    proxy_url: Some(url),
-                })
+                Ok(StrictAgentProxy { summary: format!("agent env {}", redact_proxy_url(&url)), proxy_url: Some(url) })
             } else {
                 Ok(StrictAgentProxy { summary: "auto (agent scope)".to_owned(), proxy_url: None })
             }
@@ -287,10 +263,7 @@ pub(crate) fn resolve_strict_agent_proxy_with(
                 .or_else(|| extract_os_env_proxy_url(shell_env))
                 .or_else(|| include_process_env.then(extract_process_proxy_url).flatten());
             if let Some(url) = url {
-                Ok(StrictAgentProxy {
-                    summary: format!("env proxy {}", redact_proxy_url(&url)),
-                    proxy_url: Some(url),
-                })
+                Ok(StrictAgentProxy { summary: format!("env proxy {}", redact_proxy_url(&url)), proxy_url: Some(url) })
             } else {
                 Ok(StrictAgentProxy { summary: "auto (system env)".to_owned(), proxy_url: None })
             }
@@ -592,10 +565,7 @@ mod agent_proxy_tests {
                 ],
                 &global
             ),
-            EffectiveAgentProxy::Custom {
-                url: "http://127.0.0.1:7897".into(),
-                no_proxy: "localhost,127.0.0.1".into(),
-            }
+            EffectiveAgentProxy::Custom { url: "http://127.0.0.1:7897".into(), no_proxy: "localhost,127.0.0.1".into() }
         );
         assert_eq!(
             resolve_agent_proxy(&[(AGENT_PROXY_ENV.into(), "127.0.0.1:23897".into())], &global),

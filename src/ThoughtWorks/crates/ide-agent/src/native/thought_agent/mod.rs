@@ -105,10 +105,7 @@ fn resolve_endpoint(env: &[(String, String)], ext: &ExternalConfig) -> Result<In
     Ok(InferenceEndpoint { base_url, api_key, model, is_loopback })
 }
 
-async fn fetch_models(
-    http: &reqwest::Client,
-    endpoint: &InferenceEndpoint,
-) -> Vec<ModelOption> {
+async fn fetch_models(http: &reqwest::Client, endpoint: &InferenceEndpoint) -> Vec<ModelOption> {
     let url = format!("{}/models", endpoint.base_url);
     let mut discovered = Vec::new();
     if let Ok(resp) = http
@@ -128,17 +125,8 @@ async fn fetch_models(
             if discovered.iter().any(|m: &ModelOption| m.value == id) {
                 continue;
             }
-            let name = item
-                .get("name")
-                .and_then(Value::as_str)
-                .filter(|s| !s.is_empty())
-                .unwrap_or(id)
-                .to_owned();
-            let owned_by = item
-                .get("owned_by")
-                .and_then(Value::as_str)
-                .filter(|s| !s.is_empty())
-                .map(str::to_owned);
+            let name = item.get("name").and_then(Value::as_str).filter(|s| !s.is_empty()).unwrap_or(id).to_owned();
+            let owned_by = item.get("owned_by").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_owned);
             discovered.push(ModelOption { value: id.to_owned(), name, description: owned_by });
         }
     }
@@ -169,11 +157,8 @@ pub(crate) async fn discover(spec: &ProviderSpec, cwd: &Path) -> Result<crate::c
         if let Ok(http) = http {
             let models = fetch_models(&http, &endpoint).await;
             if !models.is_empty() {
-                let current = if endpoint.model.is_empty() {
-                    models[0].value.as_str()
-                } else {
-                    endpoint.model.as_str()
-                };
+                let current =
+                    if endpoint.model.is_empty() { models[0].value.as_str() } else { endpoint.model.as_str() };
                 for m in &models {
                     levels.insert(m.value.clone(), Vec::new());
                 }
@@ -315,12 +300,7 @@ impl IndependentShim {
         self.sessions
             .lock()
             .get(session_id)
-            .map(|s| {
-                s.skills
-                    .iter()
-                    .filter_map(|sk| sk.skill_file.parent().map(Path::to_path_buf))
-                    .collect()
-            })
+            .map(|s| s.skills.iter().filter_map(|sk| sk.skill_file.parent().map(Path::to_path_buf)).collect())
             .unwrap_or_default()
     }
 
@@ -354,17 +334,9 @@ impl IndependentShim {
                 if discovered.iter().any(|m: &ModelOption| m.value == id) {
                     continue;
                 }
-                let name = item
-                    .get("name")
-                    .and_then(Value::as_str)
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or(id)
-                    .to_owned();
-                let owned_by = item
-                    .get("owned_by")
-                    .and_then(Value::as_str)
-                    .filter(|s| !s.is_empty())
-                    .map(str::to_owned);
+                let name = item.get("name").and_then(Value::as_str).filter(|s| !s.is_empty()).unwrap_or(id).to_owned();
+                let owned_by =
+                    item.get("owned_by").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_owned);
                 discovered.push(ModelOption { value: id.to_owned(), name, description: owned_by });
             }
         }
@@ -393,9 +365,7 @@ impl IndependentShim {
         let mut opts = Vec::new();
         let models = self.models.lock().clone();
         if !models.is_empty() {
-            let current = selected_model
-                .filter(|m| !m.is_empty())
-                .unwrap_or_else(|| models[0].value.clone());
+            let current = selected_model.filter(|m| !m.is_empty()).unwrap_or_else(|| models[0].value.clone());
             opts.push(model_option(&current, &models));
         }
         opts.push(allow_all_option(allow_all));
@@ -435,7 +405,11 @@ impl IndependentShim {
             ]
         });
         let reply: Result<Value, RpcError> = client.request("session/request_permission", params, None).await;
-        match reply.ok().and_then(|v| v.pointer("/outcome/optionId").and_then(Value::as_str).map(str::to_owned)).as_deref() {
+        match reply
+            .ok()
+            .and_then(|v| v.pointer("/outcome/optionId").and_then(Value::as_str).map(str::to_owned))
+            .as_deref()
+        {
             Some("allow_always") => {
                 if let Some(s) = self.sessions.lock().get_mut(session_id) {
                     s.allow_all = true;
@@ -455,11 +429,8 @@ impl IndependentShim {
     }
 
     async fn handle_prompt(&self, params: Value) -> RpcResult {
-        let session_id = params
-            .get("sessionId")
-            .and_then(Value::as_str)
-            .ok_or_else(|| err_invalid("missing sessionId"))?
-            .to_owned();
+        let session_id =
+            params.get("sessionId").and_then(Value::as_str).ok_or_else(|| err_invalid("missing sessionId"))?.to_owned();
 
         let ext = ExternalConfig::load(&self.cwd);
         let endpoint = resolve_endpoint(&self.env, &ext)?;
@@ -480,14 +451,9 @@ impl IndependentShim {
             compact_messages(&mut s.messages, CONTEXT_BUDGET_CHARS);
             (s.instructions.clone(), s.model.clone(), s.skills.clone(), s.messages.clone())
         };
-        let active_model = selected_model
-            .filter(|m| !m.trim().is_empty())
-            .unwrap_or_else(|| endpoint.model.clone());
+        let active_model = selected_model.filter(|m| !m.trim().is_empty()).unwrap_or_else(|| endpoint.model.clone());
 
-        let windows_section = self
-            .dispatcher
-            .as_ref()
-            .and_then(|(w, d)| d.prompt_windows_section(Some(w)));
+        let windows_section = self.dispatcher.as_ref().and_then(|(w, d)| d.prompt_windows_section(Some(w)));
         let disabled_tools = crate::parse_disabled_list(&self.env, crate::AGENT_DISABLED_TOOLS_ENV);
         let plugin_mcp_bridge = self.manager.as_ref().and_then(|m| m.plugin_mcp_bridge());
         let plugin_mcp_tools = plugin_mcp_bridge.as_ref().map(|b| b.list_tools()).unwrap_or_default();
@@ -754,10 +720,8 @@ impl IndependentShim {
                         .unwrap_or(cached_tokens);
                 }
                 let Some(delta) = ev.pointer("/choices/0/delta") else { continue };
-                if let Some(reasoning) = delta
-                    .get("reasoning_content")
-                    .or_else(|| delta.get("reasoning"))
-                    .and_then(Value::as_str)
+                if let Some(reasoning) =
+                    delta.get("reasoning_content").or_else(|| delta.get("reasoning")).and_then(Value::as_str)
                     && !reasoning.is_empty()
                 {
                     self.emit_update(
@@ -846,335 +810,312 @@ impl IndependentShim {
             Err(format!("tool `{}` is disabled for this agent", tc.name))
         } else {
             match tc.name.as_str() {
-            "swarm" | "post_message" | "read_board" => self.tool_swarm(&tc.name, args).await,
-            "memory_list" => {
-                let tag = args.get("tag").and_then(Value::as_str);
-                let author = args.get("author").and_then(Value::as_str);
-                let project = args.get("project").and_then(Value::as_str);
-                let all_projects = args.get("allProjects").and_then(Value::as_bool).unwrap_or(true);
-                let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(50).clamp(1, 100) as usize;
-                match args.get("origin").and_then(Value::as_str).map(crate::MemoryOrigin::parse).transpose() {
-                    Ok(origin) => {
-                        let hits = memory.search_filtered("", tag, author, origin, project, all_projects, limit);
-                        Ok(serde_json::to_string_pretty(&hits).unwrap_or_else(|_| "[]".into()))
-                    }
-                    Err(e) => Err(e.message),
-                }
-            }
-            "memory_save" => {
-                let key = args.get("key").and_then(Value::as_str).unwrap_or("");
-                let content = args.get("content").and_then(Value::as_str).unwrap_or("");
-                let tags: Vec<String> = args
-                    .get("tags")
-                    .and_then(Value::as_array)
-                    .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
-                    .unwrap_or_default();
-                let previous_key = args.get("previousKey").and_then(Value::as_str);
-                let target_project = args.get("scope").or_else(|| args.get("project")).and_then(Value::as_str);
-                let tier = args
-                    .get("tier")
-                    .and_then(Value::as_str)
-                    .and_then(|raw| crate::MemoryTier::parse(raw).ok())
-                    .unwrap_or(crate::MemoryTier::L1);
-                let generalizability = args
-                    .get("generalizability")
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(str::to_owned);
-                let origin = args
-                    .get("origin")
-                    .and_then(Value::as_str)
-                    .and_then(|raw| crate::MemoryOrigin::parse(raw).ok())
-                    .unwrap_or(crate::MemoryOrigin::Auto);
-                let author = args
-                    .get("author")
-                    .or_else(|| args.get("agent"))
-                    .and_then(Value::as_str)
-                    .filter(|s| !s.trim().is_empty())
-                    .unwrap_or("thought-agent");
-                if key.trim().is_empty() || content.trim().is_empty() {
-                    Err("key and content are required".into())
-                } else {
-                    memory
-                        .save_tiered(
-                            target_project,
-                            key,
-                            content,
-                            tags,
-                            previous_key,
-                            origin,
-                            author,
-                            crate::MemorySaveMeta {
-                                tier,
-                                generalizability,
-                                ..Default::default()
-                            },
-                        )
-                        .map(|item| serde_json::to_string(&item).unwrap_or_else(|_| "saved".into()))
-                        .map_err(|e| e.message)
-                }
-            }
-            "memory_search" => {
-                let query = args.get("query").and_then(Value::as_str).unwrap_or("");
-                let tier = args
-                    .get("tier")
-                    .and_then(Value::as_str)
-                    .and_then(|raw| crate::MemoryTier::parse(raw).ok());
-                let tag = args.get("tag").and_then(Value::as_str);
-                let author = args.get("author").and_then(Value::as_str);
-                let project = args.get("project").and_then(Value::as_str);
-                let all_projects = args.get("allProjects").and_then(Value::as_bool).unwrap_or(true);
-                let origin = args
-                    .get("origin")
-                    .and_then(Value::as_str)
-                    .and_then(|raw| crate::MemoryOrigin::parse(raw).ok());
-                let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(15).clamp(1, 100) as usize;
-                let res = memory.search_weighted(query, tier, tag, author, origin, project, all_projects, limit);
-                Ok(serde_json::to_string_pretty(&res).unwrap_or_else(|_| "{}".into()))
-            }
-            "wiki_search" => {
-                let query = args.get("q").or_else(|| args.get("query")).and_then(Value::as_str).unwrap_or("");
-                let space_arg = args.get("space").and_then(Value::as_str);
-                let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(10).clamp(1, 50) as usize;
-                let space = self.resolve_wiki_space(space_arg);
-                self.open_wiki().and_then(|wiki| {
-                    let mut hits = wiki.search(&space, query, None, limit).map_err(|e| e.to_string())?;
-                    let mut used_space = space.clone();
-                    if hits.is_empty() && space_arg.is_none() && space != "global" {
-                        if let Ok(global_hits) = wiki.search("global", query, None, limit)
-                            && !global_hits.is_empty()
-                        {
-                            hits = global_hits;
-                            used_space = "global".to_owned();
+                "swarm" | "post_message" | "read_board" => self.tool_swarm(&tc.name, args).await,
+                "memory_list" => {
+                    let tag = args.get("tag").and_then(Value::as_str);
+                    let author = args.get("author").and_then(Value::as_str);
+                    let project = args.get("project").and_then(Value::as_str);
+                    let all_projects = args.get("allProjects").and_then(Value::as_bool).unwrap_or(true);
+                    let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(50).clamp(1, 100) as usize;
+                    match args.get("origin").and_then(Value::as_str).map(crate::MemoryOrigin::parse).transpose() {
+                        Ok(origin) => {
+                            let hits = memory.search_filtered("", tag, author, origin, project, all_projects, limit);
+                            Ok(serde_json::to_string_pretty(&hits).unwrap_or_else(|_| "[]".into()))
                         }
+                        Err(e) => Err(e.message),
                     }
-                    Ok(serde_json::to_string_pretty(&json!({
-                        "space": used_space,
-                        "query": query,
-                        "hits": hits,
-                    }))
-                    .unwrap_or_else(|_| "{}".into()))
-                })
-            }
-            "wiki_read" => {
-                let page_name = args.get("page").and_then(Value::as_str).unwrap_or("");
-                let space_arg = args.get("space").and_then(Value::as_str);
-                let space = self.resolve_wiki_space(space_arg);
-                if page_name.trim().is_empty() {
-                    Err("page is required".into())
-                } else {
+                }
+                "memory_save" => {
+                    let key = args.get("key").and_then(Value::as_str).unwrap_or("");
+                    let content = args.get("content").and_then(Value::as_str).unwrap_or("");
+                    let tags: Vec<String> = args
+                        .get("tags")
+                        .and_then(Value::as_array)
+                        .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+                        .unwrap_or_default();
+                    let previous_key = args.get("previousKey").and_then(Value::as_str);
+                    let target_project = args.get("scope").or_else(|| args.get("project")).and_then(Value::as_str);
+                    let tier = args
+                        .get("tier")
+                        .and_then(Value::as_str)
+                        .and_then(|raw| crate::MemoryTier::parse(raw).ok())
+                        .unwrap_or(crate::MemoryTier::L1);
+                    let generalizability = args
+                        .get("generalizability")
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_owned);
+                    let origin = args
+                        .get("origin")
+                        .and_then(Value::as_str)
+                        .and_then(|raw| crate::MemoryOrigin::parse(raw).ok())
+                        .unwrap_or(crate::MemoryOrigin::Auto);
+                    let author = args
+                        .get("author")
+                        .or_else(|| args.get("agent"))
+                        .and_then(Value::as_str)
+                        .filter(|s| !s.trim().is_empty())
+                        .unwrap_or("thought-agent");
+                    if key.trim().is_empty() || content.trim().is_empty() {
+                        Err("key and content are required".into())
+                    } else {
+                        memory
+                            .save_tiered(
+                                target_project,
+                                key,
+                                content,
+                                tags,
+                                previous_key,
+                                origin,
+                                author,
+                                crate::MemorySaveMeta { tier, generalizability, ..Default::default() },
+                            )
+                            .map(|item| serde_json::to_string(&item).unwrap_or_else(|_| "saved".into()))
+                            .map_err(|e| e.message)
+                    }
+                }
+                "memory_search" => {
+                    let query = args.get("query").and_then(Value::as_str).unwrap_or("");
+                    let tier =
+                        args.get("tier").and_then(Value::as_str).and_then(|raw| crate::MemoryTier::parse(raw).ok());
+                    let tag = args.get("tag").and_then(Value::as_str);
+                    let author = args.get("author").and_then(Value::as_str);
+                    let project = args.get("project").and_then(Value::as_str);
+                    let all_projects = args.get("allProjects").and_then(Value::as_bool).unwrap_or(true);
+                    let origin =
+                        args.get("origin").and_then(Value::as_str).and_then(|raw| crate::MemoryOrigin::parse(raw).ok());
+                    let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(15).clamp(1, 100) as usize;
+                    let res = memory.search_weighted(query, tier, tag, author, origin, project, all_projects, limit);
+                    Ok(serde_json::to_string_pretty(&res).unwrap_or_else(|_| "{}".into()))
+                }
+                "wiki_search" => {
+                    let query = args.get("q").or_else(|| args.get("query")).and_then(Value::as_str).unwrap_or("");
+                    let space_arg = args.get("space").and_then(Value::as_str);
+                    let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(10).clamp(1, 50) as usize;
+                    let space = self.resolve_wiki_space(space_arg);
                     self.open_wiki().and_then(|wiki| {
-                        let found = wiki
-                            .resolve(&space, page_name)
-                            .map_err(|e| e.to_string())?
-                            .or_else(|| {
+                        let mut hits = wiki.search(&space, query, None, limit).map_err(|e| e.to_string())?;
+                        let mut used_space = space.clone();
+                        if hits.is_empty() && space_arg.is_none() && space != "global" {
+                            if let Ok(global_hits) = wiki.search("global", query, None, limit)
+                                && !global_hits.is_empty()
+                            {
+                                hits = global_hits;
+                                used_space = "global".to_owned();
+                            }
+                        }
+                        Ok(serde_json::to_string_pretty(&json!({
+                            "space": used_space,
+                            "query": query,
+                            "hits": hits,
+                        }))
+                        .unwrap_or_else(|_| "{}".into()))
+                    })
+                }
+                "wiki_read" => {
+                    let page_name = args.get("page").and_then(Value::as_str).unwrap_or("");
+                    let space_arg = args.get("space").and_then(Value::as_str);
+                    let space = self.resolve_wiki_space(space_arg);
+                    if page_name.trim().is_empty() {
+                        Err("page is required".into())
+                    } else {
+                        self.open_wiki().and_then(|wiki| {
+                            let found = wiki.resolve(&space, page_name).map_err(|e| e.to_string())?.or_else(|| {
                                 if space_arg.is_none() && space != "global" {
                                     wiki.resolve("global", page_name).ok().flatten()
                                 } else {
                                     None
                                 }
                             });
-                        match found {
-                            Some(page) => Ok(serde_json::to_string_pretty(&page).unwrap_or_else(|_| "{}".into())),
-                            None => Err(format!("no wiki page `{page_name}` found")),
-                        }
+                            match found {
+                                Some(page) => Ok(serde_json::to_string_pretty(&page).unwrap_or_else(|_| "{}".into())),
+                                None => Err(format!("no wiki page `{page_name}` found")),
+                            }
+                        })
+                    }
+                }
+                "wiki_index" => {
+                    let space_arg = args.get("space").and_then(Value::as_str);
+                    let space = self.resolve_wiki_space(space_arg);
+                    self.open_wiki().and_then(|wiki| {
+                        let pages = wiki.index(&space).map_err(|e| e.to_string())?;
+                        Ok(serde_json::to_string_pretty(&json!({
+                            "space": space,
+                            "pages": pages,
+                        }))
+                        .unwrap_or_else(|_| "{}".into()))
                     })
                 }
-            }
-            "wiki_index" => {
-                let space_arg = args.get("space").and_then(Value::as_str);
-                let space = self.resolve_wiki_space(space_arg);
-                self.open_wiki().and_then(|wiki| {
-                    let pages = wiki.index(&space).map_err(|e| e.to_string())?;
-                    Ok(serde_json::to_string_pretty(&json!({
-                        "space": space,
-                        "pages": pages,
-                    }))
-                    .unwrap_or_else(|_| "{}".into()))
-                })
-            }
-            "memory_delete" => {
-                let key = args.get("key").and_then(Value::as_str).unwrap_or("");
-                let project = args.get("projectKey").or_else(|| args.get("project")).and_then(Value::as_str);
-                memory
-                    .delete(project, key)
-                    .map(|deleted| json!({ "deleted": deleted }).to_string())
-                    .map_err(|e| e.message)
-            }
-            "read_file" => {
-                let rel = args.get("path").and_then(Value::as_str).unwrap_or("");
-                let skill_dirs = self.session_skill_dirs(session_id);
-                let path = resolve_readable_path(&self.cwd, &skill_dirs, rel);
-                match path {
-                    Ok(p) => std::fs::read_to_string(&p)
-                        .map(|s| truncate_chars(&s, 24_000))
-                        .map_err(|e| format!("failed to read {}: {e}", p.display())),
-                    Err(e) => Err(e),
+                "memory_delete" => {
+                    let key = args.get("key").and_then(Value::as_str).unwrap_or("");
+                    let project = args.get("projectKey").or_else(|| args.get("project")).and_then(Value::as_str);
+                    memory
+                        .delete(project, key)
+                        .map(|deleted| json!({ "deleted": deleted }).to_string())
+                        .map_err(|e| e.message)
                 }
-            }
-            "list_dir" => {
-                let rel = args.get("path").and_then(Value::as_str).unwrap_or(".");
-                let skill_dirs = self.session_skill_dirs(session_id);
-                match resolve_readable_path(&self.cwd, &skill_dirs, rel) {
-                    Ok(p) => match std::fs::read_dir(&p) {
-                        Ok(rd) => {
-                            let mut names: Vec<String> = rd
-                                .filter_map(Result::ok)
-                                .map(|e| {
-                                    let mut n = e.file_name().to_string_lossy().into_owned();
-                                    if e.file_type().is_ok_and(|t| t.is_dir()) {
-                                        n.push('/');
-                                    }
-                                    n
-                                })
-                                .collect();
-                            names.sort();
-                            Ok(names.into_iter().take(200).collect::<Vec<_>>().join("\n"))
-                        }
-                        Err(e) => Err(format!("failed to list {}: {e}", p.display())),
-                    },
-                    Err(e) => Err(e),
-                }
-            }
-            "write_file" => {
-                let rel = args.get("path").and_then(Value::as_str).unwrap_or("");
-                let content = args.get("content").and_then(Value::as_str).unwrap_or("");
-                if !self
-                    .confirm_action_with_input(
-                        session_id,
-                        &call_id,
-                        &format!("Write file `{rel}`"),
-                        Some(json!({ "path": rel })),
-                    )
-                    .await
-                {
-                    Err("User declined write_file".into())
-                } else {
-                    match resolve_workspace_path(&self.cwd, rel) {
-                        Ok(p) => {
-                            if let Some(parent) = p.parent() {
-                                let _ = std::fs::create_dir_all(parent);
-                            }
-                            std::fs::write(&p, content)
-                                .map(|()| format!("Wrote {} bytes to {}", content.len(), rel))
-                                .map_err(|e| e.to_string())
-                        }
+                "read_file" => {
+                    let rel = args.get("path").and_then(Value::as_str).unwrap_or("");
+                    let skill_dirs = self.session_skill_dirs(session_id);
+                    let path = resolve_readable_path(&self.cwd, &skill_dirs, rel);
+                    match path {
+                        Ok(p) => std::fs::read_to_string(&p)
+                            .map(|s| truncate_chars(&s, 24_000))
+                            .map_err(|e| format!("failed to read {}: {e}", p.display())),
                         Err(e) => Err(e),
                     }
                 }
-            }
-            "run_command" => {
-                let command = args.get("command").and_then(Value::as_str).unwrap_or("");
-                if command.trim().is_empty() {
-                    Err("command must not be empty".into())
-                } else if !self
-                    .confirm_action_with_input(
-                        session_id,
-                        &call_id,
-                        &format!("Run command: {command}"),
-                        Some(json!({ "command": command })),
-                    )
-                    .await
-                {
-                    Err("User declined run_command".into())
-                } else {
-                    let cancel = self.session_cancel(session_id);
-                    run_shell_streaming(&self.cwd, command, &cancel, |snapshot| {
-                        self.emit_update(
+                "list_dir" => {
+                    let rel = args.get("path").and_then(Value::as_str).unwrap_or(".");
+                    let skill_dirs = self.session_skill_dirs(session_id);
+                    match resolve_readable_path(&self.cwd, &skill_dirs, rel) {
+                        Ok(p) => match std::fs::read_dir(&p) {
+                            Ok(rd) => {
+                                let mut names: Vec<String> = rd
+                                    .filter_map(Result::ok)
+                                    .map(|e| {
+                                        let mut n = e.file_name().to_string_lossy().into_owned();
+                                        if e.file_type().is_ok_and(|t| t.is_dir()) {
+                                            n.push('/');
+                                        }
+                                        n
+                                    })
+                                    .collect();
+                                names.sort();
+                                Ok(names.into_iter().take(200).collect::<Vec<_>>().join("\n"))
+                            }
+                            Err(e) => Err(format!("failed to list {}: {e}", p.display())),
+                        },
+                        Err(e) => Err(e),
+                    }
+                }
+                "write_file" => {
+                    let rel = args.get("path").and_then(Value::as_str).unwrap_or("");
+                    let content = args.get("content").and_then(Value::as_str).unwrap_or("");
+                    if !self
+                        .confirm_action_with_input(
                             session_id,
-                            json!({
-                                "sessionUpdate": "tool_call_update",
-                                "toolCallId": call_id,
-                                "status": "in_progress",
-                                "content": [{ "type": "content", "content": { "type": "text", "text": snapshot } }],
-                            }),
-                        );
-                    })
-                    .await
-                }
-            }
-            "agent_list_windows" => self.tool_agent_list_windows(),
-            "agent_list_providers" => self.tool_agent_list_providers(&args),
-            "agent_list_tasks" => self.tool_agent_list_tasks(&args),
-            "agent_spawn" => self.tool_agent_spawn(&args, &self.session_cancel(session_id)).await,
-            "agent_dispatch" => self.tool_agent_dispatch(&args, &self.session_cancel(session_id)).await,
-            "agent_wait" => self.tool_agent_wait(&args, &self.session_cancel(session_id)).await,
-            "agent_stop" => self.tool_agent_stop(&args),
-            "agent_read_output" => self.tool_agent_read_output(&args),
-            "agent_relay_message" => self.tool_agent_relay_message(&args, &self.session_cancel(session_id)).await,
-            "workflow_plan_graph" => self.tool_workflow_plan_graph(&args),
-            "workflow_execute_graph" => self.tool_workflow_execute_graph(&args, &self.session_cancel(session_id)).await,
-            "workflow_get_graph" => self.tool_workflow_get_graph(&args),
-            "workflow_node_feedback" => self.tool_workflow_node_feedback(&args),
-            "workflow_control_graph" => self.tool_workflow_control_graph(&args),
-            #[cfg(target_os = "macos")]
-            "macos_ui_inspect" => match serde_json::from_value::<crate::macos_ui::InspectRequest>(args) {
-                Err(e) => Err(format!("invalid macos_ui_inspect arguments: {e}")),
-                Ok(req) => {
-                    let cancel = self
-                        .sessions
-                        .lock()
-                        .get(session_id)
-                        .and_then(|s| s.cancel.clone())
-                        .unwrap_or_default();
-                    crate::macos_ui::inspect(req, cancel)
+                            &call_id,
+                            &format!("Write file `{rel}`"),
+                            Some(json!({ "path": rel })),
+                        )
                         .await
-                        .map(|v| serde_json::to_string_pretty(&v).unwrap_or_else(|_| v.to_string()))
-                        .map_err(|e| e.message)
-                }
-            },
-            #[cfg(target_os = "macos")]
-            "macos_ui_control" => match serde_json::from_value::<crate::macos_ui::ControlRequest>(args)
-                .map_err(|e| format!("invalid macos_ui_control arguments: {e}"))
-                .and_then(|req| req.validate_and_normalize().map_err(|e| e.message))
-            {
-                Err(e) => Err(e),
-                Ok(normalized) => {
-                    if !self.confirm_action(session_id, &call_id, &normalized.summary()).await {
-                        Err("User declined macos_ui_control".into())
+                    {
+                        Err("User declined write_file".into())
                     } else {
-                        let cancel = self
-                            .sessions
-                            .lock()
-                            .get(session_id)
-                            .and_then(|s| s.cancel.clone())
-                            .unwrap_or_default();
-                        crate::macos_ui::control(normalized, cancel)
+                        match resolve_workspace_path(&self.cwd, rel) {
+                            Ok(p) => {
+                                if let Some(parent) = p.parent() {
+                                    let _ = std::fs::create_dir_all(parent);
+                                }
+                                std::fs::write(&p, content)
+                                    .map(|()| format!("Wrote {} bytes to {}", content.len(), rel))
+                                    .map_err(|e| e.to_string())
+                            }
+                            Err(e) => Err(e),
+                        }
+                    }
+                }
+                "run_command" => {
+                    let command = args.get("command").and_then(Value::as_str).unwrap_or("");
+                    if command.trim().is_empty() {
+                        Err("command must not be empty".into())
+                    } else if !self
+                        .confirm_action_with_input(
+                            session_id,
+                            &call_id,
+                            &format!("Run command: {command}"),
+                            Some(json!({ "command": command })),
+                        )
+                        .await
+                    {
+                        Err("User declined run_command".into())
+                    } else {
+                        let cancel = self.session_cancel(session_id);
+                        run_shell_streaming(&self.cwd, command, &cancel, |snapshot| {
+                            self.emit_update(
+                                session_id,
+                                json!({
+                                    "sessionUpdate": "tool_call_update",
+                                    "toolCallId": call_id,
+                                    "status": "in_progress",
+                                    "content": [{ "type": "content", "content": { "type": "text", "text": snapshot } }],
+                                }),
+                            );
+                        })
+                        .await
+                    }
+                }
+                "agent_list_windows" => self.tool_agent_list_windows(),
+                "agent_list_providers" => self.tool_agent_list_providers(&args),
+                "agent_list_tasks" => self.tool_agent_list_tasks(&args),
+                "agent_spawn" => self.tool_agent_spawn(&args, &self.session_cancel(session_id)).await,
+                "agent_dispatch" => self.tool_agent_dispatch(&args, &self.session_cancel(session_id)).await,
+                "agent_wait" => self.tool_agent_wait(&args, &self.session_cancel(session_id)).await,
+                "agent_stop" => self.tool_agent_stop(&args),
+                "agent_read_output" => self.tool_agent_read_output(&args),
+                "agent_relay_message" => self.tool_agent_relay_message(&args, &self.session_cancel(session_id)).await,
+                "workflow_plan_graph" => self.tool_workflow_plan_graph(&args),
+                "workflow_execute_graph" => {
+                    self.tool_workflow_execute_graph(&args, &self.session_cancel(session_id)).await
+                }
+                "workflow_get_graph" => self.tool_workflow_get_graph(&args),
+                "workflow_node_feedback" => self.tool_workflow_node_feedback(&args),
+                "workflow_control_graph" => self.tool_workflow_control_graph(&args),
+                #[cfg(target_os = "macos")]
+                "macos_ui_inspect" => match serde_json::from_value::<crate::macos_ui::InspectRequest>(args) {
+                    Err(e) => Err(format!("invalid macos_ui_inspect arguments: {e}")),
+                    Ok(req) => {
+                        let cancel =
+                            self.sessions.lock().get(session_id).and_then(|s| s.cancel.clone()).unwrap_or_default();
+                        crate::macos_ui::inspect(req, cancel)
                             .await
                             .map(|v| serde_json::to_string_pretty(&v).unwrap_or_else(|_| v.to_string()))
                             .map_err(|e| e.message)
                     }
-                }
-            },
-            other => {
-                if let Some(bridge) = self.manager.as_ref().and_then(|m| m.plugin_mcp_bridge())
-                    && let Some(tool_def) = bridge.list_tools().into_iter().find(|t| t.name == other)
+                },
+                #[cfg(target_os = "macos")]
+                "macos_ui_control" => match serde_json::from_value::<crate::macos_ui::ControlRequest>(args)
+                    .map_err(|e| format!("invalid macos_ui_control arguments: {e}"))
+                    .and_then(|req| req.validate_and_normalize().map_err(|e| e.message))
                 {
-                    if tool_def.destructive
-                        && !self
-                            .confirm_action(session_id, &call_id, &format!("Run tool `{other}`"))
-                            .await
-                    {
-                        Err(format!("User declined {other}"))
-                    } else {
-                        let cancel = self
-                            .sessions
-                            .lock()
-                            .get(session_id)
-                            .and_then(|s| s.cancel.clone())
-                            .unwrap_or_default();
-                        let name = other.to_owned();
-                        let args_str = args.to_string();
-                        tokio::task::spawn_blocking(move || bridge.call_tool(&name, &args_str, &cancel))
-                            .await
-                            .map_err(|e| format!("bridged tool failed: {e}"))
-                            .and_then(|res| res.map_err(|e| e.message))
+                    Err(e) => Err(e),
+                    Ok(normalized) => {
+                        if !self.confirm_action(session_id, &call_id, &normalized.summary()).await {
+                            Err("User declined macos_ui_control".into())
+                        } else {
+                            let cancel =
+                                self.sessions.lock().get(session_id).and_then(|s| s.cancel.clone()).unwrap_or_default();
+                            crate::macos_ui::control(normalized, cancel)
+                                .await
+                                .map(|v| serde_json::to_string_pretty(&v).unwrap_or_else(|_| v.to_string()))
+                                .map_err(|e| e.message)
+                        }
                     }
-                } else {
-                    Err(format!("unknown tool `{other}`"))
+                },
+                other => {
+                    if let Some(bridge) = self.manager.as_ref().and_then(|m| m.plugin_mcp_bridge())
+                        && let Some(tool_def) = bridge.list_tools().into_iter().find(|t| t.name == other)
+                    {
+                        if tool_def.destructive
+                            && !self.confirm_action(session_id, &call_id, &format!("Run tool `{other}`")).await
+                        {
+                            Err(format!("User declined {other}"))
+                        } else {
+                            let cancel =
+                                self.sessions.lock().get(session_id).and_then(|s| s.cancel.clone()).unwrap_or_default();
+                            let name = other.to_owned();
+                            let args_str = args.to_string();
+                            tokio::task::spawn_blocking(move || bridge.call_tool(&name, &args_str, &cancel))
+                                .await
+                                .map_err(|e| format!("bridged tool failed: {e}"))
+                                .and_then(|res| res.map_err(|e| e.message))
+                        }
+                    } else {
+                        Err(format!("unknown tool `{other}`"))
+                    }
                 }
-            }
             }
         };
 
@@ -1232,7 +1173,12 @@ impl IndependentShim {
         let active_tasks = tasks.iter().filter(|t| t.status != crate::AgentStatus::Archived).count();
         let busy_tasks = tasks
             .iter()
-            .filter(|t| matches!(t.status, crate::AgentStatus::Starting | crate::AgentStatus::Running | crate::AgentStatus::NeedsInput))
+            .filter(|t| {
+                matches!(
+                    t.status,
+                    crate::AgentStatus::Starting | crate::AgentStatus::Running | crate::AgentStatus::NeedsInput
+                )
+            })
             .count();
         let installed_providers = agents.providers().into_iter().filter(|p| p.installed).count();
         let project_name = self
@@ -1262,10 +1208,8 @@ impl IndependentShim {
         let policy = self.dispatch_policy();
         if let Some((current, dispatcher)) = &self.dispatcher {
             let (win, raw) = dispatcher.list_providers(window_arg, Some(current)).map_err(|e| e.message)?;
-            let providers: Vec<Value> = raw
-                .into_iter()
-                .map(|p| format_provider_info_with_policy(p, policy.as_ref()))
-                .collect();
+            let providers: Vec<Value> =
+                raw.into_iter().map(|p| format_provider_info_with_policy(p, policy.as_ref())).collect();
             return Ok(serde_json::to_string_pretty(&json!({
                 "window": win.window,
                 "projectName": win.project_name,
@@ -1275,11 +1219,8 @@ impl IndependentShim {
             .unwrap_or_else(|_| "{}".into()));
         }
         let agents = self.require_manager()?;
-        let providers: Vec<Value> = agents
-            .providers()
-            .into_iter()
-            .map(|p| format_provider_info_with_policy(p, policy.as_ref()))
-            .collect();
+        let providers: Vec<Value> =
+            agents.providers().into_iter().map(|p| format_provider_info_with_policy(p, policy.as_ref())).collect();
         Ok(serde_json::to_string_pretty(&json!({ "providers": providers })).unwrap_or_else(|_| "{}".into()))
     }
 
@@ -1386,9 +1327,8 @@ impl IndependentShim {
         let args: Value = serde_json::from_str(raw_args).unwrap_or_else(|_| json!({}));
         let mut add: Vec<PendingTask> = Vec::new();
         let mut done: Vec<String> = Vec::new();
-        let task_of = |v: &Value| {
-            v.get("taskId").or_else(|| v.get("toTaskId")).and_then(Value::as_str).map(str::to_owned)
-        };
+        let task_of =
+            |v: &Value| v.get("taskId").or_else(|| v.get("toTaskId")).and_then(Value::as_str).map(str::to_owned);
         let completed = |v: &Value| v.get("completed").and_then(Value::as_bool).unwrap_or(false);
         match tool {
             "agent_spawn" | "agent_dispatch" | "agent_relay_message" => {
@@ -1432,7 +1372,9 @@ impl IndependentShim {
         }
         match &self.manager {
             Some(agents) => local_task_snapshot(agents, &task.task_id),
-            None => (false, json!({ "taskId": task.task_id, "completed": false, "error": "agent manager unavailable" })),
+            None => {
+                (false, json!({ "taskId": task.task_id, "completed": false, "error": "agent manager unavailable" }))
+            }
         }
     }
 
@@ -1552,14 +1494,10 @@ impl IndependentShim {
         if let Some(pol) = &policy
             && !pol.is_provider_allowed(&provider)
         {
-            return Err(format!(
-                "agent `{provider}` is not enabled in ThoughtWorker's Dispatchable Agents policy"
-            ));
+            return Err(format!("agent `{provider}` is not enabled in ThoughtWorker's Dispatchable Agents policy"));
         }
-        let explicit_contract: Option<crate::AgentReturnContract> = args
-            .get("returnContract")
-            .cloned()
-            .and_then(|v| serde_json::from_value(v).ok());
+        let explicit_contract: Option<crate::AgentReturnContract> =
+            args.get("returnContract").cloned().and_then(|v| serde_json::from_value(v).ok());
         let effective_contract = match &policy {
             Some(pol) => pol.effective_contract(Some(&provider), explicit_contract.as_ref()),
             None => explicit_contract.map(|c| c.normalized()).filter(|c| !c.is_empty()),
@@ -1574,11 +1512,8 @@ impl IndependentShim {
         let rule = policy.as_ref().and_then(|p| p.rule_for(&provider));
         let window_arg = args.get("window").and_then(Value::as_str);
         let instructions = args.get("instructions").and_then(Value::as_str).map(str::to_owned);
-        let model = args
-            .get("model")
-            .and_then(Value::as_str)
-            .map(str::to_owned)
-            .or_else(|| rule.and_then(|r| r.model.clone()));
+        let model =
+            args.get("model").and_then(Value::as_str).map(str::to_owned).or_else(|| rule.and_then(|r| r.model.clone()));
         let isolation = match args.get("isolation").and_then(Value::as_str) {
             Some("worktree") => crate::Isolation::Worktree,
             Some("local") => crate::Isolation::Local,
@@ -1788,9 +1723,8 @@ impl IndependentShim {
         let archive = args.get("archive").and_then(Value::as_bool).unwrap_or(false);
 
         if let Some((current, dispatcher)) = &self.dispatcher {
-            let (win, _) = dispatcher
-                .stop(task_id, window_arg, Some(current), Some(current), archive)
-                .map_err(|e| e.message)?;
+            let (win, _) =
+                dispatcher.stop(task_id, window_arg, Some(current), Some(current), archive).map_err(|e| e.message)?;
             return Ok(json!({
                 "window": win.window,
                 "projectName": win.project_name,
@@ -1864,10 +1798,7 @@ impl IndependentShim {
         if to_task_id.is_empty() || message.trim().is_empty() {
             return Err("toTaskId and message are required".into());
         }
-        let to_window = args
-            .get("toWindow")
-            .or_else(|| args.get("window"))
-            .and_then(Value::as_str);
+        let to_window = args.get("toWindow").or_else(|| args.get("window")).and_then(Value::as_str);
         let from_task_id = args.get("fromTaskId").and_then(Value::as_str);
         let from_window = args.get("fromWindow").and_then(Value::as_str);
         let from_name = args.get("fromName").and_then(Value::as_str).filter(|s| !s.trim().is_empty());
@@ -1877,16 +1808,7 @@ impl IndependentShim {
 
         if let Some((current, dispatcher)) = &self.dispatcher {
             let (win, _, entry) = dispatcher
-                .relay(
-                    &to_task_id,
-                    to_window,
-                    from_task_id,
-                    from_window,
-                    from_name,
-                    Some(current),
-                    &message,
-                    now,
-                )
+                .relay(&to_task_id, to_window, from_task_id, from_window, from_name, Some(current), &message, now)
                 .await
                 .map_err(|e| e.message)?;
             if wait {
@@ -1953,10 +1875,8 @@ impl IndependentShim {
         }
         let wait = args.get("wait").and_then(Value::as_bool).unwrap_or(true);
         let timeout_secs = wait_timeout(args);
-        let started = dispatcher
-            .workflows()
-            .start_execution(dispatcher.clone(), &graph_id, false)
-            .map_err(|e| e.message)?;
+        let started =
+            dispatcher.workflows().start_execution(dispatcher.clone(), &graph_id, false).map_err(|e| e.message)?;
         if wait {
             let settled = dispatcher
                 .workflows()
@@ -1992,10 +1912,8 @@ impl IndependentShim {
     fn tool_workflow_get_graph(&self, args: &Value) -> Result<String, String> {
         let (_, dispatcher) = self.require_dispatcher()?;
         if let Some(gid) = args.get("graphId").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
-            let graph = dispatcher
-                .workflows()
-                .get(gid.trim())
-                .ok_or_else(|| format!("workflow graph `{gid}` not found"))?;
+            let graph =
+                dispatcher.workflows().get(gid.trim()).ok_or_else(|| format!("workflow graph `{gid}` not found"))?;
             return Ok(serde_json::to_string_pretty(&json!({
                 "graph": graph,
                 "feedbackSummary": graph.feedback_summary(),
@@ -2050,10 +1968,7 @@ impl IndependentShim {
             .cloned()
             .ok_or_else(|| "action is required".to_owned())
             .and_then(|v| serde_json::from_value(v).map_err(|e| format!("invalid action: {e}")))?;
-        let graph = dispatcher
-            .workflows()
-            .control(dispatcher.clone(), graph_id, action)
-            .map_err(|e| e.message)?;
+        let graph = dispatcher.workflows().control(dispatcher.clone(), graph_id, action).map_err(|e| e.message)?;
         Ok(serde_json::to_string_pretty(&json!({
             "graphId": graph.id,
             "status": graph.status,
@@ -2062,19 +1977,15 @@ impl IndependentShim {
     }
 }
 
-fn format_provider_info_with_policy(
-    p: crate::AgentProvider,
-    policy: Option<&crate::ThoughtDispatchPolicy>,
-) -> Value {
+fn format_provider_info_with_policy(p: crate::AgentProvider, policy: Option<&crate::ThoughtDispatchPolicy>) -> Value {
     let models: Vec<Value> = p
         .config
         .iter()
         .find(|o| o.category.as_deref() == Some("model"))
         .map(|o| o.values.iter().map(|v| json!({ "value": v.value, "name": v.name })).collect())
         .unwrap_or_default();
-    let dispatchable = policy
-        .map(|pol| pol.is_provider_allowed(&p.id))
-        .unwrap_or(p.id != crate::thought_agent::PROVIDER_ID);
+    let dispatchable =
+        policy.map(|pol| pol.is_provider_allowed(&p.id)).unwrap_or(p.id != crate::thought_agent::PROVIDER_ID);
     let rule = policy.and_then(|pol| pol.rule_for(&p.id));
     let contract = policy.and_then(|pol| pol.effective_contract(Some(&p.id), None));
     json!({
@@ -2131,7 +2042,11 @@ fn short_id(id: &str) -> &str {
 
 fn format_elapsed(d: Duration) -> String {
     let secs = d.as_secs();
-    if secs < 60 { format!("{secs}s") } else if secs < 3_600 { format!("{}m{:02}s", secs / 60, secs % 60) } else {
+    if secs < 60 {
+        format!("{secs}s")
+    } else if secs < 3_600 {
+        format!("{}m{:02}s", secs / 60, secs % 60)
+    } else {
         format!("{}h{:02}m", secs / 3_600, (secs % 3_600) / 60)
     }
 }
@@ -2262,10 +2177,8 @@ impl Handler for IndependentShim {
                         .get("configId")
                         .and_then(Value::as_str)
                         .ok_or_else(|| err_invalid("missing configId"))?;
-                    let value = params
-                        .get("value")
-                        .and_then(Value::as_str)
-                        .ok_or_else(|| err_invalid("missing value"))?;
+                    let value =
+                        params.get("value").and_then(Value::as_str).ok_or_else(|| err_invalid("missing value"))?;
                     if config_id == ALLOW_ALL_ID {
                         let enabled = matches!(value.to_ascii_lowercase().as_str(), "on" | "true");
                         self.sessions.lock().entry(sid.to_owned()).or_default().allow_all = enabled;
@@ -2404,10 +2317,7 @@ struct PromptInput {
 }
 
 fn extract_prompt(params: &Value, cwd: &Path) -> Result<PromptInput, (i64, String)> {
-    let blocks = params
-        .get("prompt")
-        .and_then(Value::as_array)
-        .ok_or_else(|| err_invalid("missing prompt array"))?;
+    let blocks = params.get("prompt").and_then(Value::as_array).ok_or_else(|| err_invalid("missing prompt array"))?;
     let mut parts = Vec::new();
     let mut image_urls = Vec::new();
     for b in blocks {
@@ -2562,12 +2472,8 @@ pub fn builtin_tool_definitions() -> Vec<(String, String)> {
             if name.is_empty() {
                 return None;
             }
-            let desc = entry
-                .pointer("/function/description")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .trim()
-                .to_owned();
+            let desc =
+                entry.pointer("/function/description").and_then(Value::as_str).unwrap_or_default().trim().to_owned();
             Some((name.to_owned(), desc))
         })
         .collect()
@@ -3250,11 +3156,7 @@ where
         c.args(["-c", command]);
         c
     };
-    cmd.current_dir(cwd)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
+    cmd.current_dir(cwd).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
     ide_core::process::prepare(cmd.as_std_mut());
     ide_core::process::own_session(cmd.as_std_mut());
 
@@ -3442,7 +3344,9 @@ mod tests {
     fn compaction_summarizes_array_content_without_base64() {
         let big = "A".repeat(50_000);
         let mut msgs = vec![user_message("look at this", &[format!("data:image/png;base64,{big}")])];
-        msgs.extend((0..20).map(|i| json!({ "role": "assistant", "content": format!("turn-{i}: {}", "x".repeat(200)) })));
+        msgs.extend(
+            (0..20).map(|i| json!({ "role": "assistant", "content": format!("turn-{i}: {}", "x".repeat(200)) })),
+        );
         compact_messages(&mut msgs, 1_000);
         let summary = msgs[0]["content"].as_str().unwrap();
         assert!(summary.contains("look at this") && summary.contains("[image]"));

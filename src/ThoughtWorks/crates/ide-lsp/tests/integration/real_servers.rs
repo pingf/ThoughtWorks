@@ -385,7 +385,7 @@ async fn lombok_generated_members_appear_in_document_symbols() {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, source).unwrap();
     let agent = dunce::canonicalize(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../java/lombok/lombok-1.18.48-thoughtworks.3.jar"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../java/lombok/lombok-1.18.48-thoughtworks.4.jar"),
     )
     .unwrap();
     std::fs::write(
@@ -1694,7 +1694,8 @@ async fn angular_language_server_end_to_end() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "requires @tailwindcss/language-server (THOUGHTWORKS_TEST_NPM_TOOLS)"]
 async fn tailwindcss_language_server_end_to_end() {
-    let tools = std::path::PathBuf::from(std::env::var("THOUGHTWORKS_TEST_NPM_TOOLS").expect("THOUGHTWORKS_TEST_NPM_TOOLS"));
+    let tools =
+        std::path::PathBuf::from(std::env::var("THOUGHTWORKS_TEST_NPM_TOOLS").expect("THOUGHTWORKS_TEST_NPM_TOOLS"));
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap();
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/tailwind-app");

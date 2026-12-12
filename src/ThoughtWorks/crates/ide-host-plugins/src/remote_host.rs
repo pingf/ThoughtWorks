@@ -53,9 +53,18 @@ pub struct AuthRequest {
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub enum AuthOperation {
-    Begin { path: String },
-    Wait { id: u64, timeout_ms: u32 },
-    Close { id: u64 },
+    Begin {
+        path: String,
+        #[serde(default)]
+        port: u16,
+    },
+    Wait {
+        id: u64,
+        timeout_ms: u32,
+    },
+    Close {
+        id: u64,
+    },
     Clear,
 }
 
@@ -162,6 +171,10 @@ pub fn forwarded(event: &PluginEvent) -> bool {
             | PluginEvent::OpenTerminal { .. }
             | PluginEvent::OpenLocation { .. }
             | PluginEvent::OpenLogTab { .. }
+            | PluginEvent::OpenWebTab { .. }
+            | PluginEvent::UpdateWebTab { .. }
+            | PluginEvent::CloseWebTab { .. }
+            | PluginEvent::WebTabMessage { .. }
             | PluginEvent::CopyToClipboard { .. }
             | PluginEvent::OpenUrl { .. }
             | PluginEvent::PromptRequested { .. }
@@ -319,11 +332,11 @@ impl PluginHost {
         let owner = format!("remote:{window}:{}", request.plugin);
         let service = self.shared.loopbacks.read().clone();
         let result = match request.operation {
-            AuthOperation::Begin { path } => {
+            AuthOperation::Begin { path, port } => {
                 if self.shared.client_closed(window) {
                     return Err(ide_plugin::HostError::Cancelled);
                 }
-                serde_json::to_value(service.begin(&owner, window, &path)?)
+                serde_json::to_value(service.begin_on(&owner, window, &path, port)?)
             }
             AuthOperation::Wait { id, timeout_ms } => serde_json::to_value(service.wait(
                 &owner,

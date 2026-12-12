@@ -780,9 +780,7 @@ pub(crate) fn prompt_skills_from_params_or_disk(
     home: Option<&Path>,
     disabled: &std::collections::BTreeSet<String>,
 ) -> Vec<PromptSkill> {
-    let raw_meta = params
-        .pointer("/_meta/thoughtworks/skills")
-        .or_else(|| params.pointer("/_meta/openidea/skills"));
+    let raw_meta = params.pointer("/_meta/thoughtworks/skills").or_else(|| params.pointer("/_meta/openidea/skills"));
     let mut skills: Vec<PromptSkill> = if let Some(arr) = raw_meta.and_then(|s| s.get("promptSkills")) {
         serde_json::from_value(arr.clone()).unwrap_or_default()
     } else if raw_meta.is_some() {
@@ -794,11 +792,7 @@ pub(crate) fn prompt_skills_from_params_or_disk(
             if file_name(&skill.path.0).as_deref() == Some("skills") && !skill.valid {
                 continue;
             }
-            let mode = if skill.disable_model_invocation {
-                AgentSkillMode::SlashOnly
-            } else {
-                AgentSkillMode::Auto
-            };
+            let mode = if skill.disable_model_invocation { AgentSkillMode::SlashOnly } else { AgentSkillMode::Auto };
             if mode == AgentSkillMode::SlashOnly && !skill.user_invocable {
                 continue;
             }
@@ -1241,7 +1235,10 @@ mod tests {
         let repo = tmp.path().join("work/app");
         std::fs::create_dir_all(&repo).unwrap();
         write(&repo.join(".agents/skills/dep/SKILL.md"), "---\nname: dep\ndescription: From the standard root\n---\n");
-        write(&repo.join(".thoughtworks/skills/local/SKILL.md"), "---\nname: local\ndescription: ThoughtWorks's own\n---\n");
+        write(
+            &repo.join(".thoughtworks/skills/local/SKILL.md"),
+            "---\nname: local\ndescription: ThoughtWorks's own\n---\n",
+        );
         write(&repo.join(".claude/skills/claudey/SKILL.md"), "---\nname: claudey\ndescription: Claude's\n---\n");
         write(&repo.join(".github/skills/gh/SKILL.md"), "---\nname: gh\ndescription: Copilot's repo one\n---\n");
         write(

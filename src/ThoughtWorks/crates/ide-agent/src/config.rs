@@ -1304,9 +1304,6 @@ mod tests {
 
         ask_for_approvals(&mut config);
         assert!(!bypass_approvals(&config));
-        assert_eq!(
-            config.iter().find(|o| o.id == KIRO_APPROVAL).and_then(|o| o.current.as_deref()),
-            Some("ask")
-        );
+        assert_eq!(config.iter().find(|o| o.id == KIRO_APPROVAL).and_then(|o| o.current.as_deref()), Some("ask"));
     }
 }

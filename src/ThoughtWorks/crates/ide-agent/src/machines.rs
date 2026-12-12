@@ -205,11 +205,9 @@ impl crate::Task {
                 Box::new(move |line| on_stderr(line)),
                 start,
             ),
-            Driver::Copilot
-            | Driver::Cursor
-            | Driver::Antigravity
-            | Driver::ThoughtAgent
-            | Driver::Nova => Err(std::io::Error::other(format!("{} runs only on this computer", spec.name))),
+            Driver::Copilot | Driver::Cursor | Driver::Antigravity | Driver::ThoughtAgent | Driver::Nova => {
+                Err(std::io::Error::other(format!("{} runs only on this computer", spec.name)))
+            }
         }
     }
 }

@@ -119,12 +119,7 @@ pub struct PluginMcpToolDef {
 /// (such as Browser Pro) registered on ThoughtWorks' built-in MCP server.
 pub trait PluginMcpBridge: Send + Sync {
     fn list_tools(&self) -> Vec<PluginMcpToolDef>;
-    fn call_tool(
-        &self,
-        name: &str,
-        arguments: &str,
-        cancel: &ide_core::CancellationToken,
-    ) -> IdeResult<String>;
+    fn call_tool(&self, name: &str, arguments: &str, cancel: &ide_core::CancellationToken) -> IdeResult<String>;
     fn has_browser_pro(&self) -> bool {
         self.list_tools().iter().any(|t| t.name.starts_with(crate::browser_pro::TOOL_PREFIX))
     }
@@ -193,8 +188,6 @@ pub(crate) const EXIT_WAIT: Duration = Duration::from_secs(5);
 /// Change lists can each open several Git pipes; leave room for interactive VCS operations.
 pub(crate) const MAX_CHANGE_READS: usize = 4;
 pub(crate) const MAX_BATCH_TARGETS: usize = 8;
-
-
 
 pub struct AgentPaths {
     pub project_root: PathBuf,
@@ -293,11 +286,7 @@ pub(crate) fn resolve_builtin_mcp_http(
         return None;
     }
     let disabled_tools: Vec<String> = parse_disabled_list(env, AGENT_DISABLED_TOOLS_ENV).into_iter().collect();
-    Some(native::nova::BuiltinMcpInjection {
-        url: endpoint.url,
-        token: endpoint.token,
-        disabled_tools,
-    })
+    Some(native::nova::BuiltinMcpInjection { url: endpoint.url, token: endpoint.token, disabled_tools })
 }
 
 /// The `[agents.skills.<name>]` policies a session resolves against: the user's (global
@@ -419,6 +408,8 @@ pub(crate) type TaskRegistry = RwLock<HashMap<String, Arc<Task>>>;
 pub(crate) type ProvidersFlight = Arc<(Mutex<Option<Vec<AgentProvider>>>, parking_lot::Condvar)>;
 
 pub(crate) struct Shared {
+    /// Shared lease on the checkpoint store; held for the manager's life (#9613).
+    pub(crate) checkpoint_store: Mutex<Option<crate::checkpoint_retention::StoreLease>>,
     pub(crate) providers_flight: Mutex<Option<ProvidersFlight>>,
     pub(crate) paths: AgentPaths,
     pub(crate) runtime: tokio::runtime::Handle,
@@ -525,7 +516,12 @@ pub(crate) struct Known {
 impl Shared {
     /// The workspace roots offered to a session besides its own directory and project, for an
     /// agent that takes them (`sessionCapabilities.additionalDirectories`).
-    pub(crate) fn additional_directories(&self, init: &acp::Negotiated, cwd: &Path, project_root: Option<&Path>) -> Vec<String> {
+    pub(crate) fn additional_directories(
+        &self,
+        init: &acp::Negotiated,
+        cwd: &Path,
+        project_root: Option<&Path>,
+    ) -> Vec<String> {
         let Some(hook) = self.workspace_roots.read().clone().filter(|_| init.session("additionalDirectories")) else {
             return Vec::new();
         };
@@ -604,7 +600,11 @@ impl Shared {
         self.agent_context.read().is_some()
     }
 
-    pub(crate) fn sync_task_context(&self, input: Option<ide_store::agent_context::SessionContextInput>, task_id: &str) {
+    pub(crate) fn sync_task_context(
+        &self,
+        input: Option<ide_store::agent_context::SessionContextInput>,
+        task_id: &str,
+    ) {
         let Some(repo) = self.agent_context.read().clone() else {
             return;
         };
@@ -709,7 +709,11 @@ impl Shared {
             .unwrap_or_default()
     }
 
-    pub(crate) fn effective_mcp_overrides(&self, provider: &str, overrides: &BTreeMap<String, bool>) -> BTreeMap<String, bool> {
+    pub(crate) fn effective_mcp_overrides(
+        &self,
+        provider: &str,
+        overrides: &BTreeMap<String, bool>,
+    ) -> BTreeMap<String, bool> {
         let mut merged = BTreeMap::new();
         for name in self.disabled_for_provider(provider, AGENT_DISABLED_MCPS_ENV) {
             merged.insert(name, false);
@@ -744,13 +748,7 @@ impl Shared {
         } else {
             let exe = self.mcp_executable_hook.read().as_ref().and_then(|hook| hook());
             let disabled_tools = self.disabled_for_provider(provider, AGENT_DISABLED_TOOLS_ENV);
-            stdio_mcp_servers_with_disabled(
-                exe.as_deref(),
-                init.mcp_stdio(),
-                mcp_root,
-                &disabled_tools,
-                session_nonce,
-            )
+            stdio_mcp_servers_with_disabled(exe.as_deref(), init.mcp_stdio(), mcp_root, &disabled_tools, session_nonce)
         };
         let configured = self.effective_mcp_servers();
         let base = self.base_id(provider);
@@ -759,7 +757,11 @@ impl Shared {
         Ok(McpForSession { servers, off })
     }
 
-    pub(crate) fn mcp_servers_off_for_session(&self, provider: &str, overrides: &BTreeMap<String, bool>) -> Vec<String> {
+    pub(crate) fn mcp_servers_off_for_session(
+        &self,
+        provider: &str,
+        overrides: &BTreeMap<String, bool>,
+    ) -> Vec<String> {
         let effective = self.effective_mcp_overrides(provider, overrides);
         let configured = self.effective_mcp_servers();
         let base = self.base_id(provider);
@@ -860,7 +862,11 @@ impl Shared {
         config
     }
 
-    pub(crate) fn config_for_new_task(&self, mut config: Vec<AgentConfigOption>, provider: &str) -> Vec<AgentConfigOption> {
+    pub(crate) fn config_for_new_task(
+        &self,
+        mut config: Vec<AgentConfigOption>,
+        provider: &str,
+    ) -> Vec<AgentConfigOption> {
         // Model-specific options are offered separately, never as provider-wide defaults.
         config.retain(|o| !config::is_per_model_option(o));
         let is_nova = self.providers.read().iter().any(|p| p.id == provider && p.driver == provider::Driver::Nova);
@@ -874,9 +880,7 @@ impl Shared {
             return config;
         }
         config::apply_bypass_approvals(&mut config);
-        if is_nova
-            && let Some(o) = config.iter_mut().find(|o| o.id == "allow_all")
-        {
+        if is_nova && let Some(o) = config.iter_mut().find(|o| o.id == "allow_all") {
             o.current = Some("on".into());
         }
         config
@@ -950,15 +954,18 @@ impl Shared {
     }
 
     pub(crate) fn persist_known(&self, cache: &HashMap<String, Known>) {
-        let save = || -> ide_store::StoreResult<()> {
-            if let Some(error) = &self.model_load_error {
-                return Err(ide_store::StoreError::Invalid(error.clone()));
-            }
-            self.model_state.put("agents", "models", Some(&serde_json::to_value(cache)?))
-        };
-        if let Err(e) = save() {
+        if let Err(e) = self.write_known(cache) {
             tracing::warn!("saving agent settings: {e}");
         }
+    }
+
+    /// Saves the model catalogs, reporting a failure (a discovery reservation must not outlive it).
+    pub(crate) fn write_known(&self, cache: &HashMap<String, Known>) -> Result<(), String> {
+        if let Some(error) = &self.model_load_error {
+            return Err(error.clone());
+        }
+        let value = serde_json::to_value(cache).map_err(|e| e.to_string())?;
+        self.model_state.put("agents", "models", Some(&value)).map_err(|e| e.to_string())
     }
 }
 
@@ -1027,4 +1034,3 @@ impl<T: Clone> ReadFlights<T> {
         out
     }
 }
-

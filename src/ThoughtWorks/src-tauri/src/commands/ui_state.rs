@@ -5,11 +5,7 @@ use ide_core::{IdeEvent, IdeResult};
 use ide_host::ops::ui_state;
 use tauri::{Manager, Window};
 
-pub(crate) fn ui_state_write(
-    window: Window,
-    entries: Vec<UiStateEntry>,
-    origin: String,
-) -> IdeResult<UiStateSnapshot> {
+pub(crate) fn ui_state_write(window: Window, entries: Vec<UiStateEntry>, origin: String) -> IdeResult<UiStateSnapshot> {
     let state = window.state::<AppState>();
     let result = ui_state::write(&state.host, window.label(), entries, origin.clone())?;
     state.sink.emit(IdeEvent::UiStateChanged {

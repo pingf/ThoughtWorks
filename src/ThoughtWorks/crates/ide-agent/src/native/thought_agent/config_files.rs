@@ -24,16 +24,8 @@ pub(crate) struct ExternalConfig {
 impl ExternalConfig {
     /// Loads `soul.md` and `agent.md` / `AGENTS.md` from the workspace (and `.thoughtworks/`).
     pub(crate) fn load(cwd: &Path) -> Self {
-        let soul = find_first(
-            cwd,
-            &[
-                ".thoughtworks/SOUL.md",
-                ".thoughtworks/soul.md",
-                "SOUL.md",
-                "soul.md",
-            ],
-        )
-        .and_then(|p| read_doc(&p));
+        let soul = find_first(cwd, &[".thoughtworks/SOUL.md", ".thoughtworks/soul.md", "SOUL.md", "soul.md"])
+            .and_then(|p| read_doc(&p));
 
         let agent = find_first(
             cwd,

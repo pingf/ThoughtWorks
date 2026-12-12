@@ -104,7 +104,8 @@ fn attach_client(home: &Path, server_home: &Path, attach_arg: &str, idle_seconds
     let client = Arc::new(Client::default());
     let args = vec!["--attach".to_owned(), attach_arg.to_owned()];
     let env = server_env(home, server_home, idle_seconds);
-    let peer = Peer::spawn(server_bin(), &args, home, &env, client.clone(), Box::new(|line| eprintln!("{line}"))).unwrap();
+    let peer =
+        Peer::spawn(server_bin(), &args, home, &env, client.clone(), Box::new(|line| eprintln!("{line}"))).unwrap();
     (peer, client)
 }
 

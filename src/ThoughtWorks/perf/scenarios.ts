@@ -121,7 +121,9 @@ const completion: Scenario = {
   title: "Code completion over 2,000 items",
   async run(h) {
     await h.page.evaluate(() =>
-      (window as never as { __thoughtworksPerf: { fakeCompletion(n: number): void } }).__thoughtworksPerf.fakeCompletion(2_000),
+      (
+        window as never as { __thoughtworksPerf: { fakeCompletion(n: number): void } }
+      ).__thoughtworksPerf.fakeCompletion(2_000),
     );
     try {
       await h.openFile(`${ROOT}/src/completion/Orders.ts`, tsSource(2_000, "completion"));
@@ -147,7 +149,9 @@ const completion: Scenario = {
       };
     } finally {
       await h.page.evaluate(() =>
-        (window as never as { __thoughtworksPerf: { fakeCompletion(n: number): void } }).__thoughtworksPerf.fakeCompletion(0),
+        (
+          window as never as { __thoughtworksPerf: { fakeCompletion(n: number): void } }
+        ).__thoughtworksPerf.fakeCompletion(0),
       );
     }
   },
@@ -214,7 +218,7 @@ const consoleLongLines: Scenario = {
     const noLfPerFrame = Math.max(20, Math.ceil(noLfCount / 60));
 
     type ConsolePerfWindow = {
-      __openideaPerf: {
+      __thoughtworksPerf: {
         openConsoleSession(mode: "long" | "no-lf"): Promise<string>;
         streamConsoleOutput(o: {
           mode: "long" | "no-lf";
@@ -233,7 +237,7 @@ const consoleLongLines: Scenario = {
 
     // Phase 1: 10 KiB unique long lines streaming (each splits at 8,000 + 2,239 chars in ConsoleModel).
     const longSessionId = await h.page.evaluate(() =>
-      (window as never as ConsolePerfWindow).__openideaPerf.openConsoleSession("long"),
+      (window as never as ConsolePerfWindow).__thoughtworksPerf.openConsoleSession("long"),
     );
     const longLog = h.page.locator('section[aria-label="Run"] [role="log"][aria-label="Sample long output"]').first();
     await longLog.waitFor({ timeout: 10_000 });
@@ -242,7 +246,7 @@ const consoleLongLines: Scenario = {
     const longStream = h.page.evaluate(
       async ({ sessionId, count, perFrame }) => {
         const started = performance.now();
-        await (window as never as ConsolePerfWindow).__openideaPerf.streamConsoleOutput({
+        await (window as never as ConsolePerfWindow).__thoughtworksPerf.streamConsoleOutput({
           mode: "long",
           sessionId,
           count,
@@ -271,7 +275,7 @@ const consoleLongLines: Scenario = {
     // Phase 2: mount the no-newline session and open Find ("t") before measurement or streaming starts,
     // so the entire stream is measured, then scroll horizontally across the 8,000-char rows.
     const noLfSessionId = await h.page.evaluate(() =>
-      (window as never as ConsolePerfWindow).__openideaPerf.openConsoleSession("no-lf"),
+      (window as never as ConsolePerfWindow).__thoughtworksPerf.openConsoleSession("no-lf"),
     );
     const noLfLog = h.page.locator('section[aria-label="Run"] [role="log"][aria-label="Sample no-lf output"]').first();
     await noLfLog.waitFor({ timeout: 10_000 });
@@ -287,7 +291,7 @@ const consoleLongLines: Scenario = {
     const noLfStreamMs = await h.page.evaluate(
       async ({ sessionId, count, perFrame }) => {
         const started = performance.now();
-        await (window as never as ConsolePerfWindow).__openideaPerf.streamConsoleOutput({
+        await (window as never as ConsolePerfWindow).__thoughtworksPerf.streamConsoleOutput({
           mode: "no-lf",
           sessionId,
           count,
@@ -427,9 +431,9 @@ async function extendSelection(h: Harness, path: string, unwrap: boolean): Promi
   const openMs = await h.openFile(path, sqlDump(20, "dump"));
   if (unwrap) {
     const toggled = await h.page.evaluate(() =>
-      (window as never as { __openideaPerf: { runAction(id: string): Promise<boolean> } }).__openideaPerf.runAction(
-        "editor.toggleSoftWrap",
-      ),
+      (
+        window as never as { __thoughtworksPerf: { runAction(id: string): Promise<boolean> } }
+      ).__thoughtworksPerf.runAction("editor.toggleSoftWrap"),
     );
     if (!toggled) throw new Error("editor.toggleSoftWrap is unavailable");
   }
@@ -551,7 +555,8 @@ const scroll: Scenario = {
  */
 async function runActionOnKey(h: Harness, id: string) {
   await h.page.evaluate((id) => {
-    const probe = (window as never as { __thoughtworksPerf: { runAction(id: string): Promise<boolean> } }).__thoughtworksPerf;
+    const probe = (window as never as { __thoughtworksPerf: { runAction(id: string): Promise<boolean> } })
+      .__thoughtworksPerf;
     addEventListener("keydown", () => void probe.runAction(id), { capture: true, once: true });
   }, id);
   await h.page.keyboard.press("Pause");
@@ -664,9 +669,9 @@ const resizePanels: Scenario = {
       (window as never as { __thoughtworksPerf: { fakeGitLog(n: number): void } }).__thoughtworksPerf.fakeGitLog(2_000),
     );
     await h.page.evaluate(() =>
-      (window as never as { __thoughtworksPerf: { runAction(id: string): Promise<boolean> } }).__thoughtworksPerf.runAction(
-        "vcs.showLog",
-      ),
+      (
+        window as never as { __thoughtworksPerf: { runAction(id: string): Promise<boolean> } }
+      ).__thoughtworksPerf.runAction("vcs.showLog"),
     );
     // Set-up, not measured: the splitters are dragged once the log is shown.
     await h.inPage((p) => p.waitShown('[role="listbox"][aria-label="Commits"]', "order flow step 0", 10_000));
@@ -788,41 +793,50 @@ const tabs: Scenario = {
  * Chromium anchors scrolling on its own (WebKit doesn't), so anchoring is turned off
  * here: rows that take their real height only once scrolled into view would jump.
  */
+const AGENT_TURNS = 150;
+
+/** Waits until the shown conversation stops mounting rows (its background history loading is done). */
+async function waitForStableRows(h: Harness, selector: string) {
+  const count = () => h.page.locator(selector).count();
+  let last = -1;
+  for (let stable = 0, i = 0; stable < 3 && i < 100; i++) {
+    // oxlint-disable-next-line no-await-in-loop -- each sample is compared with the previous one
+    await h.page.waitForTimeout(100);
+    // oxlint-disable-next-line no-await-in-loop -- sampled in order
+    const now = await count();
+    stable = now === last ? stable + 1 : 0;
+    last = now;
+  }
+}
+
 const agentTabs: Scenario = {
   id: "agentTabs",
   title: "Switch between and scroll long agent conversations",
   async run(h) {
     await h.page.addStyleTag({ content: "* { overflow-anchor: none !important; }" });
-    await h.page.evaluate(() =>
-      (
-        window as never as { __thoughtworksPerf: { runAction(id: string, arg?: unknown): Promise<boolean> } }
-      ).__thoughtworksPerf.runAction("agents.openSampleConversations", { tasks: 2, turns: 150 }),
+    await h.page.evaluate(
+      (turns) =>
+        (
+          window as never as { __thoughtworksPerf: { runAction(id: string, arg?: unknown): Promise<boolean> } }
+        ).__thoughtworksPerf.runAction("agents.openSampleConversations", { tasks: 2, turns }),
+      AGENT_TURNS,
     );
     // The conversation shown: its requests end with its task's title.
     const SHOWN = "[data-editor-focus] [data-message]";
     const title = (n: number) => `(Sample task ${n})`;
-    // Both conversations get their earlier entries painted in background batches, also the
-    // first one, hidden behind the second as soon as it opened.
-    await h.page.waitForFunction(
-      () =>
-        [...document.querySelectorAll("[data-message]")]
-          .map((m) => m.parentElement!)
-          .filter((stream, i, all) => all.indexOf(stream) === i && stream.textContent!.includes("Turn 0:")).length ===
-        2,
-      undefined,
-      { timeout: 30_000, polling: 200 },
-    );
-    // Rows painted while hidden are laid out the first time their conversation shows.
+    // Visit each conversation to let it finish painting and laying out the history it loads up front
+    // (background loading stops at a cap; earlier turns load on scrolling up).
     for (const n of [1, 2]) {
       // oxlint-disable-next-line no-await-in-loop -- visit conversations in order so each history is laid out before the next
       await h.page.getByRole("tab", { name: `Sample task ${n}` }).click();
       // oxlint-disable-next-line no-await-in-loop -- wait for this tab's conversation to attach before it can settle
       await h.page
         .locator(SHOWN, { hasText: title(n) })
+        .filter({ hasText: `Turn ${AGENT_TURNS - 1}:` })
         .first()
         .waitFor({ state: "attached", timeout: 30_000 });
       // oxlint-disable-next-line no-await-in-loop -- settle wait belongs to this tab's visit, before the next tab
-      await h.page.waitForTimeout(300);
+      await waitForStableRows(h, SHOWN);
     }
     // WebKit restyles a hidden conversation in full when it is shown again (Chromium keeps its
     // style): what bounds that there is the history's DOM, and rows skipping rendering off screen.
@@ -831,7 +845,10 @@ const agentTabs: Scenario = {
       const rows = [...conversation.querySelector("[data-message]")!.parentElement!.children];
       return {
         conversationNodes: conversation.querySelectorAll("*").length,
-        rowsAlwaysRendered: rows.filter((r) => getComputedStyle(r).contentVisibility !== "auto").length,
+        // Rows near the view (`data-near`) render on purpose; the rest must be able to skip rendering.
+        rowsAlwaysRendered: rows.filter(
+          (r) => !r.hasAttribute("data-near") && getComputedStyle(r).contentVisibility !== "auto",
+        ).length,
       };
     }, "[data-editor-focus]");
 
@@ -1097,10 +1114,10 @@ async function combinedDiffScroll(h: Harness, mode: "wheel" | "stress") {
   // Opened from a key press, the measured input (no default shortcut opens it).
   await h.page.evaluate((n) => {
     const w = window as never as {
-      __openideaPerf: { openCombinedDiff(n: number): Promise<{ first: string; last: string }> };
+      __thoughtworksPerf: { openCombinedDiff(n: number): Promise<{ first: string; last: string }> };
       __combinedPaths?: Promise<{ first: string; last: string }>;
     };
-    addEventListener("keydown", () => (w.__combinedPaths = w.__openideaPerf.openCombinedDiff(n)), {
+    addEventListener("keydown", () => (w.__combinedPaths = w.__thoughtworksPerf.openCombinedDiff(n)), {
       capture: true,
       once: true,
     });
@@ -1207,9 +1224,9 @@ const leaks: Scenario = {
         // oxlint-disable-next-line no-await-in-loop -- files open into one shared editor; parallel opens would race on its state
         await h.openFile(`${ROOT}/src/leak/File${n}_${i}.ts`, tsSource(1_500, `leak-${n}-${i}`));
       await h.page.evaluate(() =>
-        (window as never as { __thoughtworksPerf: { runAction(id: string): Promise<boolean> } }).__thoughtworksPerf.runAction(
-          "editor.closeAllTabs",
-        ),
+        (
+          window as never as { __thoughtworksPerf: { runAction(id: string): Promise<boolean> } }
+        ).__thoughtworksPerf.runAction("editor.closeAllTabs"),
       );
       await h.page.locator(".cm-editor").waitFor({ state: "detached" });
     };
