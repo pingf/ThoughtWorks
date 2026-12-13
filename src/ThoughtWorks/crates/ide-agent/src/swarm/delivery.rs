@@ -11,15 +11,20 @@ const BACKOFF: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(4)];
 pub(super) struct Delivery {
     // Dropping a cancelled tick releases its reservations, including wakes still waiting on Git.
     pending: Weak<()>,
-    failures: usize,
-    retry_at: Option<Instant>,
+    retry: Option<Retry>,
     exhausted_through: Option<u32>,
+}
+
+#[derive(Clone)]
+struct Retry {
+    through: u32,
+    failures: usize,
+    at: Instant,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Kind {
-    Direct,
-    Broadcast,
+    Mention,
     Idle,
 }
 
@@ -32,8 +37,9 @@ pub(super) struct Wake {
     head: u32,
     read: u32,
     woken: u32,
-    read_through: Option<u32>,
-    kind: Kind,
+    target: u32,
+    more: bool,
+    broadcast: bool,
     text: String,
 }
 
@@ -48,8 +54,14 @@ impl Delivery {
         self.pending.strong_count() > 0
     }
 
-    pub(super) fn backing_off(&self) -> bool {
-        self.retry_at.is_some_and(|at| Instant::now() < at)
+    // Appending to a failed batch cannot extend its budget. Reading it independently
+    // retires both the delay and the count, even if unrelated posts advanced the board.
+    fn retry_for(&self, member: &SwarmMember) -> Option<&Retry> {
+        self.retry.as_ref().filter(|retry| member.read_seq.max(member.woken_seq) < retry.through)
+    }
+
+    pub(super) fn backing_off(&self, member: &SwarmMember) -> bool {
+        self.retry_for(member).is_some_and(|retry| Instant::now() < retry.at)
     }
 
     pub(super) fn reserve(
@@ -61,7 +73,7 @@ impl Delivery {
         kind: Kind,
     ) -> Option<Wake> {
         let task = member.task.as_ref()?;
-        if self.in_flight() || self.backing_off() {
+        if self.in_flight() || self.backing_off(member) {
             return None;
         }
         if let Some(seq) = self.exhausted_through {
@@ -74,7 +86,8 @@ impl Delivery {
         }
         let more = unread.len() > READ_LIMIT;
         let shown = &unread[..unread.len().min(READ_LIMIT)];
-        let last = shown.last()?.seq;
+        let target = unread.last()?.seq;
+        let broadcast = kind == Kind::Mention && unread.iter().all(|post| post.mentions.iter().all(|m| m == "all"));
         let token = Arc::new(());
         self.pending = Arc::downgrade(&token);
         Some(Wake {
@@ -86,8 +99,9 @@ impl Delivery {
             head,
             read: member.read_seq,
             woken: member.woken_seq,
-            read_through: (!more).then_some(last),
-            kind,
+            target,
+            more,
+            broadcast,
             text: if kind == Kind::Idle { idle_text(shown, more) } else { wake_text(shown, more) },
         })
     }
@@ -120,10 +134,10 @@ impl Wake {
             seen.delivery = Delivery::default();
             seen.busy = true;
             seen.head_at_start = self.head;
-            seen.broadcast = self.kind == Kind::Broadcast;
+            seen.broadcast = self.broadcast;
             member.woken_seq = member.woken_seq.max(self.head);
-            if let Some(last) = self.read_through {
-                member.read_seq = member.read_seq.max(last);
+            if !self.more {
+                member.read_seq = member.read_seq.max(self.target);
             }
             return Outcome::Accepted;
         }
@@ -133,18 +147,18 @@ impl Wake {
         }
         let delivery = &mut seen.delivery;
         delivery.pending = Weak::new();
-        if let Some(delay) = BACKOFF.get(delivery.failures) {
-            delivery.failures += 1;
-            delivery.retry_at = Some(Instant::now() + *delay);
+        let failures = delivery.retry_for(member).map_or(0, |retry| retry.failures);
+        if let Some(delay) = BACKOFF.get(failures) {
+            delivery.retry = Some(Retry { through: self.target, failures: failures + 1, at: Instant::now() + *delay });
             return Outcome::Ignore;
         }
-        delivery.retry_at = None;
+        delivery.retry = None;
         delivery.exhausted_through = Some(self.head);
         let boss = member.boss();
         let target =
             if self.name == COORDINATOR || in_group(&self.name, boss) { String::new() } else { format!("@{boss} ") };
         Outcome::Report(format!(
-            "{target}[error] Could not wake {} after {} attempts (board through #{}). Check the task and mention it again to retry.",
+            "{target}[error] Could not wake {} after {} attempts (board through #{}). Automatic wakes are paused. Retry with a new non-system mention of this member, or stop and resume the swarm.",
             self.name,
             BACKOFF.len() + 1,
             self.head
@@ -230,24 +244,24 @@ mod tests {
     #[test]
     fn reservation_is_exclusive_and_cancellation_releases_it() {
         let mut run = fixture();
-        let wake = reserve(&mut run, "api", Kind::Direct).unwrap();
-        assert!(reserve(&mut run, "api", Kind::Direct).is_none());
+        let wake = reserve(&mut run, "api", Kind::Mention).unwrap();
+        assert!(reserve(&mut run, "api", Kind::Mention).is_none());
         assert_eq!(cursors(&run, "api"), (0, 0));
         assert!(!run.seen["api"].busy);
         drop(wake);
-        assert!(reserve(&mut run, "api", Kind::Direct).is_some());
+        assert!(reserve(&mut run, "api", Kind::Mention).is_some());
     }
 
     #[test]
     fn failure_preserves_unread_then_success_only_acknowledges_the_snapshot() {
         let mut run = fixture();
-        let wake = reserve(&mut run, "api", Kind::Direct).unwrap();
+        let wake = reserve(&mut run, "api", Kind::Mention).unwrap();
         assert!(matches!(wake.finish(&mut run, false), Outcome::Ignore));
         assert_eq!(cursors(&run, "api"), (0, 0));
         assert!(!run.seen["api"].busy);
-        assert!(reserve(&mut run, "api", Kind::Direct).is_none());
-        run.seen.get_mut("api").unwrap().delivery.retry_at = Some(Instant::now());
-        let retry = reserve(&mut run, "api", Kind::Direct).unwrap();
+        assert!(reserve(&mut run, "api", Kind::Mention).is_none());
+        run.seen.get_mut("api").unwrap().delivery.retry.as_mut().unwrap().at = Instant::now();
+        let retry = reserve(&mut run, "api", Kind::Mention).unwrap();
         run.posts.push(post(2, COORDINATOR, "@api later"));
         run.swarm.head = 2;
         assert!(retry.ready(&run));
@@ -256,21 +270,21 @@ mod tests {
         assert_eq!(wake_trigger(run.swarm.member("api").unwrap(), &run.posts).unwrap().seq, 2);
         assert_eq!(run.seen["api"].head_at_start, 1);
         assert!(run.seen["api"].busy);
-        assert_eq!(run.seen["api"].delivery.failures, 0);
+        assert!(run.seen["api"].delivery.retry.is_none());
     }
 
     #[test]
     fn concurrent_reads_invalidate_unsent_wakes_and_are_never_rolled_back() {
         for accepted in [true, false] {
             let mut run = fixture();
-            let wake = reserve(&mut run, "api", Kind::Direct).unwrap();
+            let wake = reserve(&mut run, "api", Kind::Mention).unwrap();
             let member = run.swarm.member_mut("api").unwrap();
             member.read_seq = 8;
             member.woken_seq = 7;
             assert!(!wake.ready(&run));
             wake.finish(&mut run, accepted);
             assert_eq!(cursors(&run, "api"), (8, 7));
-            assert_eq!(run.seen["api"].delivery.failures, 0);
+            assert!(run.seen["api"].delivery.retry.is_none());
         }
     }
 
@@ -286,7 +300,7 @@ mod tests {
             |r| r.seen.clear(),
         ] {
             let mut run = fixture();
-            let wake = reserve(&mut run, "api", Kind::Direct).unwrap();
+            let wake = reserve(&mut run, "api", Kind::Mention).unwrap();
             invalidate(&mut run);
             assert!(!wake.ready(&run));
             assert!(matches!(wake.finish(&mut run, true), Outcome::Ignore));
@@ -298,9 +312,9 @@ mod tests {
     #[test]
     fn old_ack_cannot_consume_a_new_reservation_after_resume() {
         let mut run = fixture();
-        let old = reserve(&mut run, "api", Kind::Direct).unwrap();
+        let old = reserve(&mut run, "api", Kind::Mention).unwrap();
         run.seen.get_mut("api").unwrap().delivery = Delivery::default();
-        let new = reserve(&mut run, "api", Kind::Direct).unwrap();
+        let new = reserve(&mut run, "api", Kind::Mention).unwrap();
         assert!(!old.ready(&run));
         assert!(matches!(old.finish(&mut run, true), Outcome::Ignore));
         assert!(new.ready(&run));
@@ -308,8 +322,74 @@ mod tests {
     }
 
     #[test]
+    fn consuming_a_failed_batch_clears_its_delay_and_failure_count() {
+        for (name, kind) in [("api", Kind::Mention), (COORDINATOR, Kind::Idle)] {
+            let mut run = fixture();
+            if kind == Kind::Idle {
+                run.posts[0] = post(1, "api", "progress");
+            }
+            // The board head can be newer than the last post for this recipient.
+            run.posts.push(post(2, COORDINATOR, "unrelated"));
+            run.swarm.head = 2;
+            let first = reserve(&mut run, name, kind).unwrap();
+            assert!(matches!(first.finish(&mut run, false), Outcome::Ignore));
+            run.seen.get_mut(name).unwrap().delivery.retry.as_mut().unwrap().at = Instant::now();
+            let second = reserve(&mut run, name, kind).unwrap();
+            assert!(matches!(second.finish(&mut run, false), Outcome::Ignore));
+            run.swarm.member_mut(name).unwrap().read_seq = 1;
+            run.posts.push(post(3, "reviewer", &format!("@{name} next")));
+            run.swarm.head = 3;
+            let fresh = reserve(&mut run, name, Kind::Mention).expect("new work must not inherit the delay");
+            assert!(matches!(fresh.finish(&mut run, false), Outcome::Ignore));
+            assert_eq!(run.seen[name].delivery.retry.as_ref().unwrap().failures, 1);
+        }
+    }
+
+    #[test]
+    fn partial_read_does_not_reset_a_paginated_idle_retry() {
+        let mut run = fixture();
+        run.swarm.head = READ_LIMIT as u32 + 5;
+        run.posts = (1..=run.swarm.head).map(|seq| post(seq, "api", "progress")).collect();
+        run.swarm.member_mut(COORDINATOR).unwrap().woken_seq = run.swarm.head - 1;
+        let first = reserve(&mut run, COORDINATOR, Kind::Idle).unwrap();
+        assert!(matches!(first.finish(&mut run, false), Outcome::Ignore));
+        run.swarm.member_mut(COORDINATOR).unwrap().read_seq = READ_LIMIT as u32;
+        assert!(reserve(&mut run, COORDINATOR, Kind::Idle).is_none());
+        assert_eq!(run.seen[COORDINATOR].delivery.retry.as_ref().unwrap().through, run.swarm.head);
+    }
+
+    #[test]
+    fn appending_mentions_does_not_extend_the_retry_budget() {
+        let mut run = fixture();
+        for seq in 2..=3 {
+            let wake = reserve(&mut run, "api", Kind::Mention).unwrap();
+            assert!(matches!(wake.finish(&mut run, false), Outcome::Ignore));
+            run.posts.push(post(seq, COORDINATOR, "@api more"));
+            run.swarm.head = seq;
+            assert!(reserve(&mut run, "api", Kind::Mention).is_none());
+            run.seen.get_mut("api").unwrap().delivery.retry.as_mut().unwrap().at = Instant::now();
+        }
+        let third = reserve(&mut run, "api", Kind::Mention).unwrap();
+        assert!(matches!(third.finish(&mut run, false), Outcome::Report(_)));
+    }
+
+    #[test]
+    fn a_targeted_post_anywhere_in_a_broadcast_batch_requires_a_reply() {
+        for position in [1, 2, READ_LIMIT as u32 + 1] {
+            let mut run = fixture();
+            run.swarm.head = READ_LIMIT as u32 + 1;
+            run.posts = (1..=run.swarm.head)
+                .map(|seq| post(seq, COORDINATOR, if seq == position { "@api check" } else { "@all update" }))
+                .collect();
+            let wake = reserve(&mut run, "api", Kind::Mention).unwrap();
+            assert!(matches!(wake.finish(&mut run, true), Outcome::Accepted));
+            assert!(!run.seen["api"].broadcast);
+        }
+    }
+
+    #[test]
     fn exhaustion_reports_once_and_only_a_new_mention_rearms_delivery() {
-        for (name, kind) in [("api", Kind::Direct), (COORDINATOR, Kind::Idle)] {
+        for (name, kind) in [("api", Kind::Mention), (COORDINATOR, Kind::Idle)] {
             let mut run = fixture();
             if kind == Kind::Idle {
                 run.posts[0] = post(1, "api", "progress");
@@ -318,21 +398,26 @@ mod tests {
                 let wake = reserve(&mut run, name, kind).unwrap();
                 let before = Instant::now();
                 assert!(matches!(wake.finish(&mut run, false), Outcome::Ignore));
-                assert!(run.seen[name].delivery.retry_at.unwrap() >= before + delay);
+                assert!(run.seen[name].delivery.retry.as_ref().unwrap().at >= before + delay);
                 assert!(reserve(&mut run, name, kind).is_none());
-                run.seen.get_mut(name).unwrap().delivery.retry_at = Some(Instant::now());
+                run.seen.get_mut(name).unwrap().delivery.retry.as_mut().unwrap().at = Instant::now();
             }
             let wake = reserve(&mut run, name, kind).unwrap();
             let Outcome::Report(text) = wake.finish(&mut run, false) else { panic!("missing failure notice") };
             assert!(text.contains("[error]"));
+            assert!(text.contains("non-system mention"));
+            assert!(text.contains("stop and resume"));
             assert_eq!(mentions(&text).iter().any(|m| m == COORDINATOR), name != COORDINATOR);
             run.posts.push(post(2, SYSTEM_AUTHOR, &text));
             run.swarm.head = 2;
             assert!(reserve(&mut run, name, kind).is_none());
             assert_eq!(cursors(&run, name), (0, 0));
-            run.posts.push(post(3, "reviewer", &format!("@{name} retry")));
+            run.posts.push(post(3, SYSTEM_AUTHOR, &format!("@{name} reminder")));
             run.swarm.head = 3;
-            assert!(reserve(&mut run, name, Kind::Direct).is_some());
+            assert!(reserve(&mut run, name, Kind::Mention).is_none());
+            run.posts.push(post(4, "reviewer", &format!("@{name} retry")));
+            run.swarm.head = 4;
+            assert!(reserve(&mut run, name, Kind::Mention).is_some());
         }
     }
 
@@ -341,7 +426,7 @@ mod tests {
         let mut run = fixture();
         run.swarm.head = READ_LIMIT as u32 + 1;
         run.posts = (1..=run.swarm.head).map(|seq| post(seq, COORDINATOR, "@all review")).collect();
-        let wake = reserve(&mut run, "api", Kind::Broadcast).unwrap();
+        let wake = reserve(&mut run, "api", Kind::Mention).unwrap();
         assert!(wake.text.contains("call read_board"));
         assert!(matches!(wake.finish(&mut run, true), Outcome::Accepted));
         assert_eq!(cursors(&run, "api"), (0, run.swarm.head));
@@ -388,8 +473,8 @@ mod tests {
             assert_eq!(cursors(run, COORDINATOR), (0, 0));
             assert!(!run.seen[COORDINATOR].busy);
             let delivery = &mut run.seen.get_mut(COORDINATOR).unwrap().delivery;
-            assert_eq!(delivery.failures, 1);
-            delivery.retry_at = Some(Instant::now());
+            assert_eq!(delivery.retry.as_ref().unwrap().failures, 1);
+            delivery.retry.as_mut().unwrap().at = Instant::now();
         }
         assert!(manager.swarm_step("test").is_empty());
         let Some(Action::Wake(wake)) = manager.swarm_step("test").pop() else { panic!("missing idle retry") };
