@@ -18,8 +18,11 @@
 
 mod assignments;
 mod delivery;
+mod pdca;
+mod pdca_runtime;
 mod routing;
 
+pub use pdca::{SwarmPdcaConfig, SwarmPdcaState};
 use routing::{Handoffs, validate_conductor_mentions};
 
 use crate::{AgentConfigChoice, AgentManager, AgentPrompt, AgentStatus, AgentTask, Isolation, NewAgentTask};
@@ -215,6 +218,9 @@ pub struct AgentSwarm {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub policy: Option<crate::workflow::ThoughtDispatchPolicy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub pdca: Option<SwarmPdcaState>,
     pub created_ms: f64,
     /// The newest post's number.
     pub head: u32,
@@ -1481,6 +1487,7 @@ impl AgentManager {
             state: SwarmState::Running,
             mode,
             policy,
+            pdca: pdca_runtime::configured(None, req.swarm_pdca.take())?,
             created_ms: crate::now_ms(),
             head: 0,
             members: vec![SwarmMember {
@@ -1556,7 +1563,13 @@ impl AgentManager {
 
     /// Enables Swarm coordinator mode on an existing task, updates its coordination mode, or
     /// disables an empty coordinator swarm before any workers have been added.
-    pub fn set_task_swarm(&self, task_id: &str, enabled: bool, mode: Option<SwarmMode>) -> IdeResult<AgentTask> {
+    pub fn set_task_swarm(
+        &self,
+        task_id: &str,
+        enabled: bool,
+        mode: Option<SwarmMode>,
+        pdca: Option<SwarmPdcaConfig>,
+    ) -> IdeResult<AgentTask> {
         let task = self.task(task_id)?;
         let (existing_seat, title, provider, model, project_root, dispatch_policy) = {
             let s = task.state.lock();
@@ -1586,35 +1599,18 @@ impl AgentManager {
 
         if enabled {
             if let Some(seat) = existing_seat {
-                if let Some(next_mode) = mode {
-                    let changed = {
+                if mode.is_some() || pdca.is_some() {
+                    let guide = {
                         let mut runs = self.swarms.runs.lock();
                         let run = runs
                             .get_mut(&seat.swarm_id)
                             .ok_or_else(|| IdeError::not_found(format!("no swarm {}", seat.swarm_id)))?;
-                        let changed = run.swarm.mode != next_mode;
-                        if changed {
-                            self.change_swarm_mode(run, next_mode)?;
-                        }
-                        changed
+                        self.update_swarm_options(run, mode, pdca)?
                     };
-                    if changed {
+                    if let Some(guide) = guide {
                         let mut s = task.state.lock();
-                        if let Some(existing_guide) =
-                            s.shell_context.iter_mut().find(|c| c.starts_with("[ThoughtWorks swarm]"))
-                        {
-                            *existing_guide = coordinator_guide(next_mode);
-                        } else {
-                            let note = match next_mode {
-                                SwarmMode::Blackboard => {
-                                    "[ThoughtWorks swarm] Coordination mode is now Blackboard: members may @-mention each other directly."
-                                }
-                                SwarmMode::Conductor => {
-                                    "[ThoughtWorks swarm] Coordination mode is now Conductor: members report only to their boss / @coordinator; route every handoff through yourself."
-                                }
-                            };
-                            s.shell_context.push(note.to_owned());
-                        }
+                        s.shell_context.retain(|c| !c.starts_with("[ThoughtWorks swarm]"));
+                        s.shell_context.push(guide);
                     }
                 }
                 return Ok(task.state.lock().snapshot());
@@ -1635,6 +1631,7 @@ impl AgentManager {
                 state: SwarmState::Running,
                 mode: effective_mode,
                 policy,
+                pdca: pdca_runtime::configured(None, pdca)?,
                 created_ms: crate::now_ms(),
                 head: 0,
                 members: vec![SwarmMember {
@@ -2267,6 +2264,7 @@ impl AgentManager {
                 ephemeral: false,
                 swarm: false,
                 swarm_mode: None,
+                swarm_pdca: None,
             };
             let cross_window_project = (!same_repo).then_some(win.project_name.as_str());
             let preface = {
@@ -2340,6 +2338,7 @@ impl AgentManager {
             ephemeral: false,
             swarm: false,
             swarm_mode: None,
+            swarm_pdca: None,
         };
         // The preface needs the branch, which the worktree gets as the task is created: the
         // member learns it from the first turn's preface, filled in right before it is sent.
@@ -3681,6 +3680,7 @@ mod tests {
             state: SwarmState::Running,
             mode: SwarmMode::Blackboard,
             policy: None,
+            pdca: None,
             created_ms: 0.0,
             head: 0,
             members: vec![member("coordinator"), member("be")],
@@ -3722,6 +3722,7 @@ mod tests {
             state: SwarmState::Running,
             mode: SwarmMode::Blackboard,
             policy: None,
+            pdca: None,
             created_ms: 0.0,
             head: 0,
             members: vec![member("coordinator"), member("api")],
@@ -3779,6 +3780,7 @@ mod tests {
             state: SwarmState::Running,
             mode: SwarmMode::Conductor,
             policy: None,
+            pdca: None,
             created_ms: 0.0,
             head: 0,
             members: vec![member("coordinator"), member("api"), member("web"), helper],
@@ -3958,7 +3960,7 @@ mod tests {
         api("@qa mixed group").await.unwrap();
         api("@all old broadcast").await.unwrap();
         board_call(&mgr, "qa", json!({"text":"@api upward"})).await.unwrap();
-        let switch = |mode| mgr.set_task_swarm(&id, true, Some(mode)).unwrap();
+        let switch = |mode| mgr.set_task_swarm(&id, true, Some(mode), None).unwrap();
         let before = mgr.swarm("test").unwrap().swarm;
         switch(SwarmMode::Conductor);
         assert!(api("@qa blocked group").await.is_err());

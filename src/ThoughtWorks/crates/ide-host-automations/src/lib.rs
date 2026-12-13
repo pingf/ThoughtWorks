@@ -2105,6 +2105,7 @@ impl AutomationService {
                     ephemeral: false,
                     swarm: false,
                     swarm_mode: None,
+                    swarm_pdca: None,
                 },
                 title,
                 task_meta,

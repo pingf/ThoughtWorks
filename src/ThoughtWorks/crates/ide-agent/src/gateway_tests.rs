@@ -266,6 +266,7 @@ async fn create(mgr: &AgentManager, provider: &str) -> AgentTask {
             ephemeral: false,
             swarm: false,
             swarm_mode: None,
+            swarm_pdca: None,
         })
         .await
         .unwrap();
@@ -429,6 +430,7 @@ async fn gateway_change_during_session_start_or_active_turn_never_interrupts_the
                 ephemeral: false,
                 swarm: false,
                 swarm_mode: None,
+                swarm_pdca: None,
             })
             .await
             .unwrap();

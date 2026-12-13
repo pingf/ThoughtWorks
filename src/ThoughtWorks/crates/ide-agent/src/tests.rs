@@ -7240,6 +7240,7 @@ async fn per_session_memory_overrides_deliver_only_for_native_claude_and_codex()
             ephemeral: false,
             swarm: false,
             swarm_mode: None,
+            swarm_pdca: None,
         })
         .await
         .unwrap();
@@ -7295,6 +7296,7 @@ async fn per_session_memory_overrides_deliver_only_for_native_claude_and_codex()
             ephemeral: false,
             swarm: false,
             swarm_mode: None,
+            swarm_pdca: None,
         })
         .await
         .unwrap();
@@ -7328,6 +7330,7 @@ async fn per_session_memory_overrides_deliver_only_for_native_claude_and_codex()
                 ephemeral: false,
                 swarm: false,
                 swarm_mode: None,
+                swarm_pdca: None,
             })
             .await
             .unwrap();
@@ -7382,6 +7385,7 @@ async fn per_session_skill_overrides_filter_commands_persist_and_reload_when_idl
             ephemeral: false,
             swarm: false,
             swarm_mode: None,
+            swarm_pdca: None,
         })
         .await
         .unwrap();
