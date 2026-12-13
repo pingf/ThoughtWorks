@@ -11060,6 +11060,15 @@ async fn swarm_pdca_dispatch_verification_feedback_and_exit_in_both_modes() {
             item["state"] = json!("done");
             item["attempt"] = json!(attempt);
             coord(json!({"action":"track","items":[item]})).await.unwrap();
+            if round == 1 {
+                // Even a worker whose report was already accepted can still be editing.
+                mgr.prompt(&worker, text("wait"), false).await.unwrap();
+                wait_for(&mgr, &worker, AgentStatus::Running).await;
+                let busy = coord(execution.clone()).await;
+                mgr.cancel(&worker, None).unwrap();
+                wait_for(&mgr, &worker, AgentStatus::Ready).await;
+                assert!(busy.unwrap_err().message.contains("still working"));
+            }
             coord(execution).await.unwrap();
             assert!(coord(add.clone()).await.is_err());
             let act = json!({"action":"pdca","round":round,"phase":"act","decision":"continue",

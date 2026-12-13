@@ -55,7 +55,7 @@ impl AgentManager {
 const GUIDE: &str = r#"
 PDCA is enabled. Before starting or resuming, read swarm{action:"status"} for the current round, phase, feedback, usage and limits. Only you may advance it. The following sequence takes precedence over the general start and finish rules. Call swarm{action:"pdca", round:N, phase:..., ...} with these top-level fields, once per phase:
 1. phase:"plan", plan: clarify the request, scope, acceptance checks, dependencies and owners first. On later rounds explain what changed in response to the prior feedback.
-2. During Do, use add, track and mentions. Run independent tasks in parallel and dependent tasks in order. Track each outcome this round (reopen reused ids). Review bound reports, accept or cancel with a reason. Wait for pending dispatches to settle. Then submit phase:"do", execution: summarize actual assignments, changes, commits, evidence and cancellations.
+2. During Do, use add, track and mentions. Run independent tasks in parallel and dependent tasks in order. Track each outcome this round (reopen reused ids). Review bound reports, accept or cancel with a reason. Wait for dispatches to settle and every worker to become idle before Check and Act. Then submit phase:"do", execution: summarize actual assignments, changes, commits, evidence and cancellations.
 3. phase:"check", verification: consolidate verification of the integrated result against the plan. Record commands, outcomes, gaps, failures and causes. Complete all tracked work first.
 4. phase:"act", improvement: write a reusable lesson for shared project Memory, conclusion: judge the outcome and remaining risks, decision:"finish" or "continue". For continue include feedback: concrete changes for the next plan. Never include secrets in Memory. If saving fails retry swarm{action:"pdca",round:N,retryMemory:true}.
 A limit overrides continuation. Act closes the swarm or wakes you for the next Plan. End your turn after a continuation. On exit tell the user the outcome, limits reached and unresolved work. Do not close via post_message [done]."#;
@@ -269,6 +269,24 @@ impl AgentManager {
     pub(super) async fn pdca_tool(&self, seat: &AgentTaskSwarm, task: &str, args: Value) -> IdeResult<String> {
         let id = seat.swarm_id.as_str();
         let retry = args["retryMemory"] == true;
+        // Resolve cross-window handles outside the board lock. The roster and live
+        // state are checked together below, without blocking on a task lock.
+        let workers = if seat.is_coordinator() && !retry && args["phase"] != "plan" {
+            let seats = {
+                let runs = self.swarms.runs.lock();
+                let run = runs.get(id).ok_or_else(|| IdeError::not_found("no such swarm"))?;
+                run.swarm.workers().filter_map(|m| Some((m.task.clone()?, m.window.clone()))).collect::<Vec<_>>()
+            };
+            seats
+                .into_iter()
+                .filter_map(|(id, window)| {
+                    let task = self.member_task_handle(&id, window.as_deref())?;
+                    Some((id, task))
+                })
+                .collect::<HashMap<_, _>>()
+        } else {
+            HashMap::new()
+        };
         let (round, reply) = {
             let mut runs = self.swarms.runs.lock();
             let run = runs.get_mut(id).ok_or_else(|| IdeError::not_found("no such swarm"))?;
@@ -300,6 +318,29 @@ impl AgentManager {
                 }
                 if matches!(phase, Phase::Check | Phase::Act) {
                     run.check_finish()?;
+                }
+                if phase != Phase::Plan {
+                    for member in run.swarm.workers() {
+                        let Some(handle) = member.task.as_ref().and_then(|id| workers.get(id)) else {
+                            return Err(IdeError::invalid(format!(
+                                "Cannot verify {} is idle. Check status, reconnect or remove this member.",
+                                member.name
+                            )));
+                        };
+                        if handle.state.try_lock().is_none_or(|s| {
+                            s.busy
+                                || !s.background_tasks.is_empty()
+                                || matches!(
+                                    s.task.status,
+                                    AgentStatus::Starting | AgentStatus::Running | AgentStatus::NeedsInput
+                                )
+                        }) {
+                            return Err(IdeError::invalid(format!(
+                                "{} is still working. Wait until all workers are idle, then retry this phase.",
+                                member.name
+                            )));
+                        }
+                    }
                 }
                 if state.phase == Phase::Finished {
                     updated.state = SwarmState::Done;
@@ -420,11 +461,19 @@ mod tests {
         assert_eq!(manager.swarm(&id).unwrap().swarm.pdca.unwrap().phase, Phase::Plan);
         std::fs::remove_dir(&state_path).unwrap();
         coord(plan).await.unwrap();
+        // A placement started before PDCA was enabled cannot land in this Do.
+        let coordinator = manager.task_snapshot(&task).unwrap();
+        let member = parse_members(&json!({"members":[{"name":"api","brief":"test"}]})).unwrap().remove(0);
+        let stale =
+            manager.add_member(&id, None, &coordinator, &coordinator, None, &mut None, &member).await.unwrap_err();
+        assert!(stale.message.contains("round changed"), "{stale}");
+        assert_eq!(manager.swarm(&id).unwrap().swarm.head, 0);
         set(Some(SwarmMode::Blackboard), None).unwrap();
         manager.swarm_stop(&id).unwrap();
         assert!(coord(json!({"action":"pdca","phase":"do","round":1,"execution":"x"})).await.is_err());
         manager.swarm_resume(&id).unwrap();
         set(None, Some(SwarmPdcaConfig::default())).unwrap();
+        assert!(manager.set_task_swarm(&task, false, None, None).is_err());
         assert!(!coord(json!({"action":"guide"})).await.unwrap().contains("PDCA is enabled"));
         set(None, Some(limits())).unwrap();
         let restored = Swarms::load(manager.swarms.dir.clone());
@@ -432,6 +481,29 @@ mod tests {
         assert_eq!(run.swarm.mode, SwarmMode::Blackboard);
         assert_eq!(run.swarm.enabled_pdca().unwrap().phase, Phase::Do);
         assert_eq!(run.swarm.enabled_pdca().unwrap().rounds[0].plan, "recover me");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn workerless_swarm_can_be_disabled_until_a_report_or_limit_exists() {
+        let tmp = tempfile::tempdir().unwrap();
+        let manager = Arc::new(assignment_manager(tmp.path()));
+        manager.start_swarms();
+        let task = idle_task(&manager).await;
+        let enable = || manager.set_task_swarm(&task, true, None, Some(limits())).unwrap().swarm.unwrap().swarm_id;
+        let empty = enable();
+        manager.set_task_swarm(&task, false, None, None).unwrap();
+        assert!(!manager.has_swarm(&empty));
+        let interrupted = enable();
+        {
+            let mut runs = manager.swarms.runs.lock();
+            let run = runs.get_mut(&interrupted).unwrap();
+            run.swarm.pdca.as_mut().unwrap().add_usage(1, 10_000_000, false);
+        }
+        assert!(manager.set_task_swarm(&task, false, None, None).is_err());
+        let restored = Swarms::load(manager.swarms.dir.clone());
+        let run = restored.runs.lock().remove(&interrupted).unwrap();
+        assert_eq!(run.swarm.state, SwarmState::Done);
+        assert_eq!(run.swarm.pdca.unwrap().rounds[0].exit_reason, Some(SwarmPdcaExit::MaxTokens));
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

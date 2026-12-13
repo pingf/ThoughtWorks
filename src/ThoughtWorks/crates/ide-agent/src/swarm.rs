@@ -1747,12 +1747,22 @@ impl AgentManager {
             return Ok(out);
         }
 
-        // Disable Swarm mode (only allowed before any worker members have been added).
+        // Turning off the whole swarm deletes the board. Keep even a workerless PDCA report.
         let Some(seat) = existing_seat else {
             return Ok(task.state.lock().snapshot());
         };
+        self.observe_pdca(&seat.swarm_id);
         {
             let mut runs = self.swarms.runs.lock();
+            if let Some(run) = runs.get(&seat.swarm_id)
+                && run
+                    .swarm
+                    .pdca
+                    .as_ref()
+                    .is_some_and(|p| p.rounds.iter().any(|r| !r.plan.is_empty() || r.exit_reason.is_some()))
+            {
+                return Err(IdeError::invalid("This swarm has PDCA reports. Stop the swarm to preserve its history."));
+            }
             if let Some(run) = runs.get(&seat.swarm_id)
                 && run.swarm.members.iter().any(|m| m.name != COORDINATOR)
             {
@@ -1994,7 +2004,7 @@ impl AgentManager {
         members: Vec<NewMember>,
         mut title: Option<String>,
     ) -> IdeResult<Vec<(String, Option<String>)>> {
-        let (coordinator_id, adder_task, adder_window) = {
+        let (coordinator_id, adder_task, adder_window, round) = {
             let runs = self.swarms.runs.lock();
             let run = runs.get(id).ok_or_else(|| IdeError::not_found(format!("no swarm {id}")))?;
             let adder_member = run.swarm.member(adder);
@@ -2002,6 +2012,7 @@ impl AgentManager {
                 run.swarm.coordinator.clone(),
                 adder_member.and_then(|m| m.task.clone()),
                 adder_member.and_then(|m| m.window.clone()),
+                run.swarm.enabled_pdca().map(|s| s.round),
             )
         };
         let coordinator = self.task(&coordinator_id)?.state.lock().task.clone();
@@ -2020,7 +2031,7 @@ impl AgentManager {
         let mut placed = Vec::new();
         for mut m in members {
             m.window = m.window.or_else(|| adder_window.clone());
-            match self.add_member(id, &coordinator, &adder_task, parent.as_deref(), &mut title, &m).await {
+            match self.add_member(id, round, &coordinator, &adder_task, parent.as_deref(), &mut title, &m).await {
                 Ok(at) => placed.push((m.name.clone(), at)),
                 Err(e) => failures.push(format!("{}: {}", m.name, e.message)),
             }
@@ -2103,9 +2114,11 @@ impl AgentManager {
 
     /// Adds member `m` to the roster with its brief on the board, and starts it where it fits
     /// now, or leaves it waiting for a free place. Returns where it went (`None`: waiting).
+    #[allow(clippy::too_many_arguments)]
     async fn add_member(
         &self,
         id: &str,
+        round: Option<u32>,
         coordinator: &AgentTask,
         adder: &AgentTask,
         parent: Option<&str>,
@@ -2129,6 +2142,9 @@ impl AgentManager {
             let mut runs = self.swarms.runs.lock();
             let run = runs.get_mut(id).ok_or_else(|| IdeError::not_found(format!("no swarm {id}")))?;
             run.swarm.pdca_dispatch()?;
+            if run.swarm.enabled_pdca().map(|s| s.round) != round {
+                return Err(IdeError::invalid("PDCA round changed during placement. Check status and replan."));
+            }
             // Checked again: another add may have taken the name or the last place while this one
             // looked for a machine.
             if run.swarm.state == SwarmState::Stopped {
@@ -2625,7 +2641,9 @@ impl AgentManager {
                 Err(why) => {
                     let mut runs = self.swarms.runs.lock();
                     if let Some(run) = runs.get_mut(id)
-                        && run.swarm.member(&member.name).is_some_and(|m| m.queued && !m.removed && m.task.is_none())
+                        && run.swarm.member(&member.name).is_some_and(|m| {
+                            m.queued && !m.removed && m.task.is_none() && m.brief_seq == member.brief_seq
+                        })
                     {
                         self.drop_unstarted(run, &member.name, member.boss(), &format!(": {why}"));
                     }
@@ -2652,7 +2670,13 @@ impl AgentManager {
                 if run.swarm.pdca_dispatch().is_err() {
                     return;
                 }
-                let Some(m) = run.swarm.member_mut(&member.name).filter(|m| m.queued && !m.removed) else { continue };
+                let Some(m) = run
+                    .swarm
+                    .member_mut(&member.name)
+                    .filter(|m| m.queued && !m.removed && m.brief_seq == member.brief_seq)
+                else {
+                    continue;
+                };
                 m.queued = false;
             }
             if let Err(e) = self.start_member(id, &coordinator, &adder, &member.name, slots[slot].machine.clone()).await
