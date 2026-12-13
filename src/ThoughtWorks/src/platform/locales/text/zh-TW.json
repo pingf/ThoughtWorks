@@ -9077,7 +9077,6 @@
   "You are about to commit {count} large files into the repository with the total size of {size} MB. It is not recommended to store large files in a Git repository. Consider using Git LFS.": "即將向存放庫提交 {count} 個大檔案，總大小 {size} MB。不建議在 Git 存放庫中儲存大檔案，請考慮使用 Git LFS。",
   "You are not authorized to merge request into this branch": "你無權將請求合併到此分支",
   "You can also drop a folder onto this window.": "也可以將資料夾拖放到此視窗。",
-  "You can close this tab.": "你可以關閉此分頁。",
   "You can now {delete} {branch}.": "您現在可以{delete} {branch}。",
   "You changed them yourself, accept them by hand: {skippedNames}.": "這些檔案你自己也改過，請手動接受：{skippedNames}。",
   "You need to specify username and email for Git": "需要為 Git 指定使用者名稱和電子郵件",

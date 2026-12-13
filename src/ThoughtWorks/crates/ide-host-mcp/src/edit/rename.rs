@@ -12,8 +12,8 @@
 
 use super::normalize_newlines;
 use crate::tool::{Call, Output, Param, ParamType, Tool};
-use ide_host::ops::search::SearchEvent;
 use ide_core::{DocId, FileEdit, IdeError, IdeResult, Pos, Range, TextEdit, WorkspaceEdit};
+use ide_host::ops::search::SearchEvent;
 use ide_lsp::types::GotoKind;
 use ide_search::{SearchContext, SearchQuery, SearchScope};
 use parking_lot::Mutex;
@@ -441,7 +441,9 @@ impl File<'_> {
     /// Where the symbol at `pos` is defined; `None` without an answer.
     async fn definition(&self, pos: Pos) -> Option<(PathBuf, Pos)> {
         let host = self.call.host();
-        let found = ide_host::ops::lsp::lsp_goto(&host, self.call.window(), self.doc, pos, GotoKind::Definition).await;
+        let found =
+            ide_host::ops::lsp::lsp_goto(&host, self.call.window(), self.doc, pos, GotoKind::Definition, Some(true))
+                .await;
         let loc = found.ok()?.into_iter().find(|l| l.uri.is_none())?;
         Some((PathBuf::from(&*loc.path), loc.range.start))
     }
@@ -502,7 +504,9 @@ impl File<'_> {
     /// Positions of `name` as an identifier (outside comments and strings when a grammar knows them).
     async fn identifiers(&self, name: &str) -> Vec<Pos> {
         let host = self.call.host();
-        match ide_host::ops::syntax::syntax_identifiers(&host, self.call.window(), self.doc, name.to_owned(), None).await {
+        match ide_host::ops::syntax::syntax_identifiers(&host, self.call.window(), self.doc, name.to_owned(), None)
+            .await
+        {
             Ok(found) if !found.is_empty() => found.into_iter().map(|o| o.range.start).collect(),
             _ => word_positions(self.text, name),
         }

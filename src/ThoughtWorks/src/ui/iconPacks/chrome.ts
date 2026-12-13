@@ -7,6 +7,7 @@ export default import.meta.glob<string>(
     "../expui/status/**/*.svg",
     "../expui/ide/**/*.svg",
     "../expui/meetNewUi/**/*.svg",
+    "../expui/windows/**/*.svg",
   ],
   { query: "?raw", import: "default", eager: true },
 );

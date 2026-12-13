@@ -103,7 +103,7 @@ import { useNow } from "./shared";
 import { useSwarmMentions } from "../swarmMentions";
 import { SwarmModeSelect, SwarmToggle } from "../SwarmToggle";
 import { setTaskSwarm, swarmDefaultModeOf, swarmModeOf, useSwarm, type SwarmMode } from "../swarm";
-import { PlanEntry, WorkingSubagents } from "./toolEntries";
+import { PlanList, WorkingSubagents } from "./toolEntries";
 
 const STOP_PENDING_MAX_MS = 10_000;
 /** Ignore stray clicks on the button that replaces Stop right after cancellation lands. */
@@ -414,7 +414,7 @@ function ActivityBar({
       )}
       {openDrawer === "plan" && plan && (
         <div className={styles.activityDrawer}>
-          <PlanEntry items={plan.items} />
+          <PlanList items={plan.items} />
         </div>
       )}
       {openDrawer === "edits" && changes && changes.length > 0 && (
@@ -452,7 +452,12 @@ function ActivityBar({
                   <IconButton
                     size="small"
                     icon="revert"
-                    title="Rollback Changes"
+                    title={
+                      task.expiredCheckpoints?.baseline
+                        ? "File rollback is unavailable because this checkpoint expired."
+                        : "Rollback Changes"
+                    }
+                    disabled={task.expiredCheckpoints?.baseline}
                     onClick={() => void rollbackTaskFile(task, c.relPath)}
                   />
                 </span>
@@ -1004,6 +1009,7 @@ export function SessionComposer({
             {coordinates && (
               <DispatchableAgentsPicker
                 policy={task.dispatchPolicy}
+                rememberFor={task.provider}
                 disabled={task.status === "archived"}
                 onChange={(next) =>
                   void setTaskDispatchPolicy(task.id, next).catch((e: unknown) =>

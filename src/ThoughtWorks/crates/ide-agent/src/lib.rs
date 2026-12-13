@@ -13,6 +13,7 @@ mod attribution;
 pub mod automation;
 pub mod browser_pro;
 mod catalogs;
+mod checkpoint_retention;
 mod cli_update;
 mod client;
 mod config;
@@ -125,8 +126,8 @@ pub(crate) use shared::{
     MAX_NETWORK_RESUMES_PER_TURN, McpNonceOwner, McpSessionNonceGuard, NETWORK_PROBE_INITIAL_MS, NETWORK_PROBE_MAX_MS,
     PERSIST_DELAY, PERSIST_MESSAGES, PROBE_TIMEOUT, ProvidersFlight, RECORDED_SESSION_AGENTS, REPLAY_GRACE,
     RETRY_UPDATE, ReadFlights, SESSION_LIST_PAGES, SESSION_LIST_TIMEOUT, SESSION_STATE, STDERR_LINES, Shared,
-    TURN_GRACE, TaskRegistry, WARMUP_DELAY,
-    WARMUP_MAX_DELAY, WARMUP_WINDOW, WARNING_NOTIFICATION, app_state_dir, copilot_auth_status_for, model_state,
+    TURN_GRACE, TaskRegistry, WARMUP_DELAY, WARMUP_MAX_DELAY, WARMUP_WINDOW, WARNING_NOTIFICATION, app_state_dir,
+    copilot_auth_status_for, model_state,
 };
 #[allow(unused_imports)]
 pub(crate) use storage::*;

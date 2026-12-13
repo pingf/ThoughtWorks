@@ -110,6 +110,14 @@ function dedupeDualFormatPlugin(): Plugin {
 export default defineConfig(() => ({
   // Relative asset URLs keep both desktop bundles and reverse-proxied web deployments subpath-agnostic.
   base: "./",
+  // WebKit needs the phone viewport before it paints the splash or measures the safe areas.
+  define: {
+    "import.meta.env.VITE_VIEWPORT": JSON.stringify(
+      process.env.VITE_OPENIDEA_PHONE
+        ? "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+        : "width=device-width, initial-scale=1.0",
+    ),
+  },
   plugins: [dedupeDualFormatPlugin(), dishuiThemesPlugin(), react(), mdxGuestBundlePlugin()],
   resolve: {
     // dishui is linked from references_can_update/dishui: its own node_modules must not

@@ -274,14 +274,10 @@ pub fn thought_agent_memory_save(
     let cwd = host.project(window).map(|p| p.root.clone()).unwrap_or_else(|_| host.data_dir.clone());
     let store = ide_store::memory_store(&host.data_dir);
     let resolved_origin = origin.unwrap_or(ide_agent::MemoryOrigin::Manual);
-    let resolved_author = author
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .unwrap_or(match resolved_origin {
-            ide_agent::MemoryOrigin::Manual => "user",
-            ide_agent::MemoryOrigin::Auto => "thought-agent",
-        });
+    let resolved_author = author.as_deref().map(str::trim).filter(|s| !s.is_empty()).unwrap_or(match resolved_origin {
+        ide_agent::MemoryOrigin::Manual => "user",
+        ide_agent::MemoryOrigin::Auto => "thought-agent",
+    });
     let saved = ide_agent::memory::save_tiered_with_store(
         store,
         &cwd,
@@ -493,11 +489,7 @@ pub fn agent_workflow_rerun_node(
 ) -> IdeResult<WorkflowGraph> {
     host.require_trust(window)?;
     let dispatcher = host.agent_dispatcher.clone();
-    let msg = feedback
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .unwrap_or("Re-run requested by user");
+    let msg = feedback.as_deref().map(str::trim).filter(|s| !s.is_empty()).unwrap_or("Re-run requested by user");
     dispatcher.workflows().submit_feedback(
         dispatcher.clone(),
         &graph_id,
@@ -1489,6 +1481,15 @@ pub fn agent_rename(host: &Host, window: &str, task: String, title: String) -> I
     }
 }
 
+/// Renames every attempt and judge in comparison batch `batch_id`. A blank title restores the
+/// batch's original automatic title.
+#[command(trust = trusted)]
+pub async fn agent_rename_batch(host: &Host, window: &str, batch_id: String, title: String) -> IdeResult<()> {
+    host.require_trust(window)?;
+    let agents = host.project(window)?.agents.clone();
+    host.blocking(move || agents.rename_batch(&batch_id, &title)).await
+}
+
 /// `delete_session`: also move the agent CLI's own record of the session to the trash.
 #[command(trust = trusted)]
 pub async fn agent_delete(
@@ -1958,11 +1959,7 @@ fn classify_access_tool_group(name: &str, plugin_id: Option<&str>) -> &'static s
     }
     if matches!(
         name,
-        "get_current_file"
-            | "get_all_open_file_paths"
-            | "open_file_in_editor"
-            | "reformat_file"
-            | "optimize_imports"
+        "get_current_file" | "get_all_open_file_paths" | "open_file_in_editor" | "reformat_file" | "optimize_imports"
     ) {
         return "editors";
     }
@@ -2021,9 +2018,8 @@ pub async fn agent_access_inventory(
     env: Option<std::collections::BTreeMap<String, String>>,
 ) -> IdeResult<AgentAccessInventory> {
     let project = host.project(window).ok().filter(|p| !p.light);
-    let provider_record = project
-        .as_ref()
-        .and_then(|p| p.agents.providers().into_iter().find(|item| item.id == provider_id));
+    let provider_record =
+        project.as_ref().and_then(|p| p.agents.providers().into_iter().find(|item| item.id == provider_id));
     let effective_driver = driver
         .filter(|d| !d.trim().is_empty())
         .or_else(|| provider_record.as_ref().map(|p| p.driver.clone()))
@@ -2040,8 +2036,8 @@ pub async fn agent_access_inventory(
     let disabled_mcps = ide_agent::parse_disabled_list(&effective_env, ide_agent::AGENT_DISABLED_MCPS_ENV);
     let disabled_skills = ide_agent::parse_disabled_list(&effective_env, ide_agent::AGENT_DISABLED_SKILLS_ENV);
 
-    let nova_external = effective_driver == "nova"
-        && effective_env.iter().any(|(k, v)| k == "NOVA_BASE_URL" && !v.trim().is_empty());
+    let nova_external =
+        effective_driver == "nova" && effective_env.iter().any(|(k, v)| k == "NOVA_BASE_URL" && !v.trim().is_empty());
     let supports_builtin_mcp_only = effective_driver == "nova" && !nova_external;
     let (supports_mcp, supports_http_sse) = match effective_driver.as_str() {
         "claude" | "copilot" | "cursor" | "antigravity" | "acp" => (true, true),
@@ -2049,10 +2045,8 @@ pub async fn agent_access_inventory(
         "nova" | "thought-agent" => (false, false),
         _ => (true, true),
     };
-    let supports_skills = matches!(
-        effective_driver.as_str(),
-        "claude" | "codex" | "copilot" | "thought-agent" | "nova"
-    );
+    let supports_skills =
+        matches!(effective_driver.as_str(), "claude" | "codex" | "copilot" | "thought-agent" | "nova");
     let builtin_mcp_enabled = host.global_settings.effective().mcp_server.enabled;
     let trusted = project.as_ref().is_none_or(|p| p.is_trusted());
     let root = project.as_ref().map(|p| p.root.clone()).unwrap_or_default();
@@ -2077,10 +2071,8 @@ pub async fn agent_access_inventory(
     }
 
     // Live ThoughtWorks built-in IDE MCP tools (matching `crate::mcp::Registry::tools`).
-    let mut ide_mcp_tools: Vec<ide_mcp::Tool> = crate::mcp::builtin_tool_metadata()
-        .into_iter()
-        .filter(|t| trusted || t.read_only)
-        .collect();
+    let mut ide_mcp_tools: Vec<ide_mcp::Tool> =
+        crate::mcp::builtin_tool_metadata().into_iter().filter(|t| trusted || t.read_only).collect();
     for (_, _, tool) in &plugin_mcp_entries {
         ide_mcp_tools.push(tool.clone());
     }
@@ -2657,11 +2649,7 @@ pub fn agent_set_mcp_overrides(
 
 /// Checks authentication, subscription tier, auth methods, and live quota for a native agent provider.
 #[command(trust = always)]
-pub async fn agent_auth_status(
-    host: &Host,
-    window: &str,
-    provider: String,
-) -> IdeResult<ide_agent::AgentAuthStatus> {
+pub async fn agent_auth_status(host: &Host, window: &str, provider: String) -> IdeResult<ide_agent::AgentAuthStatus> {
     let agents = host.project(window)?.agents.clone();
     agents.auth_status(&provider).await
 }
@@ -4080,17 +4068,29 @@ mod tests {
         );
 
         // Legacy saved values reach the session; edits use the authoritative database layer.
-        settings.set(ide_workspace::settings::SettingsScope::Global, "agents.mcpServers", serde_json::json!({
-            "keyed": { "command": "k", "env": { "TOKEN": "" } }
-        })).unwrap();
+        settings
+            .set(
+                ide_workspace::settings::SettingsScope::Global,
+                "agents.mcpServers",
+                serde_json::json!({
+                    "keyed": { "command": "k", "env": { "TOKEN": "" } }
+                }),
+            )
+            .unwrap();
         secrets.set("mcp/user/keyed/env/TOKEN", "saved-user").unwrap();
         settings.reload();
         let keyed = session_mcp_servers(&settings, &approvals, &secrets, &root);
         let keyed = keyed.iter().find(|s| s.name == "keyed").unwrap();
         assert_eq!(keyed.env[0].value, "saved-user");
-        settings.set(ide_workspace::settings::SettingsScope::Global, "agents.mcpServers", serde_json::json!({
-            "shared": { "command": "user-cmd" }
-        })).unwrap();
+        settings
+            .set(
+                ide_workspace::settings::SettingsScope::Global,
+                "agents.mcpServers",
+                serde_json::json!({
+                    "shared": { "command": "user-cmd" }
+                }),
+            )
+            .unwrap();
 
         let extra = settings.layer(ide_workspace::settings::SettingsScope::Project).agents.mcp_servers["extra"].clone();
         approvals.approve(&root, "extra", &extra).unwrap();
@@ -4416,6 +4416,7 @@ ide_command::domain!(
     agent_registry_list,
     agent_registry_remove,
     agent_rename,
+    agent_rename_batch,
     agent_respond,
     agent_resume_all_interrupted,
     agent_resume_task,

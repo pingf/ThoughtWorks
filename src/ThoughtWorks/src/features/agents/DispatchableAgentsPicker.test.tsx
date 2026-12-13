@@ -2,7 +2,9 @@ import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { AgentConfigOption, ThoughtDispatchPolicy } from "@/bindings";
+import { persistentState } from "@/platform/persistentState";
 import { DispatchableAgentsPicker } from "./DispatchableAgentsPicker";
+import { DISPATCH_POLICY_MEMORY_KEY, loadRememberedDispatchPolicy } from "./dispatchPolicyMemory";
 import { useAgents } from "./store";
 
 const CLAUDE_MODELS: AgentConfigOption = {
@@ -40,16 +42,27 @@ const PROVIDERS = [
 function Harness({
   initial,
   onRefreshModels,
+  rememberFor,
+  restore,
+  onPolicyChange,
 }: {
   initial?: ThoughtDispatchPolicy | null;
   onRefreshModels?: (providerId: string, force: boolean) => void;
+  rememberFor?: string;
+  restore?: boolean;
+  onPolicyChange?: (next: ThoughtDispatchPolicy) => void;
 }) {
   const [policy, setPolicy] = useState<ThoughtDispatchPolicy | null>(initial ?? null);
   return (
     <div>
       <DispatchableAgentsPicker
         policy={policy}
-        onChange={setPolicy}
+        onChange={(next) => {
+          onPolicyChange?.(next);
+          setPolicy(next);
+        }}
+        rememberFor={rememberFor}
+        restore={restore}
         providers={PROVIDERS}
         onRefreshModels={onRefreshModels}
       />
@@ -61,6 +74,82 @@ function Harness({
 describe("DispatchableAgentsPicker", () => {
   beforeEach(() => {
     useAgents.setState({ modelCatalogs: new Map(), modelRequests: new Set() });
+    persistentState.removeItem(DISPATCH_POLICY_MEMORY_KEY);
+  });
+
+  const readPolicy = () =>
+    JSON.parse(screen.getByTestId("policy-json").textContent ?? "null") as ThoughtDispatchPolicy | null;
+
+  it("remembers the allowed agents per coordinator and restores them for the next task", () => {
+    const first = render(<Harness rememberFor="thought-agent" restore />);
+    fireEvent.click(screen.getByTestId("dispatchable-agents-trigger"));
+    fireEvent.click(screen.getByLabelText("Allow dispatching Codex"));
+    expect(loadRememberedDispatchPolicy("thought-agent")?.agents?.find((a) => a.providerId === "codex")?.enabled).toBe(
+      false,
+    );
+    expect(loadRememberedDispatchPolicy("claude")).toBeNull();
+    first.unmount();
+
+    // A fresh picker with no policy (the next New Task) restores the remembered selection.
+    render(<Harness rememberFor="thought-agent" restore />);
+    expect(readPolicy()?.agents?.find((a) => a.providerId === "codex")?.enabled).toBe(false);
+    expect(screen.getByTestId("dispatchable-agents-trigger").textContent).toContain("1/2");
+  });
+
+  it("keeps each coordinator's own list when switching coordinators", () => {
+    const view = render(<Harness rememberFor="thought-agent" restore />);
+    fireEvent.click(screen.getByTestId("dispatchable-agents-trigger"));
+    fireEvent.click(screen.getByLabelText("Allow dispatching Codex"));
+
+    // Switching to a coordinator with nothing stored falls back to the default (all installed).
+    view.rerender(<Harness rememberFor="hermes" restore />);
+    expect(readPolicy()?.agents ?? []).toEqual([]);
+    expect(screen.getByTestId("dispatchable-agents-trigger").textContent).toContain("2");
+
+    view.rerender(<Harness rememberFor="thought-agent" restore />);
+    expect(readPolicy()?.agents?.find((a) => a.providerId === "codex")?.enabled).toBe(false);
+  });
+
+  it("never restores into an existing task's picker, but still saves its edits", () => {
+    const stored = {
+      "thought-agent": {
+        agents: [{ providerId: "codex", enabled: false, model: null, isolation: null, roleHint: null, returnContract: null }],
+        defaultReturnContract: null,
+        requirePlanApproval: false,
+      },
+    };
+    persistentState.setItem(DISPATCH_POLICY_MEMORY_KEY, JSON.stringify(stored));
+    const onPolicyChange = vi.fn();
+    const view = render(<Harness rememberFor="thought-agent" onPolicyChange={onPolicyChange} />);
+    view.rerender(<Harness rememberFor="claude" onPolicyChange={onPolicyChange} />);
+    expect(onPolicyChange).not.toHaveBeenCalled();
+    expect(readPolicy()).toBeNull();
+
+    fireEvent.click(screen.getByTestId("dispatchable-agents-trigger"));
+    fireEvent.click(screen.getByLabelText("Approve plan dataflow graph before execution"));
+    expect(onPolicyChange).toHaveBeenCalledTimes(1);
+    expect(loadRememberedDispatchPolicy("claude")?.requirePlanApproval).toBe(true);
+  });
+
+  it("does not override a policy the task already has, and Reset forgets the stored list", () => {
+    persistentState.setItem(
+      DISPATCH_POLICY_MEMORY_KEY,
+      JSON.stringify({
+        "thought-agent": {
+          agents: [{ providerId: "codex", enabled: false, model: null, isolation: null, roleHint: null, returnContract: null }],
+          defaultReturnContract: null,
+          requirePlanApproval: false,
+        },
+      }),
+    );
+    const own: ThoughtDispatchPolicy = { agents: [], defaultReturnContract: null, requirePlanApproval: true };
+    render(<Harness rememberFor="thought-agent" restore initial={own} />);
+    expect(readPolicy()).toEqual(own);
+
+    fireEvent.click(screen.getByTestId("dispatchable-agents-trigger"));
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    expect(loadRememberedDispatchPolicy("thought-agent")).toBeNull();
+    expect(persistentState.getItem(DISPATCH_POLICY_MEMORY_KEY)).toBeNull();
   });
 
   it("lists dispatchable worker agents (excluding thought-agent) and updates policy & return contract", () => {

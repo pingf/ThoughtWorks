@@ -638,6 +638,8 @@ export function HomeEditor({ docked = false, input }: { docked?: boolean; input?
               {swarmOn && (
                 <DispatchableAgentsPicker
                   policy={draft.dispatchPolicy}
+                  rememberFor={provider?.id}
+                  restore
                   onChange={setDraftDispatchPolicy}
                 />
               )}

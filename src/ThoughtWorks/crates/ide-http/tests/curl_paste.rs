@@ -58,7 +58,7 @@ async fn receive(listener: &TcpListener) -> Received {
             .filter(|h| {
                 !["host:", "content-length:", "accept: */*", "user-agent: curl/"].iter().any(|p| h.starts_with(p))
             })
-            .filter(|h| !h.starts_with("accept-encoding:") && !h.starts_with("user-agent: OpenIDEA"))
+            .filter(|h| !h.starts_with("accept-encoding:") && !h.starts_with("user-agent: ThoughtWorks"))
             .collect();
         headers.sort();
         return Received { request_line: request_line.to_owned(), headers, body: unify(body) };
@@ -86,7 +86,8 @@ async fn sent_by_the_client(dir: &Path, text: &str, listener: &TcpListener) -> O
     let file = dir.join("requests.http");
     let cancel = CancellationToken::new();
     let input = RunInput { text, index: 0, file: Some(&file), root: Some(dir), env: None };
-    let both = async { tokio::join!(ide_http::run(input, &cancel), receive(listener)).1 };
+    let globals = Default::default();
+    let both = async { tokio::join!(ide_http::run(input, &globals, &cancel), receive(listener)).1 };
     tokio::time::timeout(Duration::from_secs(5), both).await.ok()
 }
 

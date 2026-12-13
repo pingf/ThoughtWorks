@@ -20,6 +20,7 @@ import { formatMessage, useTx } from "@/platform/i18n";
 import { useProject } from "@/platform/project";
 import { T } from "@/ui";
 import { configPickerOptions } from "./ConfigPickers";
+import { isDispatchPolicyEmpty, loadRememberedDispatchPolicy, rememberDispatchPolicy } from "./dispatchPolicyMemory";
 import { THOUGHT_AGENT_PROVIDER, providerIcon } from "./model";
 import { refreshModelsForProvider, useAgents } from "./store";
 import styles from "./DispatchableAgentsPicker.module.css";
@@ -30,6 +31,13 @@ export interface DispatchableAgentsPickerProps {
   policy: ThoughtDispatchPolicy | null | undefined;
   onChange: (next: ThoughtDispatchPolicy) => void;
   disabled?: boolean;
+  /** Coordinator agent (provider id) whose choices are remembered: every edit is saved for it. */
+  rememberFor?: string;
+  /**
+   * Also restore `rememberFor`'s saved policy on mount or coordinator change, when the policy is empty
+   * or still the previous coordinator's. Only for the New Task draft: an existing task's policy is its own.
+   */
+  restore?: boolean;
   /** Optional providers override for isolated unit tests. */
   providers?: readonly (Pick<AgentProvider, "id" | "name" | "installed"> & {
     config?: readonly AgentConfigOption[];
@@ -37,6 +45,20 @@ export interface DispatchableAgentsPickerProps {
   /** Optional model refresh override for isolated unit tests. */
   onRefreshModels?: (providerId: string, force: boolean) => void | Promise<void>;
 }
+
+const EMPTY_POLICY: ThoughtDispatchPolicy = { agents: [], defaultReturnContract: null, requirePlanApproval: false };
+
+/** JSON with object keys sorted, so equal policies compare equal whatever their key order. */
+function stableJson(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)))
+      : v,
+  );
+}
+
+const samePolicy = (a: ThoughtDispatchPolicy | null | undefined, b: ThoughtDispatchPolicy | null | undefined) =>
+  stableJson(a ?? null) === stableJson(b ?? null);
 
 const EMPTY_CONTRACT: AgentReturnContract = {
   format: "freeform",
@@ -80,8 +102,10 @@ function normalizePolicy(
 
 export function DispatchableAgentsPicker({
   policy,
-  onChange,
+  onChange: onChangeProp,
   disabled = false,
+  rememberFor,
+  restore = false,
   providers: providersProp,
   onRefreshModels,
 }: DispatchableAgentsPickerProps) {
@@ -95,6 +119,26 @@ export function DispatchableAgentsPicker({
   const [expandedAgentId, setExpandedAgentId] = useState<string | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const autoFetchedRef = useRef(new Set<string>());
+  const restoredForRef = useRef<string | undefined>(undefined);
+
+  const onChange = (next: ThoughtDispatchPolicy) => {
+    if (rememberFor) rememberDispatchPolicy(rememberFor, next);
+    onChangeProp(next);
+  };
+
+  useEffect(() => {
+    if (!restore || !rememberFor || disabled) return;
+    const previous = restoredForRef.current;
+    if (previous === rememberFor) return;
+    restoredForRef.current = rememberFor;
+    const remembered = loadRememberedDispatchPolicy(rememberFor);
+    // A policy still carrying the previous coordinator's choices follows the newly selected one.
+    const carried = previous !== undefined && samePolicy(policy, loadRememberedDispatchPolicy(previous));
+    if (!isDispatchPolicyEmpty(policy) && !carried) return;
+    const next = remembered ?? EMPTY_POLICY;
+    if (!samePolicy(policy ?? EMPTY_POLICY, next)) onChangeProp(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restore, rememberFor, disabled]);
 
   const candidates = useMemo(() => {
     return allProviders
@@ -225,7 +269,7 @@ export function DispatchableAgentsPicker({
   };
 
   const handleReset = () => {
-    onChange({ agents: [], defaultReturnContract: null, requirePlanApproval: false });
+    onChange(EMPTY_POLICY);
   };
 
   const formatOptions: Array<{ value: ReturnFormat; label: string }> = [

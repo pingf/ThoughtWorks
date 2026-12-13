@@ -32,9 +32,10 @@ and [package provenance](crates/ide-core/resources/conpty/README.md).
 
 ## Project Lombok
 
-`java/lombok/lombok-1.18.48-thoughtworks.3.jar` contains Project Lombok v1.18.48 with the Equinox
+`java/lombok/lombok-1.18.48-thoughtworks.4.jar` contains Project Lombok v1.18.48 with the Equinox
 classloader fix from [projectlombok/lombok#4059](https://github.com/projectlombok/lombok/pull/4059),
-the [compact record constructor builder fix](java/lombok/patches/builder-compact-constructor.patch)
+the [compact record constructor builder fix](java/lombok/patches/builder-compact-constructor.patch),
+the [`@SneakyThrows` interface method fix](java/lombok/patches/sneaky-throws-interface-method.patch)
 and the ECJ constructor-call fix from [projectlombok/lombok#4089](https://github.com/projectlombok/lombok/pull/4089).
 Copyright (C) 2009-2021 The Project Lombok Authors. MIT license and bundled component
 notices are retained in [java/lombok/LICENSE](java/lombok/LICENSE) and inside the jar.
@@ -560,33 +561,33 @@ the missing Unicode, t-digest and extension notices were subsequently verified a
 `deny.toml` checks the declared bundled licence expression, not individual C++ source files.
 Where a component offers a choice, the permissive licence listed here is selected.
 
-| Component | Licence | Copyright |
-| --- | --- | --- |
-| brotli | MIT | Google Inc. |
-| concurrentqueue | BSD-2-Clause; semaphore under Zlib | Cameron Desrochers; Jeff Preshing |
-| fast_float | MIT | Daniel Lemire, João Paulo Magalhaes and contributors |
-| fastpforlib | Apache-2.0 | Daniel Lemire |
-| fmt | MIT | Victor Zverovich |
-| fsst | MIT | CWI, TU Munich, FSU Jena |
-| httplib (cpp-httplib) | MIT | Yuji Hirose |
-| hyperloglog (from Redis) | BSD-3-Clause | Salvatore Sanfilippo, Oran Agra, Redis Labs, Inc. |
-| jaro_winkler | MIT | Max Bachmann |
-| lz4 | BSD-2-Clause | Yann Collet |
-| mbedtls | Apache-2.0 (of Apache-2.0 OR GPL-2.0-or-later) | The Mbed TLS Contributors |
-| miniz | MIT and Unlicense | Rich Geldreich, Tenacious Software LLC, RAD Game Tools, Valve Software |
-| parquet (Thrift-generated `parquet_types`) | Apache-2.0 | The Apache Software Foundation |
-| pcg | MIT (of Apache-2.0 OR MIT) | Melissa O'Neill and PCG Project contributors |
-| pdqsort | Zlib | Orson Peters |
-| re2 | BSD-3-Clause; UTF routines under Lucent's permissive notice below | The RE2 Authors; Lucent Technologies (Rob Pike and Ken Thompson) |
-| ska_sort | BSL-1.0 | Malte Skarupke |
-| skiplist | MIT | Paul Ross |
-| snappy | BSD-3-Clause | Google Inc. |
-| tdigest | Apache-2.0 | Derrick R. Burns (C++ derivative), Ted Dunning and Adrien Grand (Java original); pinned NOTICES reproduced below |
-| thrift | Apache-2.0 | The Apache Software Foundation |
-| utf8proc | MIT; Unicode data under Unicode-DFS-2015 | Steven G. Johnson, Jiahao Chen, Peter Colberg, Tony Kelman, Scott P. Jones, Jonas Fonseca and contributors; Public Software Group e. V.; Unicode, Inc. |
-| vergesort | MIT; bundled pdqsort header under Zlib | Morwenn; Orson Peters |
-| yyjson | MIT | YaoYuan |
-| zstd | BSD-3-Clause (selected over GPL-2.0); divsufsort under MIT | Meta Platforms, Inc. and affiliates; Yann Collet, Facebook, Inc.; Tino Reichardt; Yuta Mori |
+| Component                                  | Licence                                                           | Copyright                                                                                                                                              |
+| ------------------------------------------ | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| brotli                                     | MIT                                                               | Google Inc.                                                                                                                                            |
+| concurrentqueue                            | BSD-2-Clause; semaphore under Zlib                                | Cameron Desrochers; Jeff Preshing                                                                                                                      |
+| fast_float                                 | MIT                                                               | Daniel Lemire, João Paulo Magalhaes and contributors                                                                                                   |
+| fastpforlib                                | Apache-2.0                                                        | Daniel Lemire                                                                                                                                          |
+| fmt                                        | MIT                                                               | Victor Zverovich                                                                                                                                       |
+| fsst                                       | MIT                                                               | CWI, TU Munich, FSU Jena                                                                                                                               |
+| httplib (cpp-httplib)                      | MIT                                                               | Yuji Hirose                                                                                                                                            |
+| hyperloglog (from Redis)                   | BSD-3-Clause                                                      | Salvatore Sanfilippo, Oran Agra, Redis Labs, Inc.                                                                                                      |
+| jaro_winkler                               | MIT                                                               | Max Bachmann                                                                                                                                           |
+| lz4                                        | BSD-2-Clause                                                      | Yann Collet                                                                                                                                            |
+| mbedtls                                    | Apache-2.0 (of Apache-2.0 OR GPL-2.0-or-later)                    | The Mbed TLS Contributors                                                                                                                              |
+| miniz                                      | MIT and Unlicense                                                 | Rich Geldreich, Tenacious Software LLC, RAD Game Tools, Valve Software                                                                                 |
+| parquet (Thrift-generated `parquet_types`) | Apache-2.0                                                        | The Apache Software Foundation                                                                                                                         |
+| pcg                                        | MIT (of Apache-2.0 OR MIT)                                        | Melissa O'Neill and PCG Project contributors                                                                                                           |
+| pdqsort                                    | Zlib                                                              | Orson Peters                                                                                                                                           |
+| re2                                        | BSD-3-Clause; UTF routines under Lucent's permissive notice below | The RE2 Authors; Lucent Technologies (Rob Pike and Ken Thompson)                                                                                       |
+| ska_sort                                   | BSL-1.0                                                           | Malte Skarupke                                                                                                                                         |
+| skiplist                                   | MIT                                                               | Paul Ross                                                                                                                                              |
+| snappy                                     | BSD-3-Clause                                                      | Google Inc.                                                                                                                                            |
+| tdigest                                    | Apache-2.0                                                        | Derrick R. Burns (C++ derivative), Ted Dunning and Adrien Grand (Java original); pinned NOTICES reproduced below                                       |
+| thrift                                     | Apache-2.0                                                        | The Apache Software Foundation                                                                                                                         |
+| utf8proc                                   | MIT; Unicode data under Unicode-DFS-2015                          | Steven G. Johnson, Jiahao Chen, Peter Colberg, Tony Kelman, Scott P. Jones, Jonas Fonseca and contributors; Public Software Group e. V.; Unicode, Inc. |
+| vergesort                                  | MIT; bundled pdqsort header under Zlib                            | Morwenn; Orson Peters                                                                                                                                  |
+| yyjson                                     | MIT                                                               | YaoYuan                                                                                                                                                |
+| zstd                                       | BSD-3-Clause (selected over GPL-2.0); divsufsort under MIT        | Meta Platforms, Inc. and affiliates; Yann Collet, Facebook, Inc.; Tino Reichardt; Yuta Mori                                                            |
 
 MIT terms above and Apache-2.0 terms earlier in this document apply to the corresponding
 entries. Additional redistribution notices are reproduced below. The pinned source is

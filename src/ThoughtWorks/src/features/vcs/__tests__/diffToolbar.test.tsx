@@ -13,6 +13,7 @@ const probe = vi.fn();
 const openFile = vi.fn();
 const openInput = vi.fn();
 const blame = vi.fn();
+const diffHunks = vi.fn();
 const texts: Record<string, string> = { HEAD: "a\n", abc123: "a\n" };
 let working = "a\n";
 let workingEol = "lf";
@@ -26,6 +27,7 @@ vi.mock("@/platform/ipc", async (importOriginal) => {
       fsProbe: (path: string) => probe(path),
       vcsFileAt: (_path: string, rev: string) => Promise.resolve({ status: "ok", data: texts[rev] }),
       vcsBlame: (...args: unknown[]) => blame(...args),
+      vcsDiffHunks: (base: string, text: string) => diffHunks(base, text),
       fsReadText: () => Promise.resolve({ status: "ok", data: working }),
     },
   };
@@ -95,6 +97,7 @@ beforeEach(() => {
   probe.mockReset();
   openFile.mockReset();
   openInput.mockReset();
+  diffHunks.mockReset().mockResolvedValue([]);
   texts.HEAD = texts.abc123 = working = "a\n";
   probe.mockResolvedValue({ status: "ok", data: { size: 3, binary: false, tooLarge: false } });
 });
@@ -178,7 +181,7 @@ describe("Diff toolbar", () => {
     persistentState.removeItem("thoughtworks.vcs.diffOptions");
   });
   it("shows lines added to two texts as one block in the unified viewer, as a plugin's diff", async () => {
-    localStorage.setItem("openidea.vcs.diffOptions", JSON.stringify({ mode: "unified", highlight: "words" }));
+    persistentState.setItem("thoughtworks.vcs.diffOptions", JSON.stringify({ mode: "unified", highlight: "words" }));
     const data = {
       path: "plugin-diff:/Rules.java",
       left: { type: "text", text: "class Rules {\n  int a;\n}\n", label: "Before" },
@@ -190,7 +193,7 @@ describe("Diff toolbar", () => {
     expect(mounted.container.querySelector(".cm-changedText, .cm-diffChunkWord")).toBeNull();
     expect(wordsIn(mounted.container)).toEqual([]);
     mounted.unmount();
-    localStorage.removeItem("openidea.vcs.diffOptions");
+    persistentState.removeItem("thoughtworks.vcs.diffOptions");
   });
   it("shows a binary notice for disk comparisons instead of identical empty text", async () => {
     probe.mockResolvedValue({ status: "ok", data: { size: 3, binary: true, tooLarge: false } });
@@ -952,6 +955,51 @@ describe("Unified Revert", () => {
   }
 });
 
+it("reverts a deletion from the aligned split diff alongside commit inclusion controls", async () => {
+  const { status, byPath } = useVcs.getState();
+  const changed: FileStatus = {
+    path: "/p/a.ts",
+    relPath: "a.ts",
+    staged: null,
+    unstaged: "modified",
+    renamedFrom: null,
+  };
+  useVcs.setState({
+    status: [changed],
+    byPath: new Map([[changed.path, changed]]),
+  });
+  persistentState.setItem(
+    "thoughtworks.vcs.diffOptions",
+    JSON.stringify({ mode: "split", alignChanges: true, collapse: false }),
+  );
+  const middle = "same 1\nsame 2\nsame 3\nsame 4\n";
+  diffHunks.mockResolvedValue([
+    { kind: "deleted", oldStart: 1, oldLines: 1, oldText: "removed\n", start: 1, lines: 0 },
+    { kind: "modified", oldStart: 6, oldLines: 1, oldText: "old ending\n", start: 5, lines: 1 },
+  ]);
+  texts.HEAD = `start\nremoved\n${middle}old ending\n`;
+  working = `start\n${middle}new ending\n`;
+  const mounted = render(
+    <DiffEditor
+      input={diffInput({ path: "/p/a.ts", left: { type: "rev", rev: "HEAD" }, right: { type: "worktree" } })}
+    />,
+  );
+  try {
+    await waitFor(() => expect(mounted.container.querySelectorAll(".cm-editor")).toHaveLength(2));
+    const [left, right] = mounted.container.querySelectorAll<HTMLElement>(".cm-editor");
+    expect((await within(right!).findAllByRole("checkbox")).length).toBeGreaterThan(0);
+    const [first] = await within(left!).findAllByRole("button", { name: "Revert Change" });
+    fireEvent.click(first!);
+    await waitFor(() =>
+      expect(EditorView.findFromDOM(right!)!.state.doc.toString()).toBe(`start\nremoved\n${middle}new ending\n`),
+    );
+  } finally {
+    mounted.unmount();
+    useVcs.setState({ status, byPath });
+    persistentState.removeItem("thoughtworks.vcs.diffOptions");
+  }
+});
+
 describe("Diff navigation caret", () => {
   // @codemirror/view hides `.cm-cursor` unless its editor carries `.cm-focused`, and that class
   // follows `view.hasFocus`, false while the document itself is unfocused. jsdom reports a
@@ -1058,7 +1106,7 @@ describe("Diff navigation caret", () => {
     applyKeymapSettings("intellij-macos", {});
     const unregister = registerCompareActions();
     const uninstall = installKeyboardDispatcher(window);
-    localStorage.setItem("openidea.vcs.diffOptions", JSON.stringify({ mode: "split" }));
+    persistentState.setItem("thoughtworks.vcs.diffOptions", JSON.stringify({ mode: "split" }));
     texts.HEAD = "a\nb\nc\n";
     texts.abc123 = "a\nB\nc\n";
     const mounted = render(

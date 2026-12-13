@@ -92,6 +92,11 @@ it("every CSS module under src/ is imported by at least one non-test source file
       imported.add(resolveCssSpec(path, spec));
     }
   }
+  // Modules shared only through CSS `composes: x from "…"` (e.g. styles/BackgroundImage.module.css).
+  const composesRe = /composes:[^;]*?\sfrom\s+["']([^"']+\.module\.css)["']/g;
+  for (const path of cssModules(SRC)) {
+    for (const m of readFileSync(path, "utf8").matchAll(composesRe)) imported.add(resolveCssSpec(path, m[1]!));
+  }
 
   const allCss = cssModules(SRC);
   const allCssRel = new Set(allCss.map((p) => relative(SRC, p).replaceAll("\\", "/")));

@@ -37,6 +37,7 @@ crates/ide-host/src/bin/thoughtworks-plugin/theme-template/  # the theme new the
 ```
 
 The plugin API is defined by two complementary WIT contracts:
+
 - [`wit/`](../wit/) (`openidea:plugin@1.23.0`, world `plugin`): the upstream OpenIDEA wire contract; ThoughtWorks keeps it 100% compatible so existing WASM components, JARs and signed marketplace packages run unchanged.
 - [`wit-thoughtworks/`](../wit-thoughtworks/) (`thoughtworks:plugin@2.0.0`, world `thoughtworks-extensions`): ThoughtWorks-exclusive extension interfaces layered on top of `openidea:plugin@1.23.0` as a strict superset (accessible via `openidea_plugin::thoughtworks::*` in the Rust SDK).
 
@@ -165,8 +166,10 @@ work), but 0.1 code no longer runs: rebuild it against the 1.0 SDK.
 | `customEditors`     | `id`, `title`, `patterns` (file names), `priority` (`default`, `option`), `layout?`, `web?`, `frames?`, `binary?` (API 1.16)                                                                                                                                                                                                                                                               | without `web` |
 | `editorPanels`      | `id`, `web`, `width` (pixels, 40–400), `when?`, `frames?` (API 1.16) — needs `editor.read` (API 1.9; _Editor panels_)                                                                                                                                                                                                                                                                      | no            |
 | `overlays`          | `id`, `web`, `width`, `height` (pixels, 40–800), `anchor?`, `when?`, `interactive?` — floats over the workbench, never takes the focus (API 1.18; _Overlays_)                                                                                                                                                                                                                              | no            |
+| `progressBar`       | `id`, `web`, `width` (40–400 px), `height` (4–32 px), `when?`, `surfaces?` — skins the status-bar task progress indicator (API 1.23; [Progress bar skins](#progress-bar-skins))                                                                                                                                                                                                            | no            |
 | `runAnything`       | `prefix`, `title?` — Run Anything lines starting with `prefix`, answered by the `run-anything-provider` export (API 1.18; _Run Anything entries_)                                                                                                                                                                                                                                          | no            |
 | `dialogs`           | `id`, `title`, `web`, `width` (320–1600), `height` (200–1200) — a modal, resizable dialog opened by `views::reveal(id)` (API 1.18; _Dialogs_)                                                                                                                                                                                                                                              | no            |
+| `webTabs`           | `id`, `title`, `icon?`, `iconDark?`, `web`, `frames?`, `keepAlive?`, `restorable?` — keyed web editor tabs opened via `views.open-web-tab` (API 1.23; _Web tabs_)                                                                                                                                                                                                                          | to open them  |
 | `runConfigTypes`    | `id`, `label`, `web`, `layout?` (`embedded` / `full`), `height?`, `icon?`, `iconDark?`, `group?`, `command?`, `args?`, `prepareCommand?`, `matchConfigPrefix?`, `defaults?` — a custom Run/Debug Configurations form (`openidea.runConfig`; API 1.20; _Custom run configuration forms_)                                                                                                    | no            |
 | `cloneSources`      | `id`, `label`, `icon?` (icon name or package SVG), `web` — an entry of the Clone Repository dialog whose page posts the chosen URL (API 1.21; _Clone sources_)                                                                                                                                                                                                                             | no            |
 | `fileIcons`         | `id`, `patterns` (file names), `icon` (SVG), `iconDark?` — whatever icon theme is in use                                                                                                                                                                                                                                                                                                   | no            |
@@ -454,6 +457,16 @@ are always available. Calling a gated function without its capability returns
 API 1.23.0 is in development on `main`. Use `engines.openidea = "^1.23"` and the
 matching SDK. Plugins for 1.22 and earlier keep working. New in 1.23:
 
+- **Message dialogs (`ui.message`).** `host::message(NotificationLevel::Info, title, body)`
+  shows an info, warning or error dialog with one OK button. OK or Escape completes
+  successfully; cancelling the request or closing its window returns an error. It uses
+  the same window and budget rules as `confirm`, and needs no capability. Use `message`
+  for information in a dialog, `confirm` for an OK / Cancel decision, and `notify` for a
+  non-blocking balloon.
+
+- **Progress bar skins** (`[[contributes.progressBar]]`): draw the status-bar task
+  progress indicator with a package web page. See [Progress bar skins](#progress-bar-skins).
+
 - **Maven build models & runners (`build.read` / `build.run`).** `Project::maven_projects`
   returns resolved modules, parent/aggregator relationships, declared plugins/mojos, and
   sync state; `Project::maven_dependencies(pom)` returns the module dependency tree with
@@ -462,6 +475,26 @@ matching SDK. Plugins for 1.22 and earlier keep working. New in 1.23:
   trigger Maven reimport, run/debug goals, or save Maven goal configurations through the
   IDE's Maven runner, and plugins can subscribe to `"build-synced"` (`EventKind::BuildSynced`)
   to refresh after sync.
+- **Keyed web editor tabs (`[[contributes.webTabs]]`).** A plugin can declare
+  reusable package web pages under `[[contributes.webTabs]]` (`id`, `title`,
+  optional `icon`/`iconDark`, `web`, optional `frames`, `keepAlive`, `restorable`)
+  and open any number of keyed editor tabs via `host::open_web_tab(&WebTab)`
+  (`views.open-web-tab`) with focus control, split placement (`active`,
+  `split-right`, `split-bottom`), optional JSON `params`, and trailing status
+  dots (`TabBadge`). `host::update_web_tab` updates live tabs (including from
+  background timers/WebSockets), `host::close_web_tab` closes a tab by key, and
+  `host::post_tab_message` routes messages to one specific tab instance. Inside
+  the tab page (`?openidea=web-tab`), `openidea.tab` exposes `get()`,
+  `onChange(fn)`, and `close()`, while `ViewEvent::{tab_message, tab_visibility,
+  tab_closed}` deliver per-tab events back to `Views::handle`. See _Web tabs_.
+- **Fixed-port OAuth loopback (`auth.begin-loopback-port`).**
+  `host::begin_loopback_port(path, port)` binds an explicit unprivileged loopback
+  port (`1024..=65535`) on `127.0.0.1` and (best-effort) `[::1]` and returns
+  `http://localhost:<port>/<path>`, for OAuth providers whose registered
+  localhost redirect URI requires a fixed port. Passing `port = 0` chooses an
+  ephemeral port on `127.0.0.1` like `begin_loopback`. On callback arrival,
+  ThoughtWorks serves an HTML completion page and brings the invoking window back
+  to focus.
 
 ### API 1.22
 
@@ -1081,6 +1114,7 @@ then run `thoughtworks-plugin check`.
 | `host::input(prompt, value)`                                                                                   | `ui.input`                                   | A one-line text box pre-filled with `value`; `None` when dismissed. Same rules as `pick`.                                                                                                                                                                                                                                                                                                                                                   |
 | `host::input_multiline(prompt, value)`                                                                         | `ui.input-multiline`                         | A multi-line text box pre-filled with `value`; `None` when dismissed; Cmd/Ctrl+Enter confirms. Only from a command or event of a window.                                                                                                                                                                                                                                                                                                    |
 | `host::confirm(title, body)`                                                                                   | `ui.confirm`                                 | OK / Cancel; `true` on OK. Same rules as `pick`.                                                                                                                                                                                                                                                                                                                                                                                            |
+| `host::message(kind, title, body)`                                                                             | `ui.message`                                 | API 1.23: info, warning or error dialog with one OK button. OK / Escape succeeds; request or window cancellation returns an error. Same window and budget rules as `confirm`.                                                                                                                                                                                                                                                               |
 | `host::locale()`                                                                                               | `ui.locale`                                  | The IDE's UI language as a BCP 47 tag (`en`, `fr`, `zh-CN`); no capability. See _Translations_.                                                                                                                                                                                                                                                                                                                                             |
 | `host::log(level, msg)`                                                                                        | `log`                                        | IDE log, tagged with the plugin id. `eprintln!` output is logged too and shown when the plugin crashes.                                                                                                                                                                                                                                                                                                                                     |
 | `Project::find_files(glob, limit)`                                                                             | `workspace.project.find-files`               | Project-relative glob (`**/*Mapper.xml`); honours `.gitignore`; at most `limit` paths. Stops before the call deadline and returns an error instead of trapping when cancelled or timed out.                                                                                                                                                                                                                                                 |
@@ -2765,15 +2799,15 @@ The frame follows the IDE theme without reloading: its root carries
 `data-theme="light|dark"` and these CSS variables, with concrete colour
 values (the body already uses the text colour, UI font and size):
 
-| Variable                                                                                                          | Meaning                                                          |
-| ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Variable                                                                                                                              | Meaning                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | `--thoughtworks-bg`, `--thoughtworks-bg-elevated`, `--thoughtworks-bg-hover`, `--thoughtworks-bg-selected`, `--thoughtworks-bg-input` | Surfaces (the frame itself is transparent)                       |
-| `--thoughtworks-fg`, `--thoughtworks-fg-strong`, `--thoughtworks-fg-muted`                                                    | Text                                                             |
-| `--thoughtworks-border`, `--thoughtworks-focus-ring`, `--thoughtworks-link`                                                   | Lines, focus, links                                              |
-| `--thoughtworks-accent`, `--thoughtworks-fg-on-accent`                                                                    | Accent and text on it                                            |
-| `--thoughtworks-danger`, `--thoughtworks-warning`, `--thoughtworks-success`, `--thoughtworks-info`                                | Status colours                                                   |
-| `--thoughtworks-change-added`, `--thoughtworks-change-modified`, `--thoughtworks-change-deleted`                              | API 1.10: the editor's VCS change markers                        |
-| `--thoughtworks-font-ui`, `--thoughtworks-font-mono`, `--thoughtworks-font-size`                                              | Fonts (web fonts the IDE bundles are not available in the frame) |
+| `--thoughtworks-fg`, `--thoughtworks-fg-strong`, `--thoughtworks-fg-muted`                                                            | Text                                                             |
+| `--thoughtworks-border`, `--thoughtworks-focus-ring`, `--thoughtworks-link`                                                           | Lines, focus, links                                              |
+| `--thoughtworks-accent`, `--thoughtworks-fg-on-accent`                                                                                | Accent and text on it                                            |
+| `--thoughtworks-danger`, `--thoughtworks-warning`, `--thoughtworks-success`, `--thoughtworks-info`                                    | Status colours                                                   |
+| `--thoughtworks-change-added`, `--thoughtworks-change-modified`, `--thoughtworks-change-deleted`                                      | API 1.10: the editor's VCS change markers                        |
+| `--thoughtworks-font-ui`, `--thoughtworks-font-mono`, `--thoughtworks-font-size`                                                      | Fonts (web fonts the IDE bundles are not available in the frame) |
 
 Scripts get the same as `thoughtworks.theme` (`{ dark, vars }`) and
 `thoughtworks.onThemeChange(fn)`, for drawing on a canvas, say. Variables are only
@@ -2909,7 +2943,7 @@ page's own files (relative URLs, ES modules, fonts, WebAssembly) — so build
 it with relative paths (Vite: `base: "./"`). The same `thoughtworks` object as
 in `html` bodies is there before the page's scripts run, plus:
 
-| `window.thoughtworks`                    | What it does                                                                                                                                                       |
+| `window.thoughtworks`                | What it does                                                                                                                                                       |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `document.get()`                     | `{ version, text, readOnly, name }` of the custom editor's document (`name`: the file's, without its directory; none in a tool window)                             |
 | `document.bytes()`                   | The bytes of the file the editor was opened on (at most 64 MiB), so a page can render a binary document itself. Read-only; resolves like `document.get()` does     |
@@ -3072,6 +3106,61 @@ starts again from the declaration. To fit a picture, the page measures it and
 places the overlay at that size. `crates/ide-plugin/tests/fixtures/overlay` is a
 minimal card that moves itself around the window.
 
+#### Progress bar skins
+
+Declare a package web page to draw the progress bar in the status-bar background
+task widget (API 1.23):
+
+```toml
+engines.openidea = "^1.23"
+
+[[contributes.progressBar]]
+id = "indicator"
+web = "web/progress/index.html"
+width = 120
+height = 20
+# when = "plugin.example.skin.showing"
+```
+
+Omit `surfaces` or set `surfaces = ["status-bar"]`. No other placement is supported.
+
+The package web-page rules apply. `width` is 40–400 px and `height` is 4–32 px;
+the host can constrain the available space. The task list, project-opening screen,
+startup splash, and Settings keep their native indicators. The skin page takes
+no focus or clicks. The IDE retains the widget's lifetime, labels, accessible
+progress value, and click and cancel behavior. The skin cannot control the task.
+
+The first registered skin whose optional `when` holds wins. The next eligible
+skin takes over if the winner becomes ineligible or is removed. The native
+indicator stays visible if the page fails to load and until the frame is loaded
+and calls `openidea.progress.ready()`. Call
+`openidea.progress.ready(false)` to restore the native indicator for that frame.
+No capability is required, but skins are not loaded in Restricted Mode.
+
+Each frame gets the read-only progress state for its own indicator through
+`openidea.progress`. `get()` resolves to `{ title, message, fraction, done }`
+or `null` if there is no current progress. `message` can be `null`; `fraction`
+is 0–1, `null` for indeterminate progress, or 1 when `done`. `onChange(fn)`
+delivers snapshots of the same shape at most once per animation frame and
+returns an unsubscribe function. Skins can read
+`openidea.theme.vars["--openidea-reduce-motion"]` (`"1"` when the IDE setting is
+on) and listen to `openidea.onThemeChange` for updates. Also honor the page's
+`prefers-reduced-motion` media query.
+
+```js
+const progress = openidea.progress;
+let updated = false;
+const unsubscribe = progress.onChange((task) => {
+  updated = true;
+  render(task);
+});
+window.addEventListener("pagehide", unsubscribe, { once: true });
+progress.get().then((task) => {
+  if (!updated) render(task);
+  return progress.ready();
+}).catch(console.error);
+```
+
 #### Dialogs
 
 With API 1.18 (`engines.openidea = "^1.18"`), a web page of the package can open
@@ -3116,6 +3205,37 @@ stray click.
 
 For something that stays open beside the editor without taking the keyboard,
 use an [overlay](#overlays) or a tool window.
+
+#### Web tabs
+
+With API 1.23 (`engines.openidea = "^1.23"`), `[[contributes.webTabs]]` declares
+a reusable package web page that plugin code opens as keyed editor tabs in the
+center editor area (matching the Agents sidebar-plus-tabs workflow):
+
+```toml
+[[contributes.webTabs]]
+id = "conversation"
+title = "Conversation"
+icon = "icons/chat.svg"
+iconDark = "icons/chat_dark.svg"
+web = "web/chat.html"
+keepAlive = true     # default true: preserve DOM/scroll when hidden behind other tabs
+restorable = true    # default true: restore open tabs across IDE restarts
+```
+
+Open, update, message, and close keyed tabs with `host::open_web_tab`,
+`host::update_web_tab`, `host::post_tab_message`, and `host::close_web_tab`:
+reopening the same `(tab_id, key)` focuses the existing tab instead of opening
+a duplicate. `TabPlacement` supports `Active`, `SplitRight`, and `SplitBottom`;
+`focus = false` previews a tab while keeping keyboard focus in the sidebar; and
+`TabBadge` renders a trailing status dot (`Neutral`, `Accent`, `Warning`,
+`Danger`, `Success`, or `None`) in the tab strip. Inside the tab page
+(`?openidea=web-tab`), `openidea.tab` provides `get()` (`{ tabId, key, title,
+params, visible }`), `onChange(fn)`, and `close()`, and `openidea.postMessage`
+/ `onMessage` route strictly to that tab's `key` (arriving as
+`ViewEvent::tab_message` rather than broadcast `ViewEvent::Message`, alongside
+`ViewEvent::tab_visibility` and `ViewEvent::tab_closed`). Built-in icon names
+that are not recognized by the IDE fall back to the default `plugin` icon.
 
 #### Custom run configuration forms
 
@@ -4236,16 +4356,16 @@ Checked automatically:
 
 A new host function touches:
 
-| Where                                                     | Checked by                                     |
-| --------------------------------------------------------- | ---------------------------------------------- |
-| `wit/*.wit`, copied to `sdk/rust/thoughtworks-plugin/wit`     | `api_compat.rs::the_sdk_carries_the_hosts_wit` |
-| `crates/ide-plugin/src/wit_host.rs`: binding, capability  | the compiler (bindgen's traits)                |
-| `crates/ide-plugin/src/runtime.rs`: `HostApi` method      | the compiler                                   |
-| `crates/ide-host/src/plugins/api.rs`: implementation      | the compiler (desktop and `thoughtworks-server`)   |
-| SDK `src/host.rs`: the wasm and the mock `imp`            | the compiler (CI builds both targets)          |
-| SDK public wrapper                                        | SDK `tests/wit_coverage.rs`                    |
-| Capability: `ide-extension/src/capability.rs`, consent UI | review; a test that a missing grant is denied  |
-| The API table above                                       | review                                         |
+| Where                                                     | Checked by                                       |
+| --------------------------------------------------------- | ------------------------------------------------ |
+| `wit/*.wit`, copied to `sdk/rust/thoughtworks-plugin/wit` | `api_compat.rs::the_sdk_carries_the_hosts_wit`   |
+| `crates/ide-plugin/src/wit_host.rs`: binding, capability  | the compiler (bindgen's traits)                  |
+| `crates/ide-plugin/src/runtime.rs`: `HostApi` method      | the compiler                                     |
+| `crates/ide-host/src/plugins/api.rs`: implementation      | the compiler (desktop and `thoughtworks-server`) |
+| SDK `src/host.rs`: the wasm and the mock `imp`            | the compiler (CI builds both targets)            |
+| SDK public wrapper                                        | SDK `tests/wit_coverage.rs`                      |
+| Capability: `ide-extension/src/capability.rs`, consent UI | review; a test that a missing grant is denied    |
+| The API table above                                       | review                                           |
 
 Then run `plugins/build.sh`; CI's `plugins` job runs `plugins/build.sh --check`
 plus fmt, clippy (host and wasm) and the tests of the SDK and the fixtures.

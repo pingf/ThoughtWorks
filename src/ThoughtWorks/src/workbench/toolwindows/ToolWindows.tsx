@@ -31,6 +31,7 @@ import {
   type ToolWindowContribution,
 } from "../contributions";
 import { useDistractionFree } from "../distractionFree";
+import { ProjectWindowRail } from "../ProjectWindowRail";
 import {
   attachToolWindow,
   attachToolWindowToCenter,
@@ -719,6 +720,7 @@ export function ToolWindowStripe({
       {showSeparator && <div className={styles.stripeSeparator} data-stripe-separator="" role="separator" />}
       {(split.length > 0 || dragging) && renderGroup(`${side}-split`, split)}
       {side === moreSide && <StripeMore side={side} windows={moreWindows} />}
+      {side === "left" && <ProjectWindowRail showNames={showNames} />}
       <div className={styles.stripeSpacer} data-stripe-spacer="" />
       {renderGroup(lowerSlot(side), lower)}
     </nav>

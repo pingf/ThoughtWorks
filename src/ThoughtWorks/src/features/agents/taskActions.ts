@@ -10,6 +10,7 @@ import { pickItems, promptInput } from "@/workbench/inputDialogs";
 import {
   canForkTask,
   CHANGES_KIND,
+  COMPARE_KIND,
   hasTaskTerminal,
   isBusy,
   isInterrupted,
@@ -25,6 +26,7 @@ import {
   moveTasksToGroup,
   newTaskGroup,
   pinTasks,
+  renameComparison,
   renameTaskGroup,
   resumeAllInterrupted,
   resumeTask,
@@ -51,7 +53,7 @@ import { confirmDeleteTasks } from "./deleteTasksDialog";
 import { focusedTaskListSelection, onTaskListSelectionChange } from "./taskListFocus";
 import { clearContext, setContext } from "@/platform/context";
 import { maybeEditorService } from "@/workbench/contributions";
-import { comparisonBatchIdFromKey } from "./compareModel";
+import { collectBatchTasks, comparisonBatchIdFromKey } from "./compareModel";
 import {
   defaultAutomationsBackend,
   openAutomationDialog,
@@ -204,6 +206,15 @@ export async function commitSessionTitle(taskId: string, title: string): Promise
     await renameTask(taskId, title);
   } catch (e: unknown) {
     await showError(tx("Couldn't rename the task"), String(e));
+  }
+}
+
+/** Persists a model comparison's name across its attempts and judge. A blank name restores the automatic title. */
+export async function commitComparisonTitle(batchId: string, title: string): Promise<void> {
+  try {
+    await renameComparison(batchId, title);
+  } catch (e: unknown) {
+    await showError(tx("Couldn't rename the model comparison"), String(e));
   }
 }
 
@@ -610,6 +621,32 @@ export const taskActions: Action[] = [
       if (batchId) openComparison(batchId);
     },
   },
+  {
+    id: "agents.renameComparison",
+    title: "Rename Model Comparison",
+    category: "Agents",
+    icon: "edit",
+    enabled: ({ ctx, arg }) =>
+      (typeof arg === "string" && arg.length > 0) || (Boolean(ctx.projectOpen) && activeComparisonBatchId() !== null),
+    run: async ({ arg }) => {
+      const batchId = typeof arg === "string" && arg ? arg : activeComparisonBatchId();
+      if (!batchId) return;
+      const {
+        attempts,
+        judge,
+        title: currentTitle,
+      } = collectBatchTasks(useAgents.getState().tasks.values(), batchId, true);
+      if (attempts.length === 0 && !judge) return;
+      // Matches `agents.renameTask`: dialog requires a non-blank name, while inline tab rename accepts blank to restore.
+      const title = await promptInput({
+        title: "Rename Model Comparison",
+        label: "Name",
+        initial: currentTitle,
+        okLabel: "Rename",
+      });
+      if (title !== null) await commitComparisonTitle(batchId, title);
+    },
+  },
 ];
 
 /** Resolves the comparison `batchId` associated with the focused task list selection or active task view. */
@@ -630,6 +667,10 @@ export function activeComparisonBatchId(): string | null {
     if (batchIds.size === 1) return [...batchIds][0]!;
   }
   const activeInput = maybeEditorService()?.activeInput?.();
+  if (activeInput?.kind === COMPARE_KIND) {
+    const bid = (activeInput.data as { batchId?: string } | undefined)?.batchId;
+    if (bid) return bid;
+  }
   if (activeInput?.kind === SESSION_KIND || activeInput?.kind === CHANGES_KIND) {
     const taskId = (activeInput.data as { task?: string } | undefined)?.task;
     const bid = taskId ? tasks.get(taskId)?.batch?.id : undefined;
@@ -666,7 +707,11 @@ export function trackComparisonAvailability(): () => void {
  * The task rows' menu. `below` lists the tasks under a single selected one in its section,
  * for Archive All Below.
  */
-export function taskMenu(tasks: AgentTask[], below: AgentTask[] = []): MenuItem[] {
+export function taskMenu(
+  tasks: AgentTask[],
+  below: AgentTask[] = [],
+  options?: { comparisonBatchId?: string },
+): MenuItem[] {
   if (!tasks.length) return [];
   const ids = tasks.map((task) => task.id);
   const task = tasks[0]!;
@@ -680,10 +725,12 @@ export function taskMenu(tasks: AgentTask[], below: AgentTask[] = []): MenuItem[
     !multiple && task.automation
       ? useAutomations.getState().snapshot.automations.find((a) => a.id === task.automation!.automationId)
       : undefined;
-  const batchIds = new Set(tasks.map((t) => t.batch?.id).filter((id): id is string => !!id));
-  const sharedBatchId = batchIds.size === 1 ? [...batchIds][0] : undefined;
+  const firstBatchId = task.batch?.id;
+  const sharedBatchId = firstBatchId && tasks.every((t) => t.batch?.id === firstBatchId) ? firstBatchId : undefined;
+  const comparisonBatchId = options?.comparisonBatchId;
+  const renameBatchId = comparisonBatchId ?? (multiple ? sharedBatchId : undefined);
   return [
-    ...(sharedBatchId
+    ...(!comparisonBatchId && sharedBatchId
       ? ([
           {
             kind: "item",
@@ -738,9 +785,23 @@ export function taskMenu(tasks: AgentTask[], below: AgentTask[] = []): MenuItem[
         ] satisfies MenuItem[])
       : []),
     ...pinMenu(tasks),
+    ...(renameBatchId
+      ? ([
+          {
+            kind: "action",
+            action: "agents.renameComparison",
+            label: "Rename…",
+            icon: "edit",
+            arg: renameBatchId,
+          },
+        ] satisfies MenuItem[])
+      : !multiple
+        ? ([
+            { kind: "action", action: "agents.renameTask", label: "Rename…", icon: "edit", arg: task.id },
+          ] satisfies MenuItem[])
+        : []),
     ...(!multiple
       ? ([
-          { kind: "action", action: "agents.renameTask", label: "Rename…", icon: "edit", arg: task.id },
           ...(!auxiliaryWindow()
             ? ([
                 {

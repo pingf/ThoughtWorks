@@ -99,6 +99,7 @@ agent_registry_install                       always             project_host bin
 agent_registry_list                          always             project_host bindings async
 agent_registry_remove                        always             project_host bindings async
 agent_rename                                 trusted            project_host bindings sync
+agent_rename_batch                           trusted            project_host bindings async
 agent_respond                                trusted            project_host bindings sync
 agent_resume_all_interrupted                 trusted            project_host bindings async
 agent_resume_task                            trusted            project_host bindings async
@@ -487,6 +488,7 @@ http_history_get                             trusted            project_host bin
 http_requests                                trusted            desktop      bindings sync
 http_variable_definitions                    trusted            project_host bindings async
 index_file_extensions                        always             project_host bindings sync
+index_set_paused                             always             project_host bindings sync
 index_status                                 always             project_host bindings sync
 inspect_code                                 trusted            project_host bindings async
 ios_booted_simulators                        trusted            desktop      bindings async
@@ -496,7 +498,7 @@ ios_simulator_open_app                       trusted            project_host bin
 ios_simulator_shutdown                       trusted            project_host bindings async
 ios_simulators                               trusted            project_host bindings async
 java_build_workspace                         trusted            project_host bindings async
-java_debug_adapter                           trusted            project_host bindings sync
+java_debug_adapter                           trusted            project_host bindings async
 java_debug_server                            trusted            project_host bindings async
 java_junit_runner                            trusted            project_host bindings async
 java_library_constants                       trusted            project_host bindings async
@@ -569,6 +571,7 @@ lsp_resolve_command                          trusted            project_host bin
 lsp_resolve_completion                       trusted            project_host bindings async
 lsp_restart                                  trusted            project_host bindings async
 lsp_restart_named                            trusted            desktop      bindings async
+lsp_restore_revision                         trusted            project_host bindings sync
 lsp_semantic_tokens                          trusted            project_host bindings async
 lsp_servers                                  always             project_host bindings sync
 lsp_signature_help                           trusted            project_host bindings async
@@ -877,6 +880,7 @@ sdk_project_libraries                        trusted            project_host bin
 sdk_python_create_venv                       outside_restricted project_host bindings async
 sdk_python_effective                         trusted            project_host bindings async
 sdk_python_hatch_envs                        outside_restricted project_host bindings async
+sdk_python_install_requirements              outside_restricted project_host bindings async
 sdk_python_interpreter                       outside_restricted project_host bindings async
 sdk_python_package_index                     outside_restricted project_host bindings async
 sdk_python_packages                          outside_restricted project_host bindings async

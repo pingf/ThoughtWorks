@@ -78,7 +78,7 @@ import {
   type ProjectViewLead,
   type ProjectViewRootContribution,
 } from "@/workbench/contributions";
-import { ancestorsWithin, insideAnyOf, isInside, isSameOrInside, nameOf, type PackageKind } from "./paths";
+import { ancestorsWithin, insideAnyOf, isInside, isSameOrInside, nameOf, parentOf, type PackageKind } from "./paths";
 
 export interface ViewOptions extends TreeOptions {
   /** Select the active editor's file in the tree (IDEA: Always Select Opened File). */
@@ -176,6 +176,7 @@ interface ProjectTreeState {
   expanded: ReadonlySet<string>;
   individualFolders: ReadonlySet<string>;
   selected: ReadonlySet<string>;
+  selectedSegments: ReadonlyMap<string, string>;
   lead: string | null;
   options: ViewOptions;
   editing: Editing | null;
@@ -246,6 +247,7 @@ export const useProjectTree = create<ProjectTreeState>(() => ({
   expanded: new Set(),
   individualFolders: new Set(),
   selected: new Set(),
+  selectedSegments: new Map(),
   lead: null,
   options: storedOptions(),
   editing: null,
@@ -590,6 +592,7 @@ export function initProjectTree(
     expanded: initialExpanded(root, mode, members),
     individualFolders: new Set(),
     selected: new Set(),
+    selectedSegments: new Map(),
     lead: null,
     editing: null,
     clipboard: null,
@@ -653,6 +656,7 @@ export function setViewMode(mode: ViewMode) {
     projectViewProjections: EMPTY_PROJECTIONS,
     expanded: modeExpanded.get(mode) ?? initialExpanded(s.root, mode),
     selected: new Set(),
+    selectedSegments: new Map(),
     lead: null,
     editing: null,
     dropTarget: null,
@@ -929,8 +933,23 @@ export function toggleExpanded(node: Pick<ProjectNode, "key" | "chain">) {
   setExpanded(next);
 }
 
-export function setSelection(selected: ReadonlySet<string>, lead: string | null) {
-  set({ selected, lead });
+export function setSelection(selected: ReadonlySet<string>, lead: string | null, segment?: string) {
+  const selectedSegments = new Map(get().selectedSegments);
+  for (const key of selectedSegments.keys()) {
+    if (!selected.has(key) || key === lead) selectedSegments.delete(key);
+  }
+  if (lead && selected.has(lead) && segment) selectedSegments.set(lead, segment);
+  set({ selected, lead, selectedSegments });
+}
+
+/** Resolve a compacted row to the directory picked within it, keeping its tree identity. */
+export function segmentTarget(node: ProjectNode, path = get().selectedSegments.get(node.key)): ProjectNode {
+  if (!path || path === node.path || !node.chain.includes(path)) return node;
+  const entry =
+    get()
+      .listings.get(parentOf(path))
+      ?.find((file) => file.path === path) ?? null;
+  return { ...node, path, label: nameOf(path), entry, symlink: entry?.kind === "symlink" };
 }
 
 /** The selection's lead node, in the shape the navigation bar shows (IDEA's bar follows the tree). */
@@ -938,7 +957,7 @@ export function leadSelection(): ProjectViewLead | null {
   const { lead, selected } = get();
   const node = currentModel().byKey.get(lead ?? [...selected][0] ?? "");
   if (!node || node.placeholder || node.group) return null;
-  return { path: node.path, dir: node.dir };
+  return { path: segmentTarget(node).path, dir: node.dir };
 }
 
 export function setViewOption<K extends keyof ViewOptions>(key: K, value: ViewOptions[K]) {

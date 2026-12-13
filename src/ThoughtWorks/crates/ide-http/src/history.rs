@@ -2,6 +2,7 @@
 //! files under the project's history directory. Legacy JSON imports are atomic.
 
 use crate::exec::{HttpResponse, PreparedRequest};
+use crate::script::HttpScriptResult;
 use ide_core::{IdeError, IdeResult, IpcPath};
 use ide_store::histories::{HttpHistory, HttpRecord};
 use parking_lot::Mutex;
@@ -39,7 +40,13 @@ pub struct HttpExchange {
     pub entry: HistoryEntry,
     pub request: PreparedRequest,
     pub response: Option<HttpResponse>,
+    /// Response-handler script outcome; absent when the request had no handlers
+    /// or when reading history written before scripts existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub script: Option<HttpScriptResult>,
 }
+
+const SCRIPT_KEY: &str = "script";
 
 pub struct History {
     dir: PathBuf,
@@ -92,13 +99,18 @@ impl History {
         } else {
             None
         };
-        let response_meta = exchange.response.as_ref().map(|r| {
+        let mut response_meta = exchange.response.as_ref().map(|r| {
             serde_json::json!({
                 "status": r.status, "statusText": r.status_text, "version": r.version,
                 "headers": r.headers, "contentType": r.content_type, "body": null,
                 "size": r.size, "truncated": r.truncated, "ttfbMs": r.ttfb_ms, "totalMs": r.total_ms,
             })
         });
+        // The response-handler outcome rides in the metadata column: no store schema change.
+        if let Some(script) = &exchange.script {
+            let script = serde_json::to_value(script).map_err(encode)?;
+            response_meta.get_or_insert_with(|| serde_json::json!({}))[SCRIPT_KEY] = script;
+        }
         Ok(HttpRecord {
             id: exchange.entry.id.clone(),
             method: exchange.entry.method.clone(),
@@ -167,8 +179,14 @@ impl History {
         self.file(id)?;
         let row = self.repo.get(&self.project, id)?.ok_or_else(|| IdeError::not_found("history entry not found"))?;
         let decode = |e: serde_json::Error| IdeError::internal(format!("corrupt history entry: {e}"));
-        let mut response: Option<HttpResponse> =
-            row.response_meta.map(serde_json::from_value).transpose().map_err(decode)?;
+        let mut meta = row.response_meta;
+        let script = match meta.as_mut().and_then(|m| m.as_object_mut()).and_then(|m| m.remove(SCRIPT_KEY)) {
+            Some(script) => Some(serde_json::from_value(script).map_err(decode)?),
+            None => None,
+        };
+        // Metadata holding only a script (a request that got no response) has no response.
+        let meta = meta.filter(|m| m.as_object().is_none_or(|o| !o.is_empty()));
+        let mut response: Option<HttpResponse> = meta.map(serde_json::from_value).transpose().map_err(decode)?;
         if let (Some(response), Some(hash)) = (&mut response, row.body_ref) {
             response.body = Some(std::fs::read_to_string(self.body_file(&hash)?)?);
         }
@@ -176,6 +194,7 @@ impl History {
             entry: serde_json::from_value(row.entry).map_err(decode)?,
             request: serde_json::from_value(row.request).map_err(decode)?,
             response,
+            script,
         })
     }
 
@@ -255,6 +274,7 @@ mod tests {
                 body: None,
             },
             response: None,
+            script: None,
         }
     }
 
@@ -285,6 +305,55 @@ mod tests {
         assert_eq!(mode(&dir), 0o700);
         assert_eq!(mode(&bodies), 0o700);
         assert_eq!(mode(&bodies.join(hash)), 0o600);
+    }
+
+    #[test]
+    fn response_handler_results_round_trip_with_and_without_a_response() {
+        use crate::script::{HttpScriptResult, HttpScriptTest};
+        let tmp = tempfile::tempdir().unwrap();
+        let h = History::new(tmp.path().join("h"));
+        let script = HttpScriptResult {
+            tests: vec![HttpScriptTest {
+                name: "status is 200".into(),
+                passed: false,
+                message: Some("got 500".into()),
+            }],
+            logs: vec!["token saved".into()],
+            error: None,
+        };
+        let mut answered = exchange("answered");
+        answered.response = Some(HttpResponse {
+            status: 500,
+            status_text: "Internal Server Error".into(),
+            version: "HTTP/1.1".into(),
+            headers: vec![],
+            content_type: Some("text/plain".into()),
+            body: Some("boom".into()),
+            size: 4.0,
+            truncated: false,
+            ttfb_ms: 1.0,
+            total_ms: 3.0,
+            redirects: vec![],
+        });
+        answered.script = Some(script.clone());
+        h.add(&answered).unwrap();
+        let read = h.get("answered").unwrap();
+        assert_eq!(read.script.as_ref(), Some(&script));
+        let response = read.response.expect("the response survives next to the script");
+        assert_eq!((response.status, response.body.as_deref()), (500, Some("boom")));
+
+        // A request whose handlers ran but which got no response: the script alone comes back.
+        let mut unanswered = exchange("unanswered");
+        let failed = HttpScriptResult { error: Some("handler threw".into()), ..script };
+        unanswered.script = Some(failed.clone());
+        h.add(&unanswered).unwrap();
+        let read = h.get("unanswered").unwrap();
+        assert!(read.response.is_none(), "metadata holding only a script is no response");
+        assert_eq!(read.script, Some(failed));
+
+        h.add(&exchange("plain")).unwrap();
+        let plain = h.get("plain").unwrap();
+        assert!(plain.response.is_none() && plain.script.is_none());
     }
 
     #[test]
@@ -342,6 +411,7 @@ mod migration_tests {
                 total_ms: 3.0,
                 redirects: vec![],
             }),
+            script: None,
         }
     }
 

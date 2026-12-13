@@ -21,7 +21,7 @@ import { setChangesOptions, useChangesOptions, type ChangesScope } from "../chan
 import { attemptDisplayLabel } from "../compareModel";
 import { formatSentAt, normalizeLinkPath } from "../conversation";
 import { openPathLink } from "../Markdown";
-import { branchLabel, CHANGES_KIND, changesKey, isBusy } from "../model";
+import { branchLabel, CHANGES_KIND, changesKey, isBusy, turnNumbers } from "../model";
 import {
   acceptChanges,
   refreshChanges,
@@ -219,6 +219,10 @@ function TaskChanges({ task, tabKey }: { task: AgentTask; tabKey: string }) {
   const { grouped: groupedView, changes: taskChanges, commits: taskCommits } = useTaskChanges(task.id);
   const scope = useChangesOptions((s) => s.scope);
   const lastTurn = useAgents((s) => s.turnChanges.get(task.id));
+  const entries = useAgents((s) => s.entries.get(task.id));
+  const expired = task.expiredCheckpoints;
+  const turnCount = useMemo(() => (expired && entries ? turnNumbers(entries).size : 0), [entries, expired]);
+  const rollbackExpired = scope === "turn" ? !!expired?.turns && turnCount <= expired.turns : !!expired?.baseline;
   const project = useProject((s) => s.project);
   const head = useLocalHead(
     task.isolation === "local" ? task.status : null,
@@ -256,7 +260,7 @@ function TaskChanges({ task, tabKey }: { task: AgentTask; tabKey: string }) {
   const removed = changes?.reduce((n, c) => n + c.removed, 0) ?? 0;
   const rollback = async () => {
     const count = picked.length || changes?.length || 0;
-    if (!count) return;
+    if (!count || rollbackExpired) return;
     const ok = await confirm({
       title: "Rollback Changes",
       message: (
@@ -568,8 +572,14 @@ function TaskChanges({ task, tabKey }: { task: AgentTask; tabKey: string }) {
             <IconButton
               size="small"
               icon="revert"
-              title={picked.length ? "Rollback Selected Changes…" : "Rollback All Changes…"}
-              disabled={!changes?.length || busy}
+              title={
+                rollbackExpired
+                  ? "File rollback is unavailable because this checkpoint expired."
+                  : picked.length
+                    ? "Rollback Selected Changes…"
+                    : "Rollback All Changes…"
+              }
+              disabled={rollbackExpired || !changes?.length || busy}
               onClick={() => void rollback()}
             />
             <IconButton icon="refresh" title="Refresh" size="small" onClick={() => void refreshChanges(task.id)} />

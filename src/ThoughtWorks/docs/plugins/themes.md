@@ -19,7 +19,7 @@ my-theme/
 
 The quickest way to start is `thoughtworks-plugin new --template theme`, or a copy of
 [`plugins/official/harbor-night`](../../plugins/official/harbor-night).
-It contains *Harbor Night*, a complete example dark theme that sets every
+It contains _Harbor Night_, a complete example dark theme that sets every
 themeable token. The rest of this page covers the file format, the token
 reference, porting themes from IntelliJ IDEA and VS Code, and testing.
 
@@ -86,7 +86,7 @@ manifest fields are described in [`plugins/README.md`](../../plugins/README.md).
 ```
 
 Its tokens are merged over the theme's, and the scheme wins where both set a
-token. By convention it holds the *syntax*, *editor* and *ANSI palette* groups
+token. By convention it holds the _syntax_, _editor_ and _ANSI palette_ groups
 of the reference, the parts IntelliJ keeps in an `.icls` file. The split only
 organises the files: a theme can also put everything in its theme file.
 
@@ -96,8 +96,8 @@ The selected theme is injected as one stylesheet on `:root` that outranks the
 built-in theme blocks, and `data-theme` is switched to the theme's `kind`.
 Three things still layer on top of it:
 
-- an accent colour picked in *Settings › Appearance* (other than the default),
-- an explicit scheme or attribute overrides in *Settings › Editor › Color Scheme*,
+- an accent colour picked in _Settings › Appearance_ (other than the default),
+- an explicit scheme or attribute overrides in _Settings › Editor › Color Scheme_,
 - the appearance options that change only metrics (compact mode).
 
 The selection is remembered. When the plugin is disabled or uninstalled the
@@ -109,22 +109,22 @@ these tokens inherits its corresponding base tooltip tokens, including in light 
 
 ## Building, packaging, installing
 
-There is no build step. The package *is* the folder.
+There is no build step. The package _is_ the folder.
 
 1. Run `thoughtworks-plugin new --template theme` (or copy
    `plugins/official/harbor-night`) and rename `id`, `name` and the theme files.
 2. Edit the colours. Keep `kind` truthful (`light` for light backgrounds).
-3. **Install:** *Settings › Plugins › ⚙ › Install Plugin from Disk…* (or the
-   *Install Plugin from Disk…* action) and pick the package folder, or
-   *Install Plugin from Package File…* and pick its `plugin.toml` or a `.zip` of
+3. **Install:** _Settings › Plugins › ⚙ › Install Plugin from Disk…_ (or the
+   _Install Plugin from Disk…_ action) and pick the package folder, or
+   _Install Plugin from Package File…_ and pick its `plugin.toml` or a `.zip` of
    the folder. The manifest and the files it references are copied to
    `<app-data>/plugins/<id>/`.
-4. **Apply:** in *Settings › Plugins*, select the plugin and press *Apply* next
-   to the theme. *Use Default Theme* switches back.
+4. **Apply:** in _Settings › Plugins_, select the plugin and press _Apply_ next
+   to the theme. _Use Default Theme_ switches back.
 
 To iterate without reinstalling, put (or symlink) the package in
-`<project>/.thoughtworks/plugins/<name>/` of an open project. It loads as a *dev*
-plugin, and *Reload* (or the *Reload Plugins* action) picks up your edits.
+`<project>/.thoughtworks/plugins/<name>/` of an open project. It loads as a _dev_
+plugin, and _Reload_ (or the _Reload Plugins_ action) picks up your edits.
 
 To share a theme, publish the folder (a Git repository or a zip). Users
 install it from disk.
@@ -176,66 +176,66 @@ ship no `.icls` at all keep the built-in syntax colours.
 
 #### `.theme.json` → UI theme
 
-| ThoughtWorks token | IntelliJ `ui` key (first present wins) |
-|---|---|
-| `--bg-app` | `Panel.background` |
-| `--bg-frame` | `MainWindow.background`, `MainToolbar.background` |
-| `--bg-island`, `--bg-elev` | `ToolWindow.background` |
-| `--bg-popup` | `Popup.background`, `PopupMenu.background` |
-| `--bg-hover` | `List.hoverBackground`, `Tree.hoverBackground` |
-| `--bg-selected`, `--bg-tree-selected` | `List.selectionBackground`, `Tree.selectionBackground` |
-| `--bg-tree-selected-inactive` | `Tree.selectionInactiveBackground` |
-| `--bg-input`, `--bg-field` | `TextField.background` |
-| `--border` | `Borders.color` |
-| `--border-strong`, `--border-window` | `Component.borderColor`, `Borders.ContrastBorderColor` |
-| `--fg`, `--fg-emphasis` | `Label.foreground` |
-| `--fg-secondary`, `--fg-muted` | `Label.infoForeground`, `Component.infoForeground` |
-| `--fg-subtle`, `--fg-faint` | `Label.disabledForeground` |
-| `--accent` | `Button.default.startBackground`, `Component.focusColor` |
-| `--fg-on-accent`, `--fg-button-primary` | `Button.default.foreground` |
-| `--link`, `--link-hover` | `Link.activeForeground`, `Link.hoverForeground` |
-| `--danger`, `--warning` | `Component.errorFocusColor`, `Component.warningFocusColor` |
-| `--bg-tooltip`, `--fg-tooltip`, `--border-tooltip` | `ToolTip.background`, `.foreground`, `.borderColor` |
-| `--bg-button`, `--border-button` | `Button.startBackground`, `Button.startBorderColor` |
-| `--bg-tab-selected` | `EditorTabs.underlinedTabBackground` |
-| `--border-tab-selected` | `EditorTabs.underlinedBorderColor` (Islands), `EditorTabs.underlineColor` |
-| `--bg-tab-selected-inactive` | `EditorTabs.inactiveUnderlinedTabBackground` |
-| `--border-tab-selected-inactive` | `EditorTabs.inactiveUnderlinedTabBorderColor`, `.inactiveUnderlineColor` |
-| `--fg-completion-match` | `CompletionPopup.matchForeground` |
-| `--bg-toolbar-hover`, `--bg-toolbar-pressed` | `ActionButton.hoverBackground`, `ActionButton.pressedBackground` |
-| `--bg-stripe-hover`, `--bg-stripe-selected` | `ToolWindow.Button.hoverBackground`, `.selectedBackground` |
-| `--scrollbar-thumb`, `--scrollbar-thumb-hover` | `ScrollBar.Mac.thumbColor`, `ScrollBar.Mac.hoverThumbColor` |
-| `--bg-toggle-*` | `ToggleButton.onBackground`, `.offBackground`, `.buttonColor` |
-| `--bg-feedback-*`, `--border-feedback-*` | `Banner.infoBackground`, `Banner.errorBorderColor`, … |
+| ThoughtWorks token                                 | IntelliJ `ui` key (first present wins)                                    |
+| -------------------------------------------------- | ------------------------------------------------------------------------- |
+| `--bg-app`                                         | `Panel.background`                                                        |
+| `--bg-frame`                                       | `MainWindow.background`, `MainToolbar.background`                         |
+| `--bg-island`, `--bg-elev`                         | `ToolWindow.background`                                                   |
+| `--bg-popup`                                       | `Popup.background`, `PopupMenu.background`                                |
+| `--bg-hover`                                       | `List.hoverBackground`, `Tree.hoverBackground`                            |
+| `--bg-selected`, `--bg-tree-selected`              | `List.selectionBackground`, `Tree.selectionBackground`                    |
+| `--bg-tree-selected-inactive`                      | `Tree.selectionInactiveBackground`                                        |
+| `--bg-input`, `--bg-field`                         | `TextField.background`                                                    |
+| `--border`                                         | `Borders.color`                                                           |
+| `--border-strong`, `--border-window`               | `Component.borderColor`, `Borders.ContrastBorderColor`                    |
+| `--fg`, `--fg-emphasis`                            | `Label.foreground`                                                        |
+| `--fg-secondary`, `--fg-muted`                     | `Label.infoForeground`, `Component.infoForeground`                        |
+| `--fg-subtle`, `--fg-faint`                        | `Label.disabledForeground`                                                |
+| `--accent`                                         | `Button.default.startBackground`, `Component.focusColor`                  |
+| `--fg-on-accent`, `--fg-button-primary`            | `Button.default.foreground`                                               |
+| `--link`, `--link-hover`                           | `Link.activeForeground`, `Link.hoverForeground`                           |
+| `--danger`, `--warning`                            | `Component.errorFocusColor`, `Component.warningFocusColor`                |
+| `--bg-tooltip`, `--fg-tooltip`, `--border-tooltip` | `ToolTip.background`, `.foreground`, `.borderColor`                       |
+| `--bg-button`, `--border-button`                   | `Button.startBackground`, `Button.startBorderColor`                       |
+| `--bg-tab-selected`                                | `EditorTabs.underlinedTabBackground`                                      |
+| `--border-tab-selected`                            | `EditorTabs.underlinedBorderColor` (Islands), `EditorTabs.underlineColor` |
+| `--bg-tab-selected-inactive`                       | `EditorTabs.inactiveUnderlinedTabBackground`                              |
+| `--border-tab-selected-inactive`                   | `EditorTabs.inactiveUnderlinedTabBorderColor`, `.inactiveUnderlineColor`  |
+| `--fg-completion-match`                            | `CompletionPopup.matchForeground`                                         |
+| `--bg-toolbar-hover`, `--bg-toolbar-pressed`       | `ActionButton.hoverBackground`, `ActionButton.pressedBackground`          |
+| `--bg-stripe-hover`, `--bg-stripe-selected`        | `ToolWindow.Button.hoverBackground`, `.selectedBackground`                |
+| `--scrollbar-thumb`, `--scrollbar-thumb-hover`     | `ScrollBar.Mac.thumbColor`, `ScrollBar.Mac.hoverThumbColor`               |
+| `--bg-toggle-*`                                    | `ToggleButton.onBackground`, `.offBackground`, `.buttonColor`             |
+| `--bg-feedback-*`, `--border-feedback-*`           | `Banner.infoBackground`, `Banner.errorBorderColor`, …                     |
 
 The full table is `UI_KEYS` in [`src/features/plugins/intellijTheme.ts`](../src/features/plugins/intellijTheme.ts).
 
 #### `.icls` → editor scheme
 
-| ThoughtWorks token | `.icls` option |
-|---|---|
-| `--fg-editor`, `--bg-editor` | attribute `TEXT` (foreground, background) |
-| `--caret`, `--bg-current-line` | colour `CARET_COLOR`, `CARET_ROW_COLOR` |
-| `--bg-editor-selection`, `--fg-editor-selection` | colour `SELECTION_BACKGROUND`, `SELECTION_FOREGROUND` |
-| `--fg-line-number`, `--fg-line-number-current` | colour `LINE_NUMBERS_COLOR`, `LINE_NUMBER_ON_CARET_ROW_COLOR` |
-| `--bg-editor-gutter` | colour `EDITOR_GUTTER_BACKGROUND`, else the editor background (as the new UI paints it; `GUTTER_BACKGROUND` is the classic UI's) |
-| `--border-indent-guide`, `--border-right-margin`, `--fg-whitespace` | colour `INDENT_GUIDE`, `RIGHT_MARGIN_COLOR`, `WHITESPACES` |
-| `--vcs-*`, `--gutter-*` | colour `FILESTATUS_*`, `MODIFIED_LINES_COLOR`, `ADDED_LINES_COLOR`, `DELETED_LINES_COLOR` |
-| `--syn-keyword`, `--syn-string`, `--syn-number` | `DEFAULT_KEYWORD`, `DEFAULT_STRING`, `DEFAULT_NUMBER` |
-| `--syn-comment` (+ `--syn-comment-style`), `--syn-doc-comment` | `DEFAULT_LINE_COMMENT` (+ `FONT_TYPE`), `DEFAULT_DOC_COMMENT` |
-| `--syn-doc-comment-tag`, `--syn-doc-comment-tag-value`, `--syn-doc-markup` (+ `-bg`) | `DEFAULT_DOC_COMMENT_TAG`, `DEFAULT_DOC_COMMENT_TAG_VALUE`, `DEFAULT_DOC_MARKUP` |
-| `--syn-function`, `--syn-function-call` | `DEFAULT_FUNCTION_DECLARATION`, `DEFAULT_FUNCTION_CALL` |
-| `--syn-type`, `--syn-constant`, `--syn-property` | `DEFAULT_CLASS_NAME`, `DEFAULT_CONSTANT`, `DEFAULT_INSTANCE_FIELD` |
-| `--syn-variable`, `--syn-param`, `--syn-builtin` | `DEFAULT_LOCAL_VARIABLE`, `DEFAULT_PARAMETER`, `DEFAULT_PREDEFINED_SYMBOL` |
-| `--syn-annotation`, `--syn-decorator` | `DEFAULT_METADATA` |
-| `--syn-punct`, `--syn-escape` | `DEFAULT_OPERATION_SIGN`, `DEFAULT_VALID_STRING_ESCAPE` |
-| `--syn-tag`, `--syn-attribute`, `--syn-todo`, `--syn-invalid` | `DEFAULT_TAG`, `DEFAULT_ATTRIBUTE`, `TODO_DEFAULT_ATTRIBUTES`, `BAD_CHARACTER` |
-| `--syn-rainbow-1` … `--syn-rainbow-5` (Semantic highlighting, rainbow indent guides) | `RAINBOW_COLOR1` … `RAINBOW_COLOR5` |
-| `--wave-error`, `--wave-warning` | `ERRORS_ATTRIBUTES`, `WARNING_ATTRIBUTES` (effect colour) |
-| `--bg-matched-brace`, `--bg-identifier-under-caret` | `MATCHED_BRACE_ATTRIBUTES`, `IDENTIFIER_UNDER_CARET_ATTRIBUTES` |
-| `--bg-text-search-result`, `--bg-search-result` | `TEXT_SEARCH_RESULT_ATTRIBUTES`, `SEARCH_RESULT_ATTRIBUTES` |
-| `--syn-self`, `--syn-keyword-arg`, `--syn-docstring`, `--syn-predefined` | `PY.SELF_PARAMETER`, `PY.KEYWORD_ARGUMENT`, `PY.DOC_COMMENT`, `PY.BUILTIN_NAME` |
-| `--ansi-*` | `CONSOLE_*_OUTPUT` (`CONSOLE_DARKGRAY_OUTPUT` is bright black, `CONSOLE_GRAY_OUTPUT` white) |
+| ThoughtWorks token                                                                   | `.icls` option                                                                                                                   |
+| ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| `--fg-editor`, `--bg-editor`                                                         | attribute `TEXT` (foreground, background)                                                                                        |
+| `--caret`, `--bg-current-line`                                                       | colour `CARET_COLOR`, `CARET_ROW_COLOR`                                                                                          |
+| `--bg-editor-selection`, `--fg-editor-selection`                                     | colour `SELECTION_BACKGROUND`, `SELECTION_FOREGROUND`                                                                            |
+| `--fg-line-number`, `--fg-line-number-current`                                       | colour `LINE_NUMBERS_COLOR`, `LINE_NUMBER_ON_CARET_ROW_COLOR`                                                                    |
+| `--bg-editor-gutter`                                                                 | colour `EDITOR_GUTTER_BACKGROUND`, else the editor background (as the new UI paints it; `GUTTER_BACKGROUND` is the classic UI's) |
+| `--border-indent-guide`, `--border-right-margin`, `--fg-whitespace`                  | colour `INDENT_GUIDE`, `RIGHT_MARGIN_COLOR`, `WHITESPACES`                                                                       |
+| `--vcs-*`, `--gutter-*`                                                              | colour `FILESTATUS_*`, `MODIFIED_LINES_COLOR`, `ADDED_LINES_COLOR`, `DELETED_LINES_COLOR`                                        |
+| `--syn-keyword`, `--syn-string`, `--syn-number`                                      | `DEFAULT_KEYWORD`, `DEFAULT_STRING`, `DEFAULT_NUMBER`                                                                            |
+| `--syn-comment` (+ `--syn-comment-style`), `--syn-doc-comment`                       | `DEFAULT_LINE_COMMENT` (+ `FONT_TYPE`), `DEFAULT_DOC_COMMENT`                                                                    |
+| `--syn-doc-comment-tag`, `--syn-doc-comment-tag-value`, `--syn-doc-markup` (+ `-bg`) | `DEFAULT_DOC_COMMENT_TAG`, `DEFAULT_DOC_COMMENT_TAG_VALUE`, `DEFAULT_DOC_MARKUP`                                                 |
+| `--syn-function`, `--syn-function-call`                                              | `DEFAULT_FUNCTION_DECLARATION`, `DEFAULT_FUNCTION_CALL`                                                                          |
+| `--syn-type`, `--syn-constant`, `--syn-property`                                     | `DEFAULT_CLASS_NAME`, `DEFAULT_CONSTANT`, `DEFAULT_INSTANCE_FIELD`                                                               |
+| `--syn-variable`, `--syn-param`, `--syn-builtin`                                     | `DEFAULT_LOCAL_VARIABLE`, `DEFAULT_PARAMETER`, `DEFAULT_PREDEFINED_SYMBOL`                                                       |
+| `--syn-annotation`, `--syn-decorator`                                                | `DEFAULT_METADATA`                                                                                                               |
+| `--syn-punct`, `--syn-escape`                                                        | `DEFAULT_OPERATION_SIGN`, `DEFAULT_VALID_STRING_ESCAPE`                                                                          |
+| `--syn-tag`, `--syn-attribute`, `--syn-todo`, `--syn-invalid`                        | `DEFAULT_TAG`, `DEFAULT_ATTRIBUTE`, `TODO_DEFAULT_ATTRIBUTES`, `BAD_CHARACTER`                                                   |
+| `--syn-rainbow-1` … `--syn-rainbow-5` (Semantic highlighting, rainbow indent guides) | `RAINBOW_COLOR1` … `RAINBOW_COLOR5`                                                                                              |
+| `--wave-error`, `--wave-warning`                                                     | `ERRORS_ATTRIBUTES`, `WARNING_ATTRIBUTES` (effect colour)                                                                        |
+| `--bg-matched-brace`, `--bg-identifier-under-caret`                                  | `MATCHED_BRACE_ATTRIBUTES`, `IDENTIFIER_UNDER_CARET_ATTRIBUTES`                                                                  |
+| `--bg-text-search-result`, `--bg-search-result`                                      | `TEXT_SEARCH_RESULT_ATTRIBUTES`, `SEARCH_RESULT_ATTRIBUTES`                                                                      |
+| `--syn-self`, `--syn-keyword-arg`, `--syn-docstring`, `--syn-predefined`             | `PY.SELF_PARAMETER`, `PY.KEYWORD_ARGUMENT`, `PY.DOC_COMMENT`, `PY.BUILTIN_NAME`                                                  |
+| `--ansi-*`                                                                           | `CONSOLE_*_OUTPUT` (`CONSOLE_DARKGRAY_OUTPUT` is bright black, `CONSOLE_GRAY_OUTPUT` white)                                      |
 
 The full tables are `ICLS_COLORS` and `ICLS_ATTRIBUTES` in the same file. An
 attribute written as `<value />` has no colours of its own and shows as plain
@@ -247,65 +247,65 @@ A VS Code theme (`themes/*.json` in the extension) has `type` (`dark` / `light`
 / `hc`), `colors` (workbench) and `tokenColors` (TextMate scopes). Set `kind`
 from `type`, then map:
 
-| ThoughtWorks token | VS Code `colors` key |
-|---|---|
-| `--bg-frame` | `titleBar.activeBackground`, `activityBar.background` |
-| `--bg-island`, `--bg-app` | `editor.background`, `sideBar.background` |
-| `--bg-elev` | `sideBarSectionHeader.background`, `editorGroupHeader.tabsBackground` |
-| `--bg-popup`, `--border-popup` | `editorWidget.background`, `editorWidget.border` |
-| `--bg-hover` | `list.hoverBackground` |
-| `--bg-selected`, `--bg-tree-selected` | `list.activeSelectionBackground` |
-| `--bg-tree-selected-inactive` | `list.inactiveSelectionBackground` |
-| `--border` | `panel.border`, `sideBar.border` |
-| `--fg` | `foreground`, `sideBar.foreground` |
-| `--fg-muted`, `--fg-subtle` | `descriptionForeground`, `disabledForeground` |
-| `--accent`, `--fg-on-accent` | `button.background`, `button.foreground` |
-| `--focus-ring-soft` | `focusBorder` |
-| `--link` | `textLink.foreground` |
-| `--bg-input`, `--bg-field` | `input.background` |
-| `--bg-tab-selected`, `--border-tab-selected` | `tab.activeBackground`, `tab.activeBorderTop` |
-| `--bg-tab-selected-inactive`, `--border-tab-selected-inactive` | `tab.unfocusedActiveBackground`, `tab.unfocusedActiveBorderTop` |
-| `--scrollbar-thumb`, `--scrollbar-thumb-hover` | `scrollbarSlider.background`, `scrollbarSlider.hoverBackground` |
-| `--danger`, `--warning`, `--info` | `errorForeground`, `editorWarning.foreground`, `editorInfo.foreground` |
+| ThoughtWorks token                                                                                     | VS Code `colors` key                                                                                                                                                                                 |
+| ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--bg-frame`                                                                                           | `titleBar.activeBackground`, `activityBar.background`                                                                                                                                                |
+| `--bg-island`, `--bg-app`                                                                              | `editor.background`, `sideBar.background`                                                                                                                                                            |
+| `--bg-elev`                                                                                            | `sideBarSectionHeader.background`, `editorGroupHeader.tabsBackground`                                                                                                                                |
+| `--bg-popup`, `--border-popup`                                                                         | `editorWidget.background`, `editorWidget.border`                                                                                                                                                     |
+| `--bg-hover`                                                                                           | `list.hoverBackground`                                                                                                                                                                               |
+| `--bg-selected`, `--bg-tree-selected`                                                                  | `list.activeSelectionBackground`                                                                                                                                                                     |
+| `--bg-tree-selected-inactive`                                                                          | `list.inactiveSelectionBackground`                                                                                                                                                                   |
+| `--border`                                                                                             | `panel.border`, `sideBar.border`                                                                                                                                                                     |
+| `--fg`                                                                                                 | `foreground`, `sideBar.foreground`                                                                                                                                                                   |
+| `--fg-muted`, `--fg-subtle`                                                                            | `descriptionForeground`, `disabledForeground`                                                                                                                                                        |
+| `--accent`, `--fg-on-accent`                                                                           | `button.background`, `button.foreground`                                                                                                                                                             |
+| `--focus-ring-soft`                                                                                    | `focusBorder`                                                                                                                                                                                        |
+| `--link`                                                                                               | `textLink.foreground`                                                                                                                                                                                |
+| `--bg-input`, `--bg-field`                                                                             | `input.background`                                                                                                                                                                                   |
+| `--bg-tab-selected`, `--border-tab-selected`                                                           | `tab.activeBackground`, `tab.activeBorderTop`                                                                                                                                                        |
+| `--bg-tab-selected-inactive`, `--border-tab-selected-inactive`                                         | `tab.unfocusedActiveBackground`, `tab.unfocusedActiveBorderTop`                                                                                                                                      |
+| `--scrollbar-thumb`, `--scrollbar-thumb-hover`                                                         | `scrollbarSlider.background`, `scrollbarSlider.hoverBackground`                                                                                                                                      |
+| `--danger`, `--warning`, `--info`                                                                      | `errorForeground`, `editorWarning.foreground`, `editorInfo.foreground`                                                                                                                               |
 | `--vcs-modified`, `--vcs-added`, `--vcs-deleted`, `--vcs-untracked`, `--vcs-ignored`, `--vcs-conflict` | `gitDecoration.modifiedResourceForeground`, `.addedResourceForeground`, `.deletedResourceForeground`, `.untrackedResourceForeground`, `.ignoredResourceForeground`, `.conflictingResourceForeground` |
-| `--fg-editor` | `editor.foreground` |
-| `--caret` | `editorCursor.foreground` |
-| `--bg-current-line` | `editor.lineHighlightBackground` |
-| `--bg-editor-selection`, `--bg-editor-selection-inactive`, `--fg-editor-selection` | `editor.selectionBackground`, `editor.inactiveSelectionBackground`, `editor.selectionForeground` |
-| `--fg-line-number`, `--fg-line-number-current` | `editorLineNumber.foreground`, `editorLineNumber.activeForeground` |
-| `--border-indent-guide`, `--border-indent-guide-active` | `editorIndentGuide.background1`, `editorIndentGuide.activeBackground1` |
-| `--fg-whitespace` | `editorWhitespace.foreground` |
-| `--bg-text-search-result`, `--bg-text-search-result-current` | `editor.findMatchHighlightBackground`, `editor.findMatchBackground` |
-| `--bg-matched-brace` | `editorBracketMatch.background` |
-| `--syn-bracket-1` … `--syn-bracket-5` (Rainbow brackets) | `editorBracketHighlight.foreground1` … `foreground5` |
-| `--bg-identifier-under-caret`, `-write` | `editor.wordHighlightBackground`, `editor.wordHighlightStrongBackground` |
-| `--wave-error`, `--wave-warning` | `editorError.foreground`, `editorWarning.foreground` |
-| `--gutter-modified`, `--gutter-added`, `--gutter-deleted` | `editorGutter.modifiedBackground`, `.addedBackground`, `.deletedBackground` |
-| `--fg-inlay`, `--bg-inlay` | `editorInlayHint.foreground`, `editorInlayHint.background` |
-| `--ansi-*` | `terminal.ansiBlack` … `terminal.ansiBrightWhite` |
+| `--fg-editor`                                                                                          | `editor.foreground`                                                                                                                                                                                  |
+| `--caret`                                                                                              | `editorCursor.foreground`                                                                                                                                                                            |
+| `--bg-current-line`                                                                                    | `editor.lineHighlightBackground`                                                                                                                                                                     |
+| `--bg-editor-selection`, `--bg-editor-selection-inactive`, `--fg-editor-selection`                     | `editor.selectionBackground`, `editor.inactiveSelectionBackground`, `editor.selectionForeground`                                                                                                     |
+| `--fg-line-number`, `--fg-line-number-current`                                                         | `editorLineNumber.foreground`, `editorLineNumber.activeForeground`                                                                                                                                   |
+| `--border-indent-guide`, `--border-indent-guide-active`                                                | `editorIndentGuide.background1`, `editorIndentGuide.activeBackground1`                                                                                                                               |
+| `--fg-whitespace`                                                                                      | `editorWhitespace.foreground`                                                                                                                                                                        |
+| `--bg-text-search-result`, `--bg-text-search-result-current`                                           | `editor.findMatchHighlightBackground`, `editor.findMatchBackground`                                                                                                                                  |
+| `--bg-matched-brace`                                                                                   | `editorBracketMatch.background`                                                                                                                                                                      |
+| `--syn-bracket-1` … `--syn-bracket-5` (Rainbow brackets)                                               | `editorBracketHighlight.foreground1` … `foreground5`                                                                                                                                                 |
+| `--bg-identifier-under-caret`, `-write`                                                                | `editor.wordHighlightBackground`, `editor.wordHighlightStrongBackground`                                                                                                                             |
+| `--wave-error`, `--wave-warning`                                                                       | `editorError.foreground`, `editorWarning.foreground`                                                                                                                                                 |
+| `--gutter-modified`, `--gutter-added`, `--gutter-deleted`                                              | `editorGutter.modifiedBackground`, `.addedBackground`, `.deletedBackground`                                                                                                                          |
+| `--fg-inlay`, `--bg-inlay`                                                                             | `editorInlayHint.foreground`, `editorInlayHint.background`                                                                                                                                           |
+| `--ansi-*`                                                                                             | `terminal.ansiBlack` … `terminal.ansiBrightWhite`                                                                                                                                                    |
 
 `tokenColors` → syntax tokens, by TextMate scope:
 
-| ThoughtWorks token | Scope |
-|---|---|
-| `--syn-keyword` | `keyword`, `storage.type`, `storage.modifier` |
-| `--syn-string` | `string` |
-| `--syn-escape` | `constant.character.escape` |
-| `--syn-number` | `constant.numeric` |
-| `--syn-constant` | `constant.language`, `variable.other.constant` |
-| `--syn-comment`, `--syn-doc-comment` | `comment`, `comment.block.documentation` |
-| `--syn-function`, `--syn-function-call` | `entity.name.function`, `meta.function-call` |
-| `--syn-type` | `entity.name.type`, `entity.name.class`, `support.class` |
-| `--syn-variable`, `--syn-param` | `variable`, `variable.parameter` |
-| `--syn-property` | `variable.other.property`, `variable.other.member` |
-| `--syn-builtin`, `--syn-predefined` | `support.function`, `support.variable` |
-| `--syn-self` | `variable.language.self`, `variable.language.this` |
-| `--syn-annotation`, `--syn-decorator` | `meta.decorator`, `storage.type.annotation` |
-| `--syn-punct` | `punctuation`, `keyword.operator` |
-| `--syn-tag`, `--syn-attribute` | `entity.name.tag`, `entity.other.attribute-name` |
-| `--syn-regexp` | `string.regexp` |
+| ThoughtWorks token                                        | Scope                                                          |
+| --------------------------------------------------------- | -------------------------------------------------------------- |
+| `--syn-keyword`                                           | `keyword`, `storage.type`, `storage.modifier`                  |
+| `--syn-string`                                            | `string`                                                       |
+| `--syn-escape`                                            | `constant.character.escape`                                    |
+| `--syn-number`                                            | `constant.numeric`                                             |
+| `--syn-constant`                                          | `constant.language`, `variable.other.constant`                 |
+| `--syn-comment`, `--syn-doc-comment`                      | `comment`, `comment.block.documentation`                       |
+| `--syn-function`, `--syn-function-call`                   | `entity.name.function`, `meta.function-call`                   |
+| `--syn-type`                                              | `entity.name.type`, `entity.name.class`, `support.class`       |
+| `--syn-variable`, `--syn-param`                           | `variable`, `variable.parameter`                               |
+| `--syn-property`                                          | `variable.other.property`, `variable.other.member`             |
+| `--syn-builtin`, `--syn-predefined`                       | `support.function`, `support.variable`                         |
+| `--syn-self`                                              | `variable.language.self`, `variable.language.this`             |
+| `--syn-annotation`, `--syn-decorator`                     | `meta.decorator`, `storage.type.annotation`                    |
+| `--syn-punct`                                             | `punctuation`, `keyword.operator`                              |
+| `--syn-tag`, `--syn-attribute`                            | `entity.name.tag`, `entity.other.attribute-name`               |
+| `--syn-regexp`                                            | `string.regexp`                                                |
 | `--syn-markup-heading`, `--syn-markup-code`, `--syn-link` | `markup.heading`, `markup.inline.raw`, `markup.underline.link` |
-| `--syn-invalid` | `invalid` |
+| `--syn-invalid`                                           | `invalid`                                                      |
 
 A `fontStyle: "italic"` on comments maps to `"--syn-comment-style": "italic"`.
 
@@ -315,8 +315,8 @@ A `fontStyle: "italic"` on comments maps to `"--syn-comment-style": "italic"`.
   Project tool window with a selection, the editor with a few languages, Search
   Everywhere, a popup menu, a tooltip, Settings, the terminal (`ls --color`),
   a diff, and the VCS colours in the Commit tool window.
-- *Settings › Plugins* shows a load error (with the file and line) if the JSON
-  or a value is invalid. *Reload* re-reads a dev plugin.
+- _Settings › Plugins_ shows a load error (with the file and line) if the JSON
+  or a value is invalid. _Reload_ re-reads a dev plugin.
 - Text should keep at least WCAG AA contrast (4.5:1) on its surfaces. The
   built-in themes are checked by `src/features/settings/__tests__/contrast.test.ts`.
 - Repository checks (for changes to this repo): `pnpm vitest run scripts/theme`
@@ -332,7 +332,7 @@ a token.
 
 <!-- BEGIN GENERATED TOKEN REFERENCE: pnpm gen:theme-docs -->
 
-269 themeable tokens: 125 in the UI theme file, 144 in the editor colour scheme file.
+286 themeable tokens: 133 in the UI theme file, 153 in the editor colour scheme file.
 
 ### Surfaces (UI theme)
 
@@ -387,6 +387,7 @@ a token.
 | Token | Islands Dark | Islands Light |
 |---|---|---|
 | `--chart-series` | `#e07a7c` | `#d9686a` |
+| `--chart-series-secondary` | `#d59637` | `#b55e12` |
 
 ### Status (UI theme)
 
@@ -415,10 +416,13 @@ a token.
 | `--diff-modified` | `#385570` | `#c2d8f2` |
 | `--diff-inserted` | `#294436` | `#bee6be` |
 | `--diff-deleted` | `#484a4a` | `#d6d6d6` |
+| `--diff-conflict` | `#45302b` | `#ffd5cc` |
 | `--diff-modified-stripe` | `#43698d` | `#b6d2f2` |
 | `--diff-inserted-stripe` | `#447152` | `#aadeaa` |
 | `--diff-deleted-stripe` | `#656e76` | `#c8c8c8` |
 | `--diff-conflict-stripe` | `#8f5247` | `#ffc8bd` |
+| `--diff-separator-wave` | `var(--fg-subtle)` | `var(--fg-subtle)` |
+| `--bg-log-current-branch` | `color-mix(in srgb, var(--accent) 8%, var(--bg-app))` | `color-mix(in srgb, var(--accent) 8%, var(--bg-app))` |
 
 ### Syntax (editor scheme)
 
@@ -446,6 +450,9 @@ a token.
 | `--syn-variable` | `#bcbec4` | `#080808` |
 | `--syn-global` | `var(--syn-variable)` | `var(--syn-variable)` |
 | `--syn-namespace` | `var(--fg-editor)` | `var(--fg-editor)` |
+| `--syn-go-package` | `#a9bb75` | `#526a25` |
+| `--syn-go-type` | `#6bb7c8` | `#007083` |
+| `--syn-go-call` | `#bda77a` | `#7d5d26` |
 | `--syn-param` | `#bcbec4` | `#080808` |
 | `--syn-property` | `#c77dbb` | `#871094` |
 | `--syn-constant` | `#c77dbb` | `#871094` |
@@ -480,6 +487,7 @@ a token.
 | `--syn-escape` | `#cf8e6d` | `#0037a6` |
 | `--syn-regexp` | `#42c3d4` | `#264eff` |
 | `--syn-tag` | `#d5b778` | `#0033b3` |
+| `--syn-custom-tag` | `#2fbaa3` | `#b21dbf` |
 | `--syn-attribute` | `#bcbec4` | `#174ad4` |
 | `--syn-todo` | `#8bb33d` | `#008dde` |
 | `--syn-link` | `#548af7` | `#006dcc` |
@@ -510,6 +518,7 @@ a token.
 | `--border-indent-guide` | `#323438` | `#ebecf0` |
 | `--border-indent-guide-active` | `#4e5157` | `#aeb3c2` |
 | `--border-right-margin` | `#323438` | `#ebecf0` |
+| `--border-doc-comment-guide` | `#394d3f` | `#e8e8e8` |
 | `--bg-editor-selection` | `#214283` | `#a6d2ff` |
 | `--bg-editor-selection-inactive` | `#1d3460` | `#c9e3ff` |
 | `--fg-editor-selection` | `inherit` | `inherit` |
@@ -528,6 +537,10 @@ a token.
 | `--fg-deprecated` | `#8c8f95` | `#6c707e` |
 | `--bg-identifier-under-caret` | `#373b39` | `#edebfc` |
 | `--bg-identifier-under-caret-write` | `#402f33` | `#fce8f4` |
+| `--identifier-under-caret-stripe` | `#5b786a` | `#d0a1ff` |
+| `--identifier-under-caret-write-stripe` | `#ba6387` | `#f0a8d2` |
+| `--fg-identifier-under-caret` | `inherit` | `inherit` |
+| `--fg-identifier-under-caret-write` | `inherit` | `inherit` |
 | `--fg-inlay` | `#868a91` | `#73767c` |
 | `--bg-inlay` | `#393b40` | `#00000012` |
 | `--wave-error` | `#fa6675` | `#f50000` |
@@ -658,7 +671,11 @@ a token.
 | `--bg-search-match` | `#ba9752` | `#fee6b1` |
 | `--bg-search-match-current` | `#f2c55c` | `#fcd47e` |
 | `--fg-search-match` | `#191a1c` | `#000000` |
+| `--bg-list-match` | `#ba9752` | `#fee6b1` |
+| `--fg-list-match` | `#191a1c` | `#000000` |
 | `--bg-dialog` | `#191a1c` | `#f7f8f9` |
+| `--bg-message-dialog` | `var(--bg-popup)` | `var(--bg-dialog)` |
+| `--bg-message-dialog-primary` | `#3871e1` | `#3871e1` |
 | `--bg-popup-inline` | `#26282c` | `#f7f8f9` |
 | `--bg-popup-advertiser` | `#26282c` | `#f7f8f9` |
 | `--bg-feedback-info` | `#233558` | `#f7f8ff` |

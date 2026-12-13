@@ -89,7 +89,7 @@ import { breakpointCompletionSource } from "../conditionCompletion";
 import { useExpressionCompletion } from "./ExpressionCompletion";
 import { pushHistory, readHistory } from "./expressionHistory";
 import { isImeKey } from "@/platform/ime";
-import { tx, txPart } from "@/platform/i18n";
+import { tx, txPart, txTemplate } from "@/platform/i18n";
 import styles from "./Overlays.module.css";
 
 export function DebuggerOverlays() {
@@ -127,7 +127,7 @@ function TableView() {
 }
 
 function errorText(e: unknown) {
-  return e instanceof Error ? e.message : String(e);
+  return txTemplate(e instanceof Error ? e.message : String(e));
 }
 
 // --- breakpoint properties popover ------------------------------------------

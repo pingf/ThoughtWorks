@@ -108,7 +108,16 @@ import {
   targetFolder,
   undoLastFileOperation,
 } from "./operations";
-import { isInside, isJavaIdentifier, nameOf, parentOf, relativeTo, splitExtension, tildify } from "./paths";
+import {
+  isInside,
+  isSameOrInside,
+  isJavaIdentifier,
+  nameOf,
+  parentOf,
+  relativeTo,
+  splitExtension,
+  tildify,
+} from "./paths";
 import {
   VIEW_MODES,
   autoExpand,
@@ -122,6 +131,7 @@ import {
   loadOutline,
   previewTabEnabled,
   revealPath,
+  segmentTarget,
   selectModel,
   setDropTarget,
   setExpanded,
@@ -357,6 +367,44 @@ interface RowProps {
 const holdsOpenFile = (dir: string, files: readonly string[]) =>
   files.some((f) => f.length > dir.length && f.startsWith(dir) && (f[dir.length] === "/" || f[dir.length] === "\\"));
 
+function clickedSegment(target: EventTarget | null): string | undefined {
+  return target instanceof HTMLElement
+    ? target.closest<HTMLElement>("[data-project-segment]")?.dataset.projectSegment
+    : undefined;
+}
+
+function CompactedLabel({
+  node,
+  matches,
+  selected,
+}: {
+  node: ProjectNode;
+  matches: TreeRowState["matches"];
+  selected?: string;
+}) {
+  const separator = node.label[nameOf(node.chain[0]!).length];
+  let offset = 0;
+  return node.chain.map((path, i) => {
+    const name = nameOf(path);
+    const start = offset;
+    offset += name.length + 1;
+    return (
+      <span key={path}>
+        {i > 0 && separator}
+        <span data-project-segment={path} className={clsx(path === selected && styles.selectedSegment)}>
+          <HighlightedText
+            text={name}
+            indices={matches
+              ?.filter((index) => index >= start && index < start + name.length)
+              .map((index) => index - start)}
+            tone="accent"
+          />
+        </span>
+      </span>
+    );
+  });
+}
+
 const Row = memo(function Row({
   node,
   roots,
@@ -376,6 +424,9 @@ const Row = memo(function Row({
 }: RowProps) {
   // Memoised: redraw this row itself when the file icon theme changes.
   useFileIconRevision();
+  const selectedSegment = useProjectTree((s) =>
+    s.selected.has(node.key) ? s.selectedSegments.get(node.key) : undefined,
+  );
   const decoration = useFileDecoration(node.virtualFolder ? "" : node.path);
   const deco = node.virtualFolder ? {} : decoration;
   const root = useProjectTree((s) => s.root);
@@ -471,7 +522,7 @@ const Row = memo(function Row({
       ) : (
         <>
           <span className={styles.labelGroup}>
-            <HighlightedText
+            <span
               className={clsx(
                 styles.label,
                 // Project and module roots use semibold labels.
@@ -482,10 +533,13 @@ const Row = memo(function Row({
                 deco.error && styles.error,
               )}
               style={!unavailable && deco.color ? { color: deco.color } : undefined}
-              text={deco.label ?? label}
-              indices={matches}
-              tone="accent"
-            />
+            >
+              {node.chain.length > 1 && !deco.label ? (
+                <CompactedLabel node={node} matches={matches} selected={selectedSegment} />
+              ) : (
+                <HighlightedText text={deco.label ?? label} indices={matches} tone="accent" />
+              )}
+            </span>
             {deco.suffix && <DecorationSuffix segments={deco.suffix} color={deco.suffixColor} />}
             {(detail || showUnavailableDetail) && (
               <span className={styles.detail} title={detailTitle}>
@@ -587,8 +641,14 @@ const DRAG_THRESHOLD = 4;
 /** IDEA's "excluded" look: excluded folders and what is under them get a muted band. */
 const EXCLUDED_TINT = "var(--vcs-ignored)";
 
-/** Folder under a viewport point inside `container` (a file row resolves to its folder). */
-function folderAt(container: HTMLElement | null, x: number, y: number): { key: string; path: string } | null {
+interface FolderDropTarget {
+  key: string;
+  path: string;
+  hoverKey: string;
+}
+
+/** The hovered row and the folder it drops into. */
+function folderAt(container: HTMLElement | null, x: number, y: number): FolderDropTarget | null {
   if (!container) return null;
   const el = document.elementFromPoint(x, y);
   if (!el || !container.contains(el)) return null;
@@ -596,12 +656,13 @@ function folderAt(container: HTMLElement | null, x: number, y: number): { key: s
   const content =
     (row ?? el).querySelector<HTMLElement>("[data-project-path]") ?? el.closest<HTMLElement>("[data-project-path]");
   if (!content) return null;
-  const path = content.dataset.projectPath!;
-  if (content.dataset.dir) return { key: content.dataset.projectKey!, path };
+  const path = clickedSegment(el) ?? content.dataset.projectPath!;
+  const hoverKey = content.dataset.projectKey!;
+  if (content.dataset.dir) return { key: hoverKey, path, hoverKey };
   const parent = parentOf(path);
   const model = selectModel(useProjectTree.getState());
   const key = model.keyOfPath.get(parent);
-  return key ? { key, path: model.byKey.get(key)?.path ?? parent } : null;
+  return key ? { key, path: model.byKey.get(key)?.path ?? parent, hoverKey } : null;
 }
 
 /** A point over `container` but on no row (below the last one): OS folders dropped there attach to the workspace. */
@@ -649,6 +710,7 @@ export function ProjectView() {
   const expanded = useProjectTree((s) => s.expanded);
   const slowListings = useProjectTree((s) => s.slowListings);
   const selected = useProjectTree((s) => s.selected);
+  const selectedSegments = useProjectTree((s) => s.selectedSegments);
   const lead = useProjectTree((s) => s.lead);
   const editing = useProjectTree((s) => s.editing);
   const clipboard = useProjectTree((s) => s.clipboard);
@@ -847,8 +909,12 @@ export function ProjectView() {
       showContextMenu(e, contextMenuItems([rootNode], { x: e.clientX, y: e.clientY }));
       return;
     }
-    const nodes = [...sel].map((k) => m.byKey.get(k)).filter((n): n is ProjectNode => !!n && !n.placeholder);
-    const target = nodes.length ? nodes : [node];
+    if (node.chain.length > 1) setSelection(sel, node.key, clickedSegment(e.target));
+    const nodes = [...sel]
+      .map((k) => m.byKey.get(k))
+      .filter((n): n is ProjectNode => !!n && !n.placeholder)
+      .map((n) => segmentTarget(n));
+    const target = nodes.length ? nodes : [segmentTarget(node)];
     const menuPath = target.length === 1 && target[0]!.group ? target[0]!.menuPath : undefined;
     if (menuPath) {
       // A solution group: only the contributed items of its `.sln` (Build, Add Existing Project…).
@@ -875,9 +941,14 @@ export function ProjectView() {
   const dragged = useRef(false);
 
   const onRowClick = useCallback((node: ProjectNode, e: ReactMouseEvent) => {
+    const { selected, editing: ed } = useProjectTree.getState();
+    const segment = clickedSegment(e.target);
+    if (e.button === 0 && segment && !ed && !dragged.current && selected.has(node.key)) {
+      setSelection(selected, node.key, segment);
+    }
     if (e.button !== 0 || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
     if (node.placeholder || (node.group && !node.virtualFolder) || dragged.current) return;
-    const { options: o, editing: ed } = useProjectTree.getState();
+    const { options: o } = useProjectTree.getState();
     if (ed) return;
     if (e.detail > 1 && !(node.dir && o.singleClickExpand && e.detail % 2 === 1)) return;
     if (node.dir) {
@@ -908,8 +979,8 @@ export function ProjectView() {
       useProjectTree.getState().editing
     )
       return;
-    const before = useProjectTree.getState().selected;
-    const lead = useProjectTree.getState().lead;
+    const { selected: before, lead, selectedSegments } = useProjectTree.getState();
+    const segment = clickedSegment(e.target);
     const startX = e.clientX,
       startY = e.clientY;
     let active = false;
@@ -951,6 +1022,12 @@ export function ProjectView() {
       else held = scroller.scrollTop;
       if (scroller.scrollLeft !== heldLeft) scroller.scrollLeft = heldLeft;
     };
+    const canDropHere = (target: FolderDropTarget) =>
+      paths.length > 0 &&
+      !nodes.some((node) => node.key === target.hoverKey) &&
+      !isReadOnlyPath(target.path) &&
+      !paths.some((path) => isSameOrInside(target.path, path));
+
     const edgeScroll = () => {
       frame = 0;
       if (!scroller || !pointer || !inside(pointer)) return;
@@ -961,14 +1038,7 @@ export function ProjectView() {
       held = scroller.scrollTop;
       if (held !== before) {
         const target = folderAt(containerRef.current, pointer.x, pointer.y);
-        setDropTarget(
-          paths.length &&
-            target &&
-            !isReadOnlyPath(target.path) &&
-            !paths.some((p) => target.path === p || isInside(target.path, p))
-            ? target.key
-            : null,
-        );
+        setDropTarget(target && canDropHere(target) ? target.hoverKey : null);
         frame = requestAnimationFrame(edgeScroll);
       }
     };
@@ -982,13 +1052,15 @@ export function ProjectView() {
         if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < DRAG_THRESHOLD) return;
         active = true;
         dragged.current = true;
-        endDrag = beginDrag();
+        endDrag = beginDrag("default");
         const m = selectModel(useProjectTree.getState());
         const keys = before.has(node.key) ? [...before] : [node.key];
-        if (before.has(node.key)) setSelection(before, lead);
+        if (before.has(node.key))
+          setSelection(before, lead, lead === node.key ? segment : selectedSegments.get(lead ?? ""));
         nodes = keys
           .map((k) => m.byKey.get(k))
-          .filter((n): n is ProjectNode => !!n && !n.placeholder && !n.virtualFolder);
+          .filter((n): n is ProjectNode => !!n && !n.placeholder && !n.virtualFolder)
+          .map((n) => segmentTarget(n, n.key === node.key ? (segment ?? n.path) : selectedSegments.get(n.key)));
         // A project root is a folder to a target outside the tree (the terminal, an editor, an
         // agent composer), and PyCharm drags it the same way; moving one inside the tree is not a
         // move we make, so it stays out of what an in-tree drop moves and out of an OS drag.
@@ -1027,12 +1099,7 @@ export function ProjectView() {
       keep();
       if (!frame) frame = requestAnimationFrame(edgeScroll);
       const target = folderAt(containerRef.current, ev.clientX, ev.clientY);
-      const valid =
-        paths.length > 0 &&
-        target &&
-        !isReadOnlyPath(target.path) &&
-        !paths.some((p) => target.path === p || isInside(target.path, p));
-      setDropTarget(valid ? target.key : null);
+      setDropTarget(target && canDropHere(target) ? target.hoverKey : null);
       if (target) files?.cancel();
       else files?.move(ev.clientX, ev.clientY);
       setDrag({
@@ -1045,8 +1112,7 @@ export function ProjectView() {
     };
     const up = (ev: PointerEvent) => {
       const target = active ? folderAt(containerRef.current, ev.clientX, ev.clientY) : null;
-      const valid =
-        target && !isReadOnlyPath(target.path) && !paths.some((p) => target.path === p || isInside(target.path, p));
+      const valid = target && canDropHere(target);
       const session = files;
       files = null;
       cleanup();
@@ -1288,7 +1354,9 @@ export function ProjectView() {
         roots={model.roots}
         getKey={getKey}
         getLabel={getLabel}
-        getDirectory={(node) => (node.group || node.placeholder ? null : targetFolder(node))}
+        getDirectory={(node) =>
+          node.group || node.placeholder ? null : targetFolder(segmentTarget(node, selectedSegments.get(node.key)))
+        }
         getChildren={getChildren}
         isExpandable={isExpandable}
         activateExpandable={(node) => !node.dir && model.children.has(node.key)}

@@ -33,6 +33,8 @@ import {
   type TextEditorHandle,
 } from "@/editor/api";
 import { showContextMenu } from "dishui/host";
+import { usePlatform } from "@/platform/platformInfo";
+import { alignScrollOnWayland } from "../cm/alignScrollOnWayland";
 import { appearanceEffects, baseExtensions, compartments, contributionExtensions, prefsOf } from "../cm/setup";
 import { effectiveAppearance, localAppearanceField, setLocalAppearance, type LocalAppearanceKey } from "../cm/prefs";
 import { highlightingLevelOf, setHighlightingLevel, type HighlightingLevel } from "../cm/localAppearance";
@@ -249,6 +251,7 @@ export class EditorSlot {
 
   private slotExtensions() {
     return [
+      usePlatform.getState().os === "linux" ? alignScrollOnWayland : [],
       this.model.manager.workspaceHistory.extension(this.historyTarget),
       documentSynced.of(() => this.model.sync.whenIdle()),
       EditorView.updateListener.of((u) => {
