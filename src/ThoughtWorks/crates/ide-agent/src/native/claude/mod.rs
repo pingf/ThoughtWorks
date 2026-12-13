@@ -243,10 +243,12 @@ struct State {
     titling: bool,
 }
 
+type PromptReply = (TurnEnd, (u64, bool));
+
 struct Turn {
     /// The uuids of its messages: the prompt, then steers.
     uuids: Vec<String>,
-    done: Option<oneshot::Sender<TurnEnd>>,
+    done: Option<oneshot::Sender<PromptReply>>,
     cancelled: bool,
     failure: Option<TurnEnd>,
 }
@@ -664,10 +666,19 @@ impl Shim {
             "session/prompt" => {
                 let session = self.session(&params)?;
                 let prompt = params.get("prompt").cloned().unwrap_or_default();
-                match rt.block_on(session.prompt(&prompt))? {
+                let (end, usage) = rt.block_on(session.prompt(&prompt))?;
+                let mut result = match end {
                     TurnEnd::Stop(reason) => Ok(json!({ "stopReason": reason })),
                     TurnEnd::Fail { message, data } => Err((codes::INTERNAL_ERROR, message, data)),
+                };
+                if let Some(meta) = crate::pdca_usage_meta(&params, usage) {
+                    let value = match &mut result {
+                        Ok(value) => value,
+                        Err((_, _, data)) => data.get_or_insert(Value::Null),
+                    };
+                    value["_meta"] = meta;
                 }
+                result
             }
             "_thoughtworks/steer" | "_openidea/steer" => {
                 let session = self.session(&params)?;
@@ -837,7 +848,7 @@ impl Session {
             } else {
                 TurnEnd::Fail { message: message.into(), data: None }
             };
-            let _ = done.send(end);
+            let _ = done.send((end, (0, true)));
         }
     }
 
@@ -1068,7 +1079,7 @@ impl Session {
         }
     }
 
-    async fn prompt(self: &Arc<Self>, prompt: &Value) -> Result<TurnEnd, (i64, String, Option<Value>)> {
+    async fn prompt(self: &Arc<Self>, prompt: &Value) -> Result<PromptReply, (i64, String, Option<Value>)> {
         let proc = self.ensure().await.map_err(internal)?;
         let uuid = new_uuid(false);
         let message = user_message(prompt, &uuid, false);
@@ -1079,7 +1090,7 @@ impl Session {
             }
             // Stopped before it got here.
             if st.cancel_at.take().is_some_and(|t| t.elapsed() < EARLY_CANCEL) {
-                return Ok(TurnEnd::Stop("cancelled"));
+                return Ok((TurnEnd::Stop("cancelled"), (0, true)));
             }
             let (tx, rx) = oneshot::channel();
             st.turn = Some(Turn { uuids: vec![uuid], done: Some(tx), cancelled: false, failure: None });
@@ -1089,7 +1100,9 @@ impl Session {
             }
             rx
         };
-        Ok(rx.await.unwrap_or_else(|_| TurnEnd::Fail { message: "Claude Code exited.".into(), data: None }))
+        Ok(rx
+            .await
+            .unwrap_or_else(|_| (TurnEnd::Fail { message: "Claude Code exited.".into(), data: None }, (0, true))))
     }
 
     fn steer(&self, prompt: Value) -> Result<(), String> {
@@ -1218,6 +1231,7 @@ impl Session {
         }
         let mut updates = Vec::new();
         let mut finished = None;
+        let mut usage = (0, true);
         let mut read_title = false;
         let mut refresh_usage = false;
         {
@@ -1320,6 +1334,7 @@ impl Session {
                         && belongs(turn, &msg)
                     {
                         let turn = st.turn.take().unwrap_or_else(|| unreachable!());
+                        usage = result_tokens(&msg);
                         let end = turn_end(&turn, &msg, st.limit_resets_ms);
                         finished = Some((turn, end));
                     }
@@ -1333,7 +1348,7 @@ impl Session {
         if let Some((mut turn, end)) = finished
             && let Some(done) = turn.done.take()
         {
-            let _ = done.send(end);
+            let _ = done.send((end, usage));
         }
         if read_title {
             self.read_title();
@@ -1607,6 +1622,22 @@ fn belongs(turn: &Turn, result: &Value) -> bool {
     }
     let last = turn.uuids.last();
     uuids.iter().any(|u| Some(u) == last) || turn.cancelled && uuids.iter().any(|u| turn.uuids.contains(u))
+}
+
+/// Claude result.usage is per prompt. Its two cache counters are separate
+/// from input_tokens. modelUsage is cumulative and must not be added again.
+fn result_tokens(msg: &Value) -> (u64, bool) {
+    let usage = &msg["usage"];
+    let mut total = 0_u64;
+    let mut incomplete = false;
+    for field in ["input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"] {
+        if let Some(tokens) = usage[field].as_u64() {
+            total = total.saturating_add(tokens);
+        } else {
+            incomplete = true;
+        }
+    }
+    (total, incomplete || total == 0)
 }
 
 /// How `result` ends `turn`.
