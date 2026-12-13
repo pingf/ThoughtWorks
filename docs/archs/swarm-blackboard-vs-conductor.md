@@ -1,81 +1,79 @@
 # Swarm 模式架构设计：Blackboard vs Conductor
 
-> 派发与验收按 `038de036` 核对，模式切换与投递按 `65574fc6` 核对。后端入口见 [swarm.rs](../../src/ThoughtWorks/crates/ide-agent/src/swarm.rs)，工作项规则见 [assignments.rs](../../src/ThoughtWorks/crates/ide-agent/src/swarm/assignments.rs)，点名与转交见 [routing.rs](../../src/ThoughtWorks/crates/ide-agent/src/swarm/routing.rs)，唤醒确认见 [delivery.rs](../../src/ThoughtWorks/crates/ide-agent/src/swarm/delivery.rs)。操作示例见 §2.5，切换示例见 §3.2，故障恢复见 §4.5。
+**Blackboard（黑板模式）允许同伴直接交接。Conductor（指挥家模式）要求平级成员通过协调者交接。** 两种模式共享黑板、调度器、Git 快照和验收规则。切换模式改变点名路由，不会改变工作项的负责人或派发轮次。
 
----
+## 1. 本次升级概览
 
-## 1. 核心设计结论
+本文以 2026-12-13 合并后的 `main`（`9c246ad7`）为准。前两项是 `v0.2.23` 已包含的改进，后四项来自本次 Swarm 分支合并。
 
-ThoughtWorks 的 Swarm 模式支持两种协作模式：**Blackboard（黑板模式，默认）** 与 **Conductor（指挥官模式）**。
-
-两种模式共享黑板、工具通道、调度器和 Git 快照同步。两者的点名路由不同，工作项的派发轮次、报告绑定和关闭规则相同。
-
-| 维度 | Blackboard（黑板模式） | Conductor（指挥官模式） |
+| 能力 | 升级后的行为 | 详见 |
 | --- | --- | --- |
-| 通信拓扑 | 网状 P2P（成员间可自由互 `@`、支持 `@all` / `@group`） | 普通成员可点名协调者、直属上级及自己的直属助手，禁止点名平级成员或新发 `@all` |
-| 路由权 | 去中心化：任意成员可直接把工作交接给下游（如 `author → reviewer → author`） | 协调者负责跨同伴交接，直属上下级可直接沟通 |
-| 核心实现差异 | `post_message` 放行合法 `@`；Prompt 鼓励按需直连交接；拓扑图绘制平级圆弧边 | `post_message` 强拦截非法 `@`；Prompt 要求回报 `boss`；拓扑图仅展示父子层级边 |
+| 派发策略记忆 | 按协调者的 Provider 保存可派发 Agent、模型和返回契约。仅新任务自动恢复，已有任务保留自己的配置。 | §2.1 |
+| 成员与队列 | 并发加人时复查名额和重名。机器满载继续等，确定无法启动则释放名额并通知上级。迁移预检失败不中断当前回合。 | §2.1 |
+| 工作项验收 | 报告绑定 `workId + attempt`，改派后旧报告失效。结束 Swarm 前，所有跟踪项都须验收或说明理由后取消。 | §2.5 |
+| 点名与切换 | `@coordinator` 精确匹配。切换模式时按收件人处理未投递点名，保留合法消息，其余通过 `[handoff]` 转交协调者。 | §3 |
+| 唤醒与重试 | 任务接受提示后再推进游标。投递失败保留未读，最多尝试三次。回复旧任务不会跳过回合中刚到的点名。 | §4.1–4.3 |
+| 重启恢复 | 先追加日志再发布工作变更。重载时重建报告归属和转交记录，损坏的黑板保留可读历史并禁止追加。 | §2.2、§4.5 |
 
----
+后端入口见 [swarm.rs](../../src/ThoughtWorks/crates/ide-agent/src/swarm.rs)。工作项验收、点名转交和投递确认分别由 [assignments.rs](../../src/ThoughtWorks/crates/ide-agent/src/swarm/assignments.rs)、[routing.rs](../../src/ThoughtWorks/crates/ide-agent/src/swarm/routing.rs) 和 [delivery.rs](../../src/ThoughtWorks/crates/ide-agent/src/swarm/delivery.rs) 处理。
 
-## 2. 共享底座架构（两模式通用）
+## 2. 共享架构与派发流程
+
+`SwarmMode` 定义在 [settings.rs](../../src/ThoughtWorks/crates/ide-core/src/settings.rs)。新建任务可指定 `swarmMode`，省略时沿用「设置 → Agents → Swarm」中的 `agents.swarm.defaultMode`，默认值为 `blackboard`。
 
 ```mermaid
-graph TD
-    subgraph Agents["Agent 会话层 (独立 AgentTask, 最多 8 个 Worker)"]
-        C["Coordinator (coordinator)"]
-        W1["Worker A (Own Worktree)"]
-        W2["Worker B (Shared / Cross-Window)"]
-        W3["Worker C (Remote SSH / Scratch)"]
-    end
-
-    subgraph Transport["双通道工具接入层 (swarm / post_message / read_board)"]
-        IP["ThoughtAgent 进程内直连"]
-        MCP["ThoughtWorksSwarm 私有 MCP Server (HTTP Bearer Nonce / stdio / SSH 反向转发)"]
-    end
-
-    subgraph Core["Home AgentManager (ide-agent/src/swarm.rs)"]
-        TOOL["swarm_tool_for_seat() 校验 + 契约 + 落盘"]
-        STORE["持久化存储: state.json (原子写) + board.jsonl (仅追加)"]
-        SCHED["start_swarms() 后台调度器: Notify 实时唤醒 + 800ms 心跳"]
-        GIT["Git 同步: pull_members + refs/swarm/heads/<branch> / SSH bundle"]
-    end
-
-    subgraph UI["前端视图层 (Tauri IPC + Zustand)"]
-        BUS["AgentEvent::Swarm / SwarmPost / SwarmRemoved"]
-        ZUSTAND["useSwarms (swarm.ts) + arrivals 竞态缓冲"]
-        FLOW["SwarmFlow / SwarmOverview / SwarmPanel"]
-    end
-
-    C --> IP
-    W1 --> MCP
-    W2 -->|"跨窗口 AgentDispatcher::swarm_home()"| TOOL
-    W3 -->|"SSH forward_swarm"| MCP
-    IP --> TOOL
-    MCP --> TOOL
-    TOOL --> STORE
-    TOOL -->|"swarms.kick.notify_one()"| SCHED
-    TOOL --> BUS
-    SCHED -->|"唤醒前拉取/推送分支"| GIT
-    SCHED -->|"member_prompt([Swarm] ...)"| Agents
+flowchart TD
+    C["协调者和成员 · 独立 AgentTask"] --> IP["本地 ThoughtAgent · 进程内调用"]
+    C --> MCP["外部 CLI 或远端成员 · ThoughtWorksSwarm 私有 MCP"]
+    IP --> HOME["所属窗口的 AgentManager"]
+    MCP --> HOME
+    OTHER["其他窗口的 AgentManager"] -->|"swarm_home"| HOME
+    HOME --> TOOL["swarm_tool_for_seat · 身份、点名和契约校验"]
+    TOOL --> STORE["board.jsonl 帖子日志 · state.json 状态快照"]
+    TOOL -->|"Notify"| SCHED["swarm_tick · 调度与定时检查"]
+    SCHED --> GIT["Git 分支快照同步"]
+    GIT -->|"member_prompt"| C
+    TOOL --> BUS["Swarm / SwarmPost / SwarmRemoved"]
     SCHED --> BUS
-    BUS --> ZUSTAND --> FLOW
+    BUS --> UI["Tauri IPC → Zustand → 黑板、概览与拓扑图"]
 ```
 
-### 2.1 Actor 隔离与工作区模型
-- **独立任务会话**：每个成员都是项目下标准的 `AgentTask`，拥有独立的对话上下文、Provider、Model 与 Effort 配置；正常回合结束后进入 `Ready`。普通成员可由点名或用户消息唤醒，协调者还可在全员空闲时收到未读提醒。
-- **三种工作区隔离**（`SwarmWorkspace`，`swarm.rs:82-90`）：
-  - `Own`（默认）：独立的 Git worktree 与专属分支，适合会修改代码的作者，避免多写者文件冲突。
-  - `Shared`：共享协调者工作目录，适合只读审查、集成测试等角色。
-  - `Scratch`：独立临时目录，无 Git 同步开销，适合联网调研、文档写作或跨机独立计算。
-- **规模与多机/跨窗口调度**：
-  - 单 Swarm 最多同时活跃 `MAX_WORKERS = 8` 个 worker（不含 coordinator）。
-  - 支持本地与多台 SSH 远端机器的并发配额调度（`place()` 优先本机空位，其次剩余槽位最多的远端机；满载则置 `queued = true` 排队等待释放）。
-  - 支持跨 IDE 窗口成员：通过 `AgentDispatcher::swarm_home(swarm_id)` 将其他窗口内 worker 的工具调用透明路由回拥有该 Swarm 的 Home `AgentManager`。
+### 2.1 派发策略与成员生命周期
+
+#### 可派发 Agent 的配置
+
+[DispatchableAgentsPicker](../../src/ThoughtWorks/src/features/agents/DispatchableAgentsPicker.tsx) 通过 [dispatchPolicyMemory.ts](../../src/ThoughtWorks/src/features/agents/dispatchPolicyMemory.ts) 把 `ThoughtDispatchPolicy` 存入 `persistentState` 的 `thoughtworks.agents.dispatchPolicy.v1`，按协调者的 **Provider ID** 分开保存。更换同一 Provider 下的模型仍使用同一份记忆。
+
+- **新任务**开启 Swarm 后，草稿为空时恢复对应策略。切换协调者时，如果草稿仍等于上一位协调者的已保存策略，就随新选择切换。草稿已有独立配置时保留原值。
+- **已有任务**打开会话或切换 Provider 时不自动回填。手动编辑会同时记住偏好，并经 `set_dispatch_policy → sync_swarm_policy` 更新该 Swarm。概览中的策略仅供查看。
+- **重置**清除当前 Provider 的记忆，恢复默认候选范围。空名单表示不额外限制可用 Agent，显式名单则只允许已启用的条目。机器配置、安装情况与并发配额仍然适用。
+
+后端用同一策略过滤 `swarm({"action":"agents"})` 和校验 `add`。省略 `agent` 时，继承添加者的 Provider，仍要通过校验。模型选择顺序为成员显式指定、策略中的 Provider 规则、Swarm 设置中的预设。
+
+成员提交 `[report]` 或 `[done]` 时，优先使用该 Provider 的返回契约，其次用默认契约。格式、必填字段或长度校验失败时，严格模式拒绝整帖，非严格模式保留报告及校验结果，另发 `[warning]`。
+
+#### 工作区与并发限制
+
+每名已启动成员都有独立的 `AgentTask`、上下文、Provider、模型和推理强度。正常回合结束后进入 `Ready`，可由点名或用户消息再次唤醒。协调者还会收到全员空闲提醒。
+
+| 工作区 | 执行位置与用途 |
+| --- | --- |
+| `Own`（默认） | 在独立 Git worktree 和专属分支修改代码。 |
+| `Shared` | 在已有工作目录中审查或测试，同目录内的其他成员可能同时改文件。 |
+| `Scratch` | 在独立临时目录中执行无需 Git 同步的调研或计算。 |
+
+**成员上限与机器并发分别计算。** 每个 Swarm 最多有 8 名未移除的 worker（`MAX_WORKERS`），含助手和排队成员，不含协调者。`place` 自动选机时优先本机，其次选剩余槽位最多的可用远端。指定机器的成员只等待该机。
+
+| 场景 | 处理规则 |
+| --- | --- |
+| 并发添加 | `validate_members` 先校验整批，探测机器后在锁内再次检查重名和剩余名额，防止两个请求拿到同一名字或最后一个位置。 |
+| 等待启动 | 有合适机器但已满时保持 `queued`。若机器被禁用、Agent 消失等导致 `place` 返回错误，`drop_unstarted` 移除未启动成员、释放名称和名额，并向直属上级发 `[error]`。 |
+| 跨机迁移 | 先检查目标槽位和分支条件。跨窗口成员不可迁机，本地 `Shared` 或缺少独立分支的非 `Scratch` 成员不可移到远端。通过预检后才结束当前回合并同步提交。 |
+| 停止或删除 | 主动停止会尝试中断工作成员，避免把被停止的回合误报为 `[silent]`。删除成员任务时，所属管理器核对任务 ID 后将该成员及其助手移出。删除协调者任务会连同黑板一起移除整个 Swarm。 |
 
 ### 2.2 双文件持久化与逻辑时钟
 
-每个蜂群在 `<store>/swarms/<swarm_id>/` 下保存两份文件。
+每个 Swarm 在 `<store>/swarms/<swarm_id>/` 下保存两份文件。
 
 - `state.json` 是版本 2 的状态快照，含 `mode`、`state`、`policy`、`head`、成员名单及各成员的 `briefSeq`、`readSeq`、`wokenSeq`、`postSeq`。单文件由 `ide_vfs::write_atomic` 替换。日常保存失败会记日志，模式切换的写入顺序见 §3.2。
 - `board.jsonl` 按行追加，`seq` 是全群递增的帖号。每行保留公开的 `SwarmPost` 字段，可另带服务端写入的 `assignment` 元数据，记录显式重派、取消、报告归属或模式切换时的转交。正文无需嵌入这些字段，旧记录也可加载。
@@ -91,16 +89,20 @@ graph TD
 | `post_message` | `text` 必填。点名触发调度，绑定报告需同时提供 `workId` 和整数 `attempt`。 |
 | `read_board` | 无参数读未读帖，`since` 读指定帖号之后的内容，`seq` 取一帖全文。每页最多 30 条。多帖正文的 60,000 字符是软预算。超出剩余预算的帖子按 `max(剩余预算, 6000)` 截取，整页可能超过 60,000 字符。 |
 
-内置 `ThoughtAgent` 通过进程内的 `AgentManager::swarm_tool()` 访问。外部 CLI 和远程成员可通过私有 `ThoughtWorksSwarm` MCP 服务访问，使用与 `Peer` 生命周期绑定的 Bearer Nonce，支持 HTTP、stdio 桥接与 SSH 反向端口转发。跨窗口调用回到持有蜂群的 Home `AgentManager`。
+本地 `ThoughtAgent` 通过进程内的 `AgentManager::swarm_tool()` 访问。外部 CLI 和远程成员可通过私有 [ThoughtWorksSwarm MCP 服务](../../src/ThoughtWorks/crates/ide-agent/src/swarm_mcp.rs) 访问，使用与 `Peer` 生命周期绑定的 Bearer Nonce，支持 HTTP、stdio 桥接与 SSH 反向端口转发。
 
-### 2.4 Git 分支快照自动同步
-- **唤醒前拉取（`pull_members`）**：任意远端成员结束回合，或即将唤醒任何成员时，先把远端成员分支提交拉回本地。
-- **唤醒前推送（`push_to_member`）**：
-  - 本地 `Own`/`Shared` 成员（同 Git 仓库）：通过 `git update-ref --stdin` 将所有成员分支批量更新到 `refs/swarm/heads/<branch>`，被唤醒成员可直接 `git log swarm/heads/<branch>` / `git show` 审阅他人提交。
-  - 远端 SSH 成员：通过 `machines.push` 将同仓库分支同步到远端工作目录。
-  - 跨窗口不同仓库成员：跳过 Git 同步，通过黑板交换结论与 diff。
+`add` 可用 `window` 指定受信任的 IDE 窗口，支持窗口标签、项目名或根路径。跨窗口成员在目标窗口创建任务，工具调用由 `AgentDispatcher::swarm_home` 转回持有黑板的管理器。指定其他窗口时不能同时指定远端机器。
 
-### 2.5 从派发到关闭
+### 2.4 Git 分支快照
+
+远端成员结束回合或调度器准备唤醒成员时，`pull_members` 先拉取远端提交。唤醒前，`push_to_member` 为接收方同步**已提交**的分支快照。
+
+- 同一 Git 仓库按 `git-common-dir` 判断。本地 `Own` / `Shared` 通过 `git update-ref --stdin` 批量更新 `refs/swarm/heads/<branch>`，接收者可用 `git log swarm/heads/<branch>` 或 `git show` 审阅。远端通过 SSH 同步。
+- 跨窗口且仓库不同时，成员使用目标项目的 `Shared` 或 `Scratch` 目录，双方通过黑板交换结论和差异。快照同步不会自动合并分支。
+
+### 2.5 从派发到验收
+
+**任务接收提示**只说明消息已送达或排队，**成员提交报告**留下本轮证据，**协调者验收**才表示该项工作通过。
 
 以下各行表示一次工具调用，括号内是完整的 JSON 参数。假设 `api` 和 `review` 均已加入，黑板最新帖为 #40，示例期间没有其他发帖。实际调用要使用服务端返回的帖号和轮次。
 
@@ -117,14 +119,14 @@ swarm({"action":"status"})
 post_message({"text":"@api 请验证登录，工作项 login，轮次 41。请回报测试结果。"})
 ```
 
-**2. 负责人核对轮次，提交绑定报告。** `api` 开工前查状态并记下本轮标识，完成后把这两个字段放在工具参数顶层。下例假设未配置额外的返回格式契约。
+**2. 负责人核对轮次，提交绑定报告。** `api` 开工前查状态并记下工作项 ID 和当前轮次，完成后把 `workId` 和 `attempt` 放在工具参数顶层。下例假设未配置额外的返回格式契约。
 
 ```text
 swarm({"action":"status"})
 post_message({"workId":"login","attempt":41,"text":"@coordinator [report] 登录成功和密码错误两项测试均通过。"})
 ```
 
-报告写入 #43，`reportSeq` 变为 43。工作项仍为 `running`。当前负责人仅能在蜂群运行且本轮未关闭时提交一份带非空证据的 `[report]` 或 `[done]`。同轮重发相同正文返回原帖号，改写已绑定的报告会被拒绝。补充解释可发普通帖。两个绑定参数只传一个会报错，两个都省略的普通回帖不能用于验收。收到过期轮次错误时先查状态，切勿给旧成果换上新轮次。
+报告写入 #43，`reportSeq` 变为 43。工作项仍为 `running`。当前负责人仅能在 Swarm 运行且本轮未关闭时提交一份带非空证据的 `[report]` 或 `[done]`。本轮尚未关闭时重发相同正文返回原帖号，改写已绑定的报告会被拒绝。补充解释可发普通帖。两个绑定参数只传一个会报错，两个都省略的普通回帖不能用于验收。收到过期轮次错误时先查状态，切勿给旧成果换上新轮次。
 
 **3. 协调者检查证据，选择一种处理方式。** 先查 `status`，核对 `owner` 和 `attempt`，再按当前的 `reportSeq` 读全文。
 
@@ -141,7 +143,7 @@ read_board({"seq":43})
   swarm({"action":"track","items":[{"id":"login","thread":"认证","title":"验证登录","owner":"api","state":"done","attempt":41,"summary":"已复核 #43 的两项测试。"}]})
   ```
 
-- **改派**。保留 `id`，改给活跃成员 `review`。换人、重新打开已关闭项或显式 `reassign:true` 会以新登记帖号开启新轮次并清空 `reportSeq`。同人返工须显式重派。普通进度更新保留原轮次和报告。下例改派写入 #44，需按新轮次重新报告和验收。
+- **改派**。保留 `id`，改给活跃成员 `review`。换人、重新打开已关闭项或显式 `reassign:true` 会以新登记帖号开启新轮次并清空 `reportSeq`。由同一负责人返工时须显式重派。普通进度更新保留原轮次和报告。下例改派写入 #44，需按新轮次重新报告和验收。
 
   ```text
   swarm({"action":"track","items":[{"id":"login","thread":"认证","title":"验证登录","owner":"review","state":"running","attempt":41,"reassign":true}]})
@@ -154,32 +156,28 @@ read_board({"seq":43})
   swarm({"action":"track","items":[{"id":"login","thread":"认证","title":"验证登录","owner":"api","state":"done","attempt":41,"cancelled":true,"summary":"本次发布已移除登录功能。"}]})
   ```
 
-**4. 协调者关闭蜂群。** 下面沿用验收分支。所有工作项均为 `done` 后，由协调者发一条以小写 `[done]` 开头、全文不点名的普通帖。未登记工作项的蜂群也可直接关闭。
+**4. 协调者关闭 Swarm。** 下面沿用验收分支。所有工作项均为 `done` 后，由协调者发一条以小写 `[done]` 开头、全文不点名的普通帖。未登记工作项的 Swarm 也可直接关闭。
 
 ```text
 post_message({"text":"[done] 登录验证已验收，测试结果见 #43。"})
 ```
 
-`planned`、`running`、`inReview`、`blocked` 都会阻止关闭，错误中会列出未结项。即使 `blocked` 没有 `waitingOn` 也需处理。已结束的蜂群登记新的未结工作或重开工作后会回到 `Running`。用户已停止的蜂群须先恢复，才能登记、提交绑定报告或关闭。
+`planned`、`running`、`inReview`、`blocked` 都会阻止关闭，错误中会列出未结项。即使 `blocked` 没有 `waitingOn` 也需处理。已结束的 Swarm 登记新的未结工作或重开工作后会回到 `Running`。用户已停止的 Swarm 须先恢复，才能登记、提交绑定报告或关闭。
 
----
+## 3. Blackboard 与 Conductor 的路由差异
 
-## 3. Blackboard 与 Conductor 的三层实现差异
-
-`SwarmMode` 定义在 `crates/ide-core/src/settings.rs:257-261`：
-```rust
-pub enum SwarmMode {
-    #[default]
-    Blackboard,
-    Conductor,
-}
-```
+| 维度 | Blackboard（黑板模式，默认） | Conductor（指挥家模式） |
+| --- | --- | --- |
+| 普通成员 | 可直接点名同伴、组或 `@all` | 可点名协调者、直属上级和自己添加的直属助手。禁止点名平级成员和 `@all`。 |
+| 协调者 | 可点名任意成员、组或 `@all` | 同左，并负责在平级成员之间转交工作。 |
+| 开发与评审 | `api → review → api` | `api → coordinator → review`，返工意见也经协调者转达。 |
+| 非法点名 | 名字无匹配时仍可发帖，工具提示无人被该名字唤醒。 | 普通成员只要有一个点名未通过校验，就拒绝整帖，不写入黑板。 |
 
 ### 3.1 新帖的点名校验
 
-`post_message` 在写入前调用 `validate_conductor_mentions`。Blackboard 允许同伴直接点名、组名和 `@all`。名字无匹配时，工具可在发帖成功后提示无人被唤醒。
+`post_message` 在写入前调用 `validate_conductor_mentions`。`coordinator_guide` 和 `member_preface_in` 将各自的交接规则注入任务的 `shell_context`。
 
-两种模式下，**`@coordinator` 只匹配协调者**。新帖校验、自动投递和历史转交都遵循这一规则。即使存在 `coordinator-1`，成员也能向协调者正常回报，且该回报不会因 `@coordinator` 唤醒 `coordinator-1`。要点名这名成员，可在路由允许时使用 `@coordinator-1`。
+两种模式下，后端都将 **`@coordinator` 精确匹配到协调者**。新帖校验、自动投递和历史转交都遵循这一规则。即使存在 `coordinator-1`，成员也能向协调者正常回报，且该回报不会因 `@coordinator` 唤醒 `coordinator-1`。要点名这名成员，可在路由允许时使用 `@coordinator-1`。
 
 Conductor 下协调者仍可点名任意成员、组或 `@all`，普通成员的每个点名都须通过以下检查。
 
@@ -200,7 +198,7 @@ flowchart TD
 
 ### 3.2 运行中切换与未投递点名的转交
 
-在已有蜂群中，只有未归档的本地协调者任务可通过 `set_task_swarm` 切换模式。切换后会更新协调者的 `shell_context`。成员无需重启会话，新帖立即按当前模式校验，可调用 `swarm({"action":"guide"})` 查看规则。
+已有 Swarm 中，只有未归档的本地协调者任务可通过 `set_task_swarm` 切换模式。切换后会更新协调者的 `shell_context`。成员无需重启会话，新帖立即按当前模式校验，可调用 `swarm({"action":"guide"})` 查看规则。
 
 **历史帖子按收件人分别处理。** 每次实际切换模式，`change_swarm_mode` 都会按 Conductor 的上下级关系检查已有点名，包括从旧版 Conductor 切回 Blackboard 的情况。对每名未移除的工作成员，只有来自他人、确实点名该成员、帖号超过其 `max(readSeq, wokenSeq)` 且尚未转交的帖子才进入检查。协调者、系统和直属上下级之间的合法点名保留。其余点名按收件人汇总给协调者。
 
@@ -224,47 +222,45 @@ flowchart TD
 
 **失败批次的重试。** 切换只在原失败批次内查找仍待投递的点名。若仅部分转交，保留原有失败次数和退避时间，以剩余点名的最后一帖为重试目标。若全部转交，清除该批次的退避与失败计数，之后的新点名从第一次尝试开始。此规则适用于仍在重试的批次。已经耗尽次数的协调者不会因系统转交而恢复自动唤醒，恢复步骤见 §4.5。
 
-### 3.3 前端拓扑图过滤（`swarmFlowLayout.ts`）
+### 3.3 拓扑图能看到什么
 
-拓扑图只展示部分消息边。要核实历史点名和转交，请查看黑板原帖及系统通知。
+[swarmFlowLayout.ts](../../src/ThoughtWorks/src/features/agents/swarmFlowLayout.ts) 按 `parent` 分层，实线表示归属。节点可拖动，消息边按方向合并近期点名。Blackboard 可绘制同层弧线，Conductor 仅绘制直属父子间的消息边。
 
-- 两种模式共用自顶向下的树形节点排布（Coordinator 在顶部，成员按 `parent` 分层，实线表达归属关系）。
-- 动态消息边（`mentionEdges`，`swarmFlowLayout.ts:404-409`）：
-  - **Blackboard**：渲染所有最近 `@mention` 的有向贝塞尔曲线；同层成员间自动计算上下拱形弧线（`relation === "same"`），直观展现 P2P 交互。
-  - **Conductor**：过滤掉所有非父子关系的边（`if (mode === "conductor" && !isHierarchyPair(post.author, to)) continue;`），画布只保留清晰的层级收发流。
+**拓扑图不能用作投递回执。** 例如，助手直接向协调者回报是合法的，但两者若隔了一层，Conductor 视图不会画出这条边。图中也会跳过系统帖。[swarmBoard.ts](../../src/ThoughtWorks/src/features/agents/swarmBoard.ts) 仍按数字后缀展开组名，筛选结果可能把 `coordinator-1` 列为 `@coordinator` 的收件人，后端不会据此唤醒它。
 
----
+核对转交时应查看黑板原帖和 `[handoff]` 通知，核对绑定报告时应查 `status` 中的 `reportSeq`。
 
-## 4. 事件响应与消息流转全链路
+## 4. 从发帖到唤醒
 
 ### 4.1 端到端时序图
 
 ```mermaid
 sequenceDiagram
-    participant A as Member A (发帖方)
-    participant M as Home AgentManager
-    participant D as 磁盘 (board.jsonl / state.json)
-    participant S as swarm_tick 调度循环
-    participant G as Git / SSH 同步
-    participant B as Member B (接收方)
-    participant UI as 前端 Zustand (swarm.ts)
+    participant A as 发帖成员
+    participant M as AgentManager
+    participant D as 日志与快照
+    participant S as 调度器
+    participant B as 接收任务
 
-    A->>M: post_message(text, workId, attempt)
-    M->>M: 校验成员、点名、报告归属、返回契约及关闭条件
-    M->>D: 追加 board.jsonl，成功后发布并尝试保存 state.json
-    M-->>UI: SwarmPost 和 Swarm
+    A->>M: post_message
+    M->>M: 校验身份、路由、报告和结束条件
+    M->>D: 追加 board.jsonl
+    D-->>M: 追加成功
+    M->>D: 更新状态后尝试保存 state.json
+    M->>M: 发布 SwarmPost 和 Swarm 事件
     M->>S: kick.notify_one()
-    S->>S: 检查任务状态与槽位，预约唤醒，保留原游标
-    S->>G: pull_members() 和 push_to_member()
-    S->>S: 复核成员身份、模式和游标
+    S->>S: 预约唤醒，保留原游标
+    S->>S: 同步 Git 并复核预约
     S->>B: member_prompt()
     alt 任务接受或排队，预约仍有效
         B-->>S: Ok
         S->>D: 按预约快照推进游标并尝试保存
-        S-->>UI: Swarm
+        S->>S: 发布 Swarm 事件
     else 投递失败，预约和游标仍有效
         B-->>S: Err
-        S->>S: 保留未读，退避重试，耗尽后发出系统告警
+        S->>S: 保留未读，退避重试或发出告警
+    else 预约已失效
+        S->>S: 忽略旧结果，后续调度重新判断
     end
 ```
 
@@ -272,7 +268,7 @@ sequenceDiagram
 
 1. `prepare_post` 去除首尾空白，保留前 20,000 个字符。点名、标签和关闭判定使用这份实际存储的正文。工作项更新帖不提取点名或标签。
 2. `post_message` 校验活跃成员身份和路由。绑定报告还要匹配工作项、当前负责人及轮次。为成员配置了返回契约时，`[report]` 和 `[done]` 的正文仍需通过相应检查。严格模式拒绝不合规的报告，非严格模式可附加警告帖。
-3. `record_post` 在写入关闭帖前检查未结项。普通发帖与 `track` 先追加日志，成功后才更新派发记录和蜂群状态。添加成员时也先追加首份任务说明，成功后将新成员的 `briefSeq`、`readSeq`、`wokenSeq` 初始化为说明帖号。排队成员启动时由首条提示携带说明。
+3. `record_post` 在写入关闭帖前检查未结项。普通发帖与 `track` 先追加日志，成功后才更新派发记录和 Swarm 状态。添加成员时也先追加首份任务说明，追加成功后才发布新名单及标题，并将新成员的 `briefSeq`、`readSeq`、`wokenSeq` 初始化为说明帖号。排队成员启动时由首条提示携带说明。
 4. `publish_post` 推进 `head` 和作者的 `postSeq`，重置空闲计数。`track` 不推进作者读点。若有尚未投递给作者的点名，普通发帖只将读点推进到最早一条待投递点名的前一帖。否则推进到新帖的前一帖。例如成员在回合中收到 #10 的新点名，再用 #11 回答旧任务，#10 仍可唤醒该成员。
 5. 系统尝试保存快照，发送 `SwarmPost` 和 `Swarm` 事件，通知调度器。写入失败时的恢复边界见 §4.5。
 
@@ -284,13 +280,13 @@ sequenceDiagram
 
 - `swarm_step` 跳过正在投递的成员。此前忙碌、现在空闲的远端成员会触发 `Pull`。普通成员的回合以 `Failed` 或 `Limited` 结束时，系统按更新时间去重，向直属上级发 `[error]`。
 - 被点名的成员回到 `Ready` 且本轮未发帖时，系统可向上级发 `[silent]` 并附上最多 4,000 字符的最后输出。只有整批点名全为 `@all` 才按纯广播豁免，分页后的定向点名也计入判断。用户主动开始或停止的回合另有豁免。
-- 有系统回报时先发帖，后续轮次再唤醒接收者。只有 `Running` 蜂群会安排新的唤醒。
+- 有系统回报时先发帖，后续轮次再唤醒接收者。调度器仅为处于 `Running` 状态的 Swarm 安排新唤醒。
 
 #### 第二阶段　预约点名唤醒
 
 `Run::pending` 查找满足 `seq > max(read_seq, woken_seq)` 且通过 `Run::routed` 的第一条帖子。唤醒正文从 `readSeq` 之后按同一路由规则选取，已转交的点名不会夹在其他合法消息中发给原收件人。忙碌、限流、归档、无可用任务或机器槽位不足的成员暂不投递。协调者不占成员配额，等待重试也不占槽位。
 
-同一成员同时最多有一个有效预约。生成 `Action::Wake` 时记录任务、窗口、模式、游标、黑板头和本批最后目标帖。此时游标与忙碌状态保持原值。调度器在锁外执行 Git 同步和 `member_prompt`，推送前后复核预约、成员身份与游标。取消调度会释放预约，停止蜂群或移除成员会使旧确认失效。
+同一成员同时最多有一个有效预约。生成 `Action::Wake` 时记录任务、窗口、模式、游标、黑板最新帖号（`head`）和本批最后一条目标帖。此时游标与忙碌状态保持原值。调度器在锁外执行 Git 同步和 `member_prompt`，推送前后复核预约、成员身份与游标。取消调度会释放预约，停止 Swarm 或移除成员会使旧确认失效。
 
 #### 第三阶段　全员空闲时检查协调者
 
@@ -300,57 +296,36 @@ sequenceDiagram
 
 #### 任务接受后的确认
 
-点名和空闲提醒共用 `Wake::deliver`。**确认表示任务已接受提示，可能仍在排队。** 它不证明模型执行、交付成果或协调者验收。预约仍有效时才标记 `seen.busy`，并将 `wokenSeq` 单调推进到预约时的黑板头。同步期间新到的帖子留给后续调度。
+点名和空闲提醒共用 `Wake::deliver`。**确认表示任务已接受提示，可能仍在排队。** 它不证明模型执行、交付成果或协调者验收。预约仍有效时才标记 `seen.busy`，并将 `wokenSeq` 单调推进到预约时的黑板最新帖号（`head`）。同步期间新到的帖子留给后续调度。
 
 一次唤醒最多展示 30 条，每帖最多引用 6,000 字符。整批装得下时，`readSeq` 单调推进到最后目标帖。超过 30 条时，确认不推进 `readSeq`，成员应按提示调用 `read_board`，再按返回的 `since` 继续翻页。单帖在唤醒提示中被截断时用 `seq` 读取黑板保存的全文。按帖号读取也会推进读点，跳读较新的帖可能跳过较早的点名。
 
-### 4.4 前端事件同步与防竞态合并（`swarm.ts:122-179`）
-- 列表页启动时调用 `agentSwarmList()` 加载所有 Swarm 元数据，后续靠 `AgentEvent::Swarm` 增量更新。
-- 具体黑板帖子按需懒加载（`loadBoard(id)`）：在异步请求 `agentSwarmGet(id)` 尚未返回期间，新到达的 `swarmPost` 事件会先推入 `boardLoads.get(id).arrivals` 缓冲区；快照返回后由 `mergePosts(board.posts, arrivals)` 按 `seq` 去重并升序合并，彻底消除“拉取历史与实时推送并发”导致的丢帖或乱序问题。
+### 4.4 前端事件同步
+
+[swarm.ts](../../src/ThoughtWorks/src/features/agents/swarm.ts) 通过 `agentSwarmList` 初始化列表，并消费 `Swarm`、`SwarmPost` 和 `SwarmRemoved` 事件。打开黑板时，`loadBoard` 按需拉取历史，期间的新帖先放入 `arrivals`。请求返回后，`mergePosts` 按 `seq` 去重、排序。如果成员列表已由事件更新，旧快照不会覆盖它。
 
 ### 4.5 故障定位与恢复
 
 | 现象 | 处理方法 |
 | --- | --- |
 | `member_prompt` 返回错误 | 当前预约和游标仍有效时保留未读，不标记忙碌。通常首次失败后等待 1 秒，第二次失败后等待 4 秒，再由调度器择机重试。追加消息不会重置未读批次的失败计数。退避期间若旧目标帖已被读完或确认，新工作有独立的重试预算。 |
-| 系统提示 `Could not wake … after 3 attempts` | 该成员的自动唤醒已暂停。先检查任务、所在窗口和日志，排除故障后由有权限的成员重新发帖点名。新点名必须来自非系统作者，且帖号大于失败批次的黑板头。空闲检查和系统提醒不会自行解除暂停。也可在客户端停止再恢复蜂群，这会影响整个蜂群并尝试中断各工作成员正在执行的回合。 |
+| 系统提示 `Could not wake … after 3 attempts` | 该成员的自动唤醒已暂停。先检查任务、所在窗口和日志，排除故障后由有权限的成员重新发帖点名。新点名必须来自其他非系统作者，且帖号大于失败批次记录的 `head`。空闲检查和系统提醒不会自行解除暂停。也可在客户端停止再恢复 Swarm，这会影响整个 Swarm 并尝试中断各工作成员正在执行的回合。 |
 | 切换提示 `Mode unchanged. The handoff exceeds 20000 characters.` | 帖号过于分散，压缩后仍超限。原模式、预约、读点和日志保持不变。请错误消息列出的**各收件人**在自己的会话中调用 `read_board({})`，逐页处理未读点名。例如本页末帖为 #30 时，用 `read_board({"since":30})` 继续。协调者代读只会更新自己的读点。待积压减少后，在协调者任务上重新切换模式。 |
-| 切换后协调者没有收到转交提示 | 先在黑板查找 `@coordinator [handoff]` 并按帖号核对原文。新转交可让正在退避的协调者提前重试，但会保留已用次数。若三次尝试都已失败，系统通知和再次切换都不会解除暂停。排除故障后，请另一名成员新发 `@coordinator` 点名帖，或在客户端停止再恢复蜂群。 |
+| 切换后协调者没有收到转交提示 | 先在黑板查找 `@coordinator [handoff]` 并按帖号核对原文。新转交可让正在退避的协调者提前重试，但会保留已用次数。若三次尝试都已失败，系统通知和再次切换都不会解除暂停。排除故障后，请另一名成员新发 `@coordinator` 点名帖，或在客户端停止再恢复 Swarm。 |
 | 报告被拒绝或响应丢失 | 查 `swarm({"action":"status"})`，核对当前负责人、轮次及 `reportSeq`。若已有报告，按该帖号查证。仍在原轮次且工作未关闭时，可重发相同报告。若已改派，把旧证据作为普通说明交给协调者。 |
-| 重启后状态与帖子不一致 | 加载时取快照中的 `head` 与可解析帖号的最大值作为 `head`。只对超过原快照 `head` 的尾帖重放工作重开和蜂群关闭，保留用户已保存的 `Stopped`。重载后核对成员名单和工作项，按最新轮次继续。 |
-| 提示 `Cannot safely append` | 暂停写入，备份蜂群目录。检查 `board.jsonl` 的损坏行或残缺末行，修复或从可信备份恢复后重新加载项目，再用 `status` 和 `read_board` 核对。不要直接删掉未确认的工作记录。 |
+| 重启后状态与帖子不一致 | 加载时取快照中的 `head` 与可解析帖号的最大值作为 `head`。只对超过原快照 `head` 的尾帖重放工作重开和 Swarm 关闭，保留用户已保存的 `Stopped`。重载后核对成员名单和工作项，按最新轮次继续。 |
+| 提示 `Cannot safely append` | 暂停写入，备份 Swarm 目录。检查 `board.jsonl` 的损坏行或残缺末行，修复或从可信备份恢复后重新加载项目，再用 `status` 和 `read_board` 核对。不要直接删掉未确认的工作记录。 |
 
-快照和日志没有跨文件事务。普通发帖、工作登记和首份任务说明追加失败时会返回错误。普通系统提醒采用尽力写入，落盘失败仍可能在当前会话中可见。模式切换的转交通知必须先成功追加。投递预约、退避与耗尽标记只保存在内存中。任务接受后若快照尚未保存就崩溃，重启可能重复投递。已经进入任务队列的提示也无法靠作废预约撤回。处理有副作用的工作前，应再次核对工作项轮次和实际执行结果。
+快照和日志没有跨文件事务。普通发帖、工作登记和首份任务说明追加失败时会返回错误。普通系统提醒采用尽力写入，落盘失败仍可能在当前会话中可见。模式切换的转交通知必须先成功追加。
 
----
+投递预约、退避与耗尽标记只保存在内存中。任务接受后若快照尚未保存就崩溃，重启可能重复投递。已经进入任务队列的提示也无法靠作废预约撤回。处理有副作用的工作前，应再次核对工作项轮次和实际执行结果。
 
-## 5. 两种模式优劣对比与选型指南
+## 5. 如何选择协作模式
 
-### 5.1 综合对比
-
-| 评估维度 | Blackboard（黑板模式） | Conductor（指挥官模式） |
+| 决策因素 | Blackboard（默认） | Conductor |
 | --- | --- | --- |
-| **协作延迟** | **低**：`author → reviewer → author` 单跳直达 | **较高**：每次跨同伴交接需 `A → coordinator → B`（2 跳） |
-| **Token 成本** | 正常协作时更省；但若成员滥用 `@all` 或无序互呛，成本可能失控 | 跨同伴交接需协调者转达，普通成员不能新发 `@all` |
-| **全局可控性** | **弱**：协调者可能直到全员停下才看到中间多轮往返，容易偏离主线 | **强**：协调者掌握每次状态转移，可随时校验、裁决、更新 `track` |
-| **抗死循环能力** | **中**：两个同级 Agent 可能在局部细节上乒乓死循环 | **高**：协调者天然充当熔断器与仲裁者 |
-| **契约/质量门禁** | 同伴可直接交流，受跟踪的工作仍由协调者验收 | 交接集中到协调者，沿用相同的报告契约与验收规则 |
-| **扩展与吞吐** | 高并发自组织吞吐好，无中心瓶颈 | 协调者在高并发频繁汇报时可能成为串行瓶颈 |
-| **子树弹性** | 任意网状协作 | 支持局部 `helper` 子树（如 `coordinator → api → api-1`），子树内可父子直连、跨分支隔离 |
+| 适用场景 | 开发与审查反复验证、并行调研、直接对齐接口 | 阶段依赖明确、跨团队交接、需要统一裁决的集成任务 |
+| 交接成本 | 同伴直达，减少中转。频繁广播或反复互相点名会增加回合数。 | 同伴交接多一轮转达。并发汇报多时，协调者可能成为瓶颈。 |
+| 协调者职责 | 定期查看进展、处理分歧，按当前轮次验收。 | 组织转交、安排返工，同样按当前轮次验收。 |
 
-### 5.2 场景选型与实践建议
-
-1. **优先使用 Blackboard（默认）的场景**：
-   - 2–4 个高能力模型成员紧耦合协作（例如“开发 + 独立 Reviewer”自闭环改代码与修 Review 意见）。
-   - 多角色并行探索、方案评审、跨模块接口快速对齐。
-   - 需要最快端到端交付速度、减少协调者中转轮次的任务。
-
-2. **优先使用 Conductor 的场景**：
-   - 大型复杂任务拆分清晰、阶段依赖严格（设计 → 实现 → 评审 → 集成），要求每步都经协调者验收并更新 `track` 看板。
-   - 成员中混用轻量/较弱模型，容易跑偏、乱 `@all` 或在细节里死循环，需要中心化强治理。
-   - 跨多仓库/多窗口协同，或配置了严格 `Return Contract` 验收门禁的高合规流程。
-
-3. **组合打法（利用运行中热切换）**：
-   - **前期拆分**：用 **Conductor** 锁定任务边界与接口契约；
-   - **中期攻坚**：热切为 **Blackboard** 让开发与评审直接高速乒乓收敛；
-   - **后期收口**：切回 **Conductor** 统一聚合证据、合入分支并发布 `[done]`。
+同一任务可以先用 Conductor 确定分工，再用 Blackboard 让作者和评审直接协作。切回 Conductor 时，先检查 `[handoff]` 并核对在途任务，再按 `status` 中各项的 `reportSeq` 复核证据。只需改变沟通路径时切换模式，需要改变负责人或让同一人返工时用 `track` 开启新轮次。
