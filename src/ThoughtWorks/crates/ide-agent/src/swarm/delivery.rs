@@ -147,6 +147,7 @@ impl Wake {
         let token = run.seen.get(&self.name)?.delivery.pending.upgrade()?;
         (Arc::ptr_eq(&token, &self.token)
             && run.swarm.state == SwarmState::Running
+            && (self.name == COORDINATOR || run.swarm.pdca_dispatch().is_ok())
             && run.swarm.mode == self.mode
             && !member.removed
             && member.task.as_ref() == Some(&self.task)
@@ -205,6 +206,7 @@ impl Wake {
             return;
         }
         manager.push_to_member(id, &self.task, self.window.as_deref()).await;
+        manager.observe_pdca(id);
         if !ready(&self) {
             return;
         }

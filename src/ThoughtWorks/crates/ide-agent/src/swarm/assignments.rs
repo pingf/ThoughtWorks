@@ -12,9 +12,20 @@ pub(super) struct BoardEntry<P> {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) enum Change {
-    Handoff { mode: SwarmMode, recipients: routing::Handoffs },
-    Track { reassigned: Vec<String>, cancelled: Vec<String> },
-    Report { id: String, attempt: u32 },
+    Handoff {
+        mode: SwarmMode,
+        recipients: routing::Handoffs,
+    },
+    Track {
+        reassigned: Vec<String>,
+        cancelled: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        round: Option<u32>,
+    },
+    Report {
+        id: String,
+        attempt: u32,
+    },
 }
 
 #[derive(Serialize)]
@@ -25,6 +36,8 @@ pub(super) struct Assignment {
     attempt: u32,
     report_seq: Option<u32>,
     cancelled: bool,
+    #[serde(skip)]
+    round: Option<u32>,
 }
 
 pub(super) type Assignments = BTreeMap<String, Assignment>;
@@ -53,6 +66,10 @@ pub(super) fn apply(work: &mut Assignments, post: &SwarmPost, change: Option<&Ch
             attempt: previous.map_or(post.seq, |a| a.attempt),
             report_seq: previous.and_then(|a| a.report_seq),
             cancelled,
+            round: match change {
+                Some(Change::Track { round, .. }) => *round,
+                _ => None,
+            },
         };
         work.insert(item.id.clone(), assignment);
     }
@@ -76,6 +93,25 @@ pub(super) enum ReportCheck {
 }
 
 impl Run {
+    pub(super) fn check_pdca_execution(&self, round: u32) -> IdeResult<()> {
+        self.check_finish()?;
+        if !self.assignments.values().any(|a| a.round == Some(round) && a.item.owner != COORDINATOR) {
+            return Err(IdeError::invalid(
+                "Dispatch and track member work for this round before submitting execution.",
+            ));
+        }
+        if self.swarm.workers().any(|m| {
+            m.task.is_none()
+                || self.pending(m).is_some()
+                || self.seen.get(&m.name).is_some_and(|s| s.delivery.in_flight())
+        }) {
+            return Err(IdeError::invalid(
+                "Wait for queued or pending member dispatches before Check. Remove obsolete members.",
+            ));
+        }
+        Ok(())
+    }
+
     pub(super) fn check_finish(&self) -> IdeResult<()> {
         if self.swarm.state == SwarmState::Stopped {
             return Err(IdeError::invalid("the user stopped the swarm"));
@@ -142,6 +178,7 @@ impl AgentManager {
         if run.swarm.state == SwarmState::Stopped {
             return Err(IdeError::invalid("the user stopped the swarm"));
         }
+        run.swarm.pdca_dispatch()?;
         let active = |name: &str| run.swarm.member(name).is_some_and(|m| !m.removed);
         let mut seen = HashSet::new();
         let mut items = Vec::new();
@@ -204,7 +241,7 @@ impl AgentManager {
             })
             .collect::<Vec<_>>()
             .join("\n");
-        let change = Change::Track { reassigned, cancelled };
+        let change = Change::Track { reassigned, cancelled, round: run.swarm.enabled_pdca().map(|s| s.round) };
         let post = run.prepare_post(author, &message, items);
         let seq = self.record_post(run, post, Some(change))?;
         let attempts: BTreeMap<_, _> = seen.iter().map(|id| (id, run.assignments[id].attempt)).collect();

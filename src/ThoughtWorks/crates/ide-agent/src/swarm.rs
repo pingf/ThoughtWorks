@@ -19,6 +19,7 @@
 mod assignments;
 mod delivery;
 mod pdca;
+mod pdca_ledger;
 mod pdca_runtime;
 mod routing;
 
@@ -106,7 +107,7 @@ pub enum SwarmState {
     Running,
     /// The user stopped every member; nobody is woken until it is resumed.
     Stopped,
-    /// The coordinator posted `[done]`.
+    /// The coordinator posted `[done]` or PDCA finished (including interruption by a limit).
     Done,
 }
 
@@ -744,6 +745,7 @@ pub(crate) struct Swarms {
     damaged_boards: HashSet<String>,
     pub(crate) runs: Mutex<HashMap<String, Run>>,
     kick: tokio::sync::Notify,
+    memory_write: tokio::sync::Mutex<()>,
     started: std::sync::atomic::AtomicBool,
 }
 
@@ -859,6 +861,7 @@ impl Swarms {
             damaged_boards,
             runs: Mutex::new(runs),
             kick: tokio::sync::Notify::new(),
+            memory_write: tokio::sync::Mutex::new(()),
             started: std::sync::atomic::AtomicBool::new(false),
         }
     }
@@ -978,11 +981,35 @@ impl AgentManager {
         if self.swarms.started.swap(true, std::sync::atomic::Ordering::AcqRel) {
             return;
         }
+        // A slow remote Git sync in the delivery loop must not delay a hard PDCA limit.
+        let observer = Arc::downgrade(self);
+        self.shared.runtime.spawn(async move {
+            loop {
+                tokio::time::sleep(TICK).await;
+                let Some(manager) = observer.upgrade() else { return };
+                let ids: Vec<_> = manager
+                    .swarms
+                    .runs
+                    .lock()
+                    .values()
+                    .filter(|r| r.swarm.enabled_pdca().is_some_and(SwarmPdcaState::active))
+                    .map(|r| r.swarm.id.clone())
+                    .collect();
+                for id in ids {
+                    manager.observe_pdca(&id);
+                }
+            }
+        });
         let weak = Arc::downgrade(self);
         self.shared.runtime.spawn(async move {
             loop {
                 let Some(manager) = weak.upgrade() else { return };
-                let active = manager.swarms.runs.lock().values().any(|r| r.swarm.workers().next().is_some());
+                let active = manager
+                    .swarms
+                    .runs
+                    .lock()
+                    .values()
+                    .any(|r| r.swarm.workers().next().is_some() || r.swarm.pdca.is_some());
                 if active {
                     manager.swarm_tick().await;
                 }
@@ -1182,6 +1209,8 @@ impl AgentManager {
     pub(crate) async fn swarm_tick(&self) {
         let ids: Vec<String> = self.swarms.runs.lock().keys().cloned().collect();
         for id in ids {
+            self.observe_pdca(&id);
+            self.recover_pdca(&id).await;
             self.start_queued(&id).await;
             let actions = self.swarm_step(&id);
             // Whoever is woken reads the work of members elsewhere here.
@@ -1401,6 +1430,9 @@ impl AgentManager {
         let mut waiting_to_wake = false;
         let names: Vec<String> = run.swarm.members.iter().filter(|m| !m.removed).map(|m| m.name.clone()).collect();
         for name in &names {
+            if name != COORDINATOR && run.swarm.pdca_dispatch().is_err() {
+                continue;
+            }
             let Some(view) = views.get(name) else { continue };
             if view.busy || matches!(view.status, AgentStatus::Limited | AgentStatus::Archived) {
                 continue;
@@ -1512,6 +1544,7 @@ impl AgentManager {
                 project_name: None,
             }],
         };
+        let preface = swarm.guide();
         self.swarms.runs.lock().insert(
             id.clone(),
             Run {
@@ -1526,7 +1559,7 @@ impl AgentManager {
         let seat = Seat {
             workspace: SwarmWorkspace::Shared,
             meta: AgentTaskSwarm { swarm_id: id.clone(), member: COORDINATOR.into() },
-            preface: coordinator_guide(mode),
+            preface,
             machine: None,
         };
         let task = match self.create_with_meta(req, None, None, Some(seat)).await {
@@ -1607,6 +1640,7 @@ impl AgentManager {
                             .ok_or_else(|| IdeError::not_found(format!("no swarm {}", seat.swarm_id)))?;
                         self.update_swarm_options(run, mode, pdca)?
                     };
+                    self.observe_pdca(&seat.swarm_id);
                     if let Some(guide) = guide {
                         let mut s = task.state.lock();
                         s.shell_context.retain(|c| !c.starts_with("[ThoughtWorks swarm]"));
@@ -1656,9 +1690,14 @@ impl AgentManager {
                     project_name: None,
                 }],
             };
+            let guide = swarm.guide();
             {
                 let mut runs = self.swarms.runs.lock();
-                self.swarms.save_state(&swarm);
+                if swarm.pdca.is_some() {
+                    self.swarms.write_state(&swarm)?;
+                } else {
+                    self.swarms.save_state(&swarm);
+                }
                 self.emit_swarm(&swarm);
                 runs.insert(
                     id.clone(),
@@ -1676,7 +1715,7 @@ impl AgentManager {
                 let mut s = task.state.lock();
                 s.task.swarm = Some(Box::new(AgentTaskSwarm { swarm_id: id, member: COORDINATOR.into() }));
                 s.shell_context.retain(|c| !c.starts_with("[ThoughtWorks swarm]"));
-                s.shell_context.push(coordinator_guide(effective_mode));
+                s.shell_context.push(guide);
                 (s.busy, !s.background_tasks.is_empty(), s.snapshot())
             };
             task.persist();
@@ -1745,6 +1784,9 @@ impl AgentManager {
         let tasks: Vec<(String, Option<String>)> = {
             let mut runs = self.swarms.runs.lock();
             let run = runs.get_mut(id).ok_or_else(|| IdeError::not_found(format!("no swarm {id}")))?;
+            if run.swarm.enabled_pdca().is_some_and(|s| !s.active()) {
+                return Ok(());
+            }
             run.swarm.state = SwarmState::Stopped;
             // Stopped by the user, not silent: their bosses aren't told the turns ended without a post.
             for seen in run.seen.values_mut() {
@@ -1766,6 +1808,7 @@ impl AgentManager {
     }
 
     pub fn swarm_resume(&self, id: &str) -> IdeResult<()> {
+        self.observe_pdca(id);
         let mut runs = self.swarms.runs.lock();
         let run = runs.get_mut(id).ok_or_else(|| IdeError::not_found(format!("no swarm {id}")))?;
         if run.swarm.state == SwarmState::Stopped {
@@ -1843,6 +1886,7 @@ impl AgentManager {
         let (worker_count, taken_names, policy, adder_info) = {
             let runs = self.swarms.runs.lock();
             let run = runs.get(id).ok_or_else(|| IdeError::not_found(format!("no swarm {id}")))?;
+            run.swarm.pdca_dispatch()?;
             let taken: HashSet<String> =
                 run.swarm.members.iter().filter(|x| x.task.is_some() || !x.removed).map(|x| x.name.clone()).collect();
             let adder_info = run.swarm.member(adder).map(|a| (a.provider.clone(), a.task.clone(), a.window.clone()));
@@ -2068,6 +2112,7 @@ impl AgentManager {
         {
             let mut runs = self.swarms.runs.lock();
             let run = runs.get_mut(id).ok_or_else(|| IdeError::not_found(format!("no swarm {id}")))?;
+            run.swarm.pdca_dispatch()?;
             // Checked again: another add may have taken the name or the last place while this one
             // looked for a machine.
             if run.swarm.state == SwarmState::Stopped {
@@ -2137,8 +2182,17 @@ impl AgentManager {
         machine: Option<crate::machines::Machine>,
     ) -> IdeResult<()> {
         let (member, brief, title) = {
-            let runs = self.swarms.runs.lock();
-            let run = runs.get(id).ok_or_else(|| IdeError::not_found(format!("no swarm {id}")))?;
+            let mut runs = self.swarms.runs.lock();
+            let run = runs.get_mut(id).ok_or_else(|| IdeError::not_found(format!("no swarm {id}")))?;
+            if let Err(e) = run.swarm.pdca_dispatch() {
+                // A stop may land after a queue slot was reserved but before creation.
+                if let Some(m) = run.swarm.member_mut(name) {
+                    m.queued = true;
+                }
+                self.swarms.save_state(&run.swarm);
+                self.emit_swarm(&run.swarm);
+                return Err(e);
+            }
             let member =
                 run.swarm.member(name).cloned().ok_or_else(|| IdeError::not_found(format!("no member {name}")))?;
             let brief = member
@@ -2169,6 +2223,11 @@ impl AgentManager {
                 seen.head_at_start = run.swarm.head;
                 self.swarms.save_state(&run.swarm);
                 self.emit_swarm(&run.swarm);
+                if let Err(e) = run.swarm.pdca_dispatch() {
+                    drop(runs);
+                    let _ = self.member_cancel(&task.id, member.window.as_deref());
+                    return Err(e);
+                }
                 Ok(())
             }
             Err(e) => {
@@ -2523,7 +2582,7 @@ impl AgentManager {
         let (waiting, coordinator_id) = {
             let runs = self.swarms.runs.lock();
             let Some(run) = runs.get(id) else { return };
-            if run.swarm.state != SwarmState::Running {
+            if run.swarm.state != SwarmState::Running || run.swarm.pdca_dispatch().is_err() {
                 return;
             }
             let waiting: Vec<SwarmMember> =
@@ -2573,9 +2632,12 @@ impl AgentManager {
             {
                 // Started once, even if the next pass comes before the task exists.
                 let mut runs = self.swarms.runs.lock();
-                if let Some(m) = runs.get_mut(id).and_then(|r| r.swarm.member_mut(&member.name)) {
-                    m.queued = false;
+                let Some(run) = runs.get_mut(id) else { return };
+                if run.swarm.pdca_dispatch().is_err() {
+                    return;
                 }
+                let Some(m) = run.swarm.member_mut(&member.name).filter(|m| m.queued && !m.removed) else { continue };
+                m.queued = false;
             }
             if let Err(e) = self.start_member(id, &coordinator, &adder, &member.name, slots[slot].machine.clone()).await
             {
@@ -2700,6 +2762,7 @@ impl AgentManager {
         let member = {
             let runs = self.swarms.runs.lock();
             let run = runs.get(id).ok_or_else(|| IdeError::not_found(format!("no swarm {id}")))?;
+            run.swarm.pdca_dispatch()?;
             run.swarm.member(name).cloned().filter(|m| !m.removed && m.name != COORDINATOR)
         }
         .ok_or_else(|| IdeError::not_found(format!("no member {name}")))?;
@@ -2865,6 +2928,7 @@ impl AgentManager {
     ) -> IdeResult<String> {
         let id = seat.swarm_id.clone();
         let me = seat.member.clone();
+        self.observe_pdca(&id);
         let str_arg = |key: &str| args.get(key).and_then(Value::as_str).map(str::to_owned);
         match name {
             "post_message" => {
@@ -2881,6 +2945,7 @@ impl AgentManager {
                     return Err(IdeError::invalid("you are no longer an active member of the swarm"));
                 }
                 let mut post = run.prepare_post(&me, &text, Vec::new());
+                run.swarm.check_pdca_post(&post)?;
                 validate_conductor_mentions(&run.swarm, &me, &post.mentions)?;
                 let assignment = match run.check_report(&me, &args, &post.text)? {
                     ReportCheck::AlreadyPosted(seq) => return Ok(format!("Already posted #{seq}.")),
@@ -3004,11 +3069,12 @@ impl AgentManager {
                 let action = str_arg("action").unwrap_or_else(|| "status".into());
                 match action.as_str() {
                     "status" => Ok(self.swarm_status_text(&id)),
+                    "pdca" => self.pdca_tool(&seat, task_id, args).await,
                     "track" => self.track_swarm_work(&id, &me, &args),
                     "guide" if seat.is_coordinator() => {
                         let runs = self.swarms.runs.lock();
-                        let mode = runs.get(&id).map_or(SwarmMode::Blackboard, |r| r.swarm.mode);
-                        Ok(coordinator_guide(mode))
+                        let run = runs.get(&id).ok_or_else(|| IdeError::not_found("the swarm no longer exists"))?;
+                        Ok(run.swarm.guide())
                     }
                     "guide" => {
                         let (coordinator_id, member) = {
@@ -3106,7 +3172,7 @@ impl AgentManager {
                         Ok(format!("Removed {name}. Its task and branch stay for the user."))
                     }
                     other => Err(IdeError::invalid(format!(
-                        "unknown action {other}: use add, track, status, remove, agents or guide"
+                        "unknown action {other}: use add, track, pdca, status, remove, agents or guide"
                     ))),
                 }
             }
@@ -3115,7 +3181,7 @@ impl AgentManager {
     }
 
     fn swarm_status_text(&self, id: &str) -> String {
-        let (title, mode, state, head, members, work_json) = {
+        let (title, mode, state, head, members, work_json, pdca) = {
             let runs = self.swarms.runs.lock();
             let Some(run) = runs.get(id) else { return "The swarm no longer exists.".into() };
             let work_json = (!run.assignments.is_empty()).then(|| json!(run.assignments));
@@ -3126,6 +3192,7 @@ impl AgentManager {
                 run.swarm.head,
                 run.swarm.members.clone(),
                 work_json,
+                run.swarm.pdca_status(),
             )
         };
         let mut lines = vec![format!("Swarm \"{title}\" ({mode:?}): {state:?}, board at #{head}.")];
@@ -3162,6 +3229,9 @@ impl AgentManager {
                 m.read_seq,
                 m.post_seq
             ));
+        }
+        if let Some(pdca) = pdca {
+            lines.push(pdca);
         }
         if let Some(work) = work_json {
             lines.push(format!("Tracked work: {work}"));
@@ -3403,11 +3473,21 @@ pub fn tool_schemas() -> Vec<(&'static str, &'static str, Value, bool)> {
     vec![
         (
             "swarm",
-            "Manage the swarm this task belongs to. `add` starts members right away, each with its brief (the coordinator adds members; a member adds helpers that report to it); `remove` takes one off (a member removes only its own helpers); `status` lists members and tracked work with attempt, reportSeq and cancelled; `agents` lists the agents, models, machines and open windows a member can use; `guide` repeats how a swarm works.",
+            "Manage the swarm this task belongs to. `add` starts members right away, each with its brief (the coordinator adds members; a member adds helpers that report to it); `remove` takes one off (a member removes only its own helpers); `status` lists members and tracked work with attempt, reportSeq and cancelled; `agents` lists the agents, models, machines and open windows a member can use; `guide` repeats how a swarm works. When PDCA is enabled, only the coordinator may use `pdca` to advance the current round and phase. Use `status` to see what is due.",
             json!({
                 "type": "object",
                 "properties": {
-                    "action": { "type": "string", "enum": ["add", "track", "status", "remove", "agents", "guide"] },
+                    "action": { "type": "string", "enum": ["add", "track", "pdca", "status", "remove", "agents", "guide"] },
+                    "round": {"type":"integer","minimum":1,"description":"pdca: current round from status or completed round for retryMemory."},
+                    "phase": {"type":"string","enum":["plan","do","check","act"],"description":"pdca: submit the current phase with only its fields."},
+                    "plan": {"type":"string","description":"plan: scope, work breakdown, acceptance and changes since last round"},
+                    "execution": {"type":"string","description":"do: assignments, changes and evidence after closing tracked work"},
+                    "verification": {"type":"string","description":"check: integrated verification, failures and gaps"},
+                    "improvement": {"type":"string","description":"act: reusable lesson for shared project Memory"},
+                    "conclusion": {"type":"string","description":"act: conclusion against acceptance criteria"},
+                    "decision": {"type":"string","enum":["continue","finish"],"description":"act: requested next step, subject to limits"},
+                    "feedback": {"type":"string","description":"act: feedback for replanning, required to continue"},
+                    "retryMemory": {"type":"boolean","description":"pdca: send true with round to retry saving a completed Act without advancing"},
                     "items": {"type":"array","description":"track (coordinator): upsert entire work items by stable id. waitingOn names a member.","items":{
                         "type":"object","required":["id","thread","title","owner","state"],
                         "properties":{"id":{"type":"string"},"thread":{"type":"string"},"title":{"type":"string"},
@@ -3859,7 +3939,7 @@ mod tests {
         assert_eq!(disk_board[0].kind, Some(SwarmPostKind::Silent));
     }
 
-    fn assignment_manager(root: &Path) -> AgentManager {
+    pub(super) fn assignment_manager(root: &Path) -> AgentManager {
         let store_dir = root.join("agents/project");
         let dir = dir_for(&store_dir).join("test");
         std::fs::create_dir_all(&dir).unwrap();
@@ -3886,17 +3966,17 @@ mod tests {
         )
     }
 
-    async fn board_call(mgr: &AgentManager, author: &str, args: Value) -> IdeResult<String> {
+    pub(super) async fn board_call(mgr: &AgentManager, author: &str, args: Value) -> IdeResult<String> {
         let seat = AgentTaskSwarm { swarm_id: "test".into(), member: author.into() };
         let tool = if args.get("action").is_some() { "swarm" } else { "post_message" };
         mgr.swarm_tool_for_seat(seat, &format!("task-{author}"), tool, args).await
     }
 
-    fn track(owner: &str, state: &str) -> Value {
+    pub(super) fn track(owner: &str, state: &str) -> Value {
         json!({"action":"track","items":[{"id":"a","thread":"t","title":"task","owner":owner,"state":state}]})
     }
 
-    async fn idle_task(manager: &AgentManager) -> String {
+    pub(super) async fn idle_task(manager: &AgentManager) -> String {
         manager
             .create(NewAgentTask {
                 provider: "claude".into(),
