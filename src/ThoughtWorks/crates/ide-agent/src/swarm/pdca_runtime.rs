@@ -70,6 +70,12 @@ impl AgentSwarm {
         if let Some(state) = self.enabled_pdca() {
             if state.active() {
                 guide.push_str(GUIDE);
+                guide.push_str(&format!(
+                    "\nPDCA round {}, phase {:?}. Exit limits: {}",
+                    state.round,
+                    state.phase,
+                    json!(state.config)
+                ));
             } else {
                 guide.push_str("\nPDCA has finished. Check swarm status for the outcome. Do not dispatch more work.");
             }
@@ -133,7 +139,14 @@ impl AgentManager {
             let mut runs = self.swarms.runs.lock();
             let Some(run) = runs.get_mut(id) else { return };
             let Some(state) = run.swarm.pdca.as_mut().filter(|s| s.config.enabled) else { return };
-            let phase = state.phase;
+            let phase = match (state.phase, state.rounds.last()) {
+                // configure() may already have closed the snapshot after a limit was lowered.
+                (Phase::Finished, Some(r)) if r.plan.is_empty() => Phase::Plan,
+                (Phase::Finished, Some(r)) if r.execution.is_empty() => Phase::Do,
+                (Phase::Finished, Some(r)) if r.verification.is_empty() => Phase::Check,
+                (Phase::Finished, _) => Phase::Act,
+                (phase, _) => phase,
+            };
             let prior = state.elapsed_ms;
             state.observe(crate::now_ms());
             if state.phase != Phase::Finished || run.swarm.state == SwarmState::Done {
@@ -388,7 +401,8 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn existing_task_preserves_mode_history_and_rolls_back_failed_steps() {
         let tmp = tempfile::tempdir().unwrap();
-        let manager = assignment_manager(tmp.path());
+        let manager = Arc::new(assignment_manager(tmp.path()));
+        manager.start_swarms();
         let task = idle_task(&manager).await;
         let set = |mode, config| manager.set_task_swarm(&task, true, mode, config);
         let coord = |args| manager.swarm_tool(&task, "swarm", args);
@@ -418,5 +432,48 @@ mod tests {
         assert_eq!(run.swarm.mode, SwarmMode::Blackboard);
         assert_eq!(run.swarm.enabled_pdca().unwrap().phase, Phase::Do);
         assert_eq!(run.swarm.enabled_pdca().unwrap().rounds[0].plan, "recover me");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn recover_act_after_restart_and_retry_memory_without_repeating_feedback() {
+        let tmp = tempfile::tempdir().unwrap();
+        let manager = assignment_manager(tmp.path());
+        let mut state = SwarmPdcaState::new(limits(), crate::now_ms()).unwrap();
+        for input in [
+            json!({"phase":"plan","round":1,"plan":"first plan"}),
+            json!({"phase":"do","round":1,"execution":"implemented"}),
+            json!({"phase":"check","round":1,"verification":"passed"}),
+            json!({"phase":"act","round":1,"decision":"continue","improvement":"test boundaries","conclusion":"improve coverage","feedback":"replan @all"}),
+        ] {
+            state.advance(serde_json::from_value(input).unwrap()).unwrap();
+        }
+        let mut snapshot = manager.swarm("test").unwrap().swarm;
+        snapshot.pdca = Some(state);
+        manager.swarms.write_state(&snapshot).unwrap();
+        let restored = Swarms::load(manager.swarms.dir.clone());
+        let run = restored.runs.lock().remove("test").unwrap();
+        manager.swarms.runs.lock().insert("test".into(), run);
+        // Force the session-only fallback. It cannot count as a successful shared write.
+        let path = tmp.path().join(ide_store::MEMORY_DB);
+        std::fs::create_dir(&path).unwrap();
+        manager.swarm_tick().await;
+        let result = manager.swarm("test").unwrap();
+        assert_eq!(result.posts[0].mentions, [COORDINATOR]);
+        let state = result.swarm.pdca.unwrap();
+        assert!(state.rounds[0].memory_error.is_some());
+        std::fs::remove_dir(path).unwrap();
+        let retry = json!({"action":"pdca","round":1,"retryMemory":true});
+        assert!(board_call(&manager, "api", retry.clone()).await.is_err());
+        board_call(&manager, COORDINATOR, retry).await.unwrap();
+        manager.swarm_tick().await;
+        let restored = Swarms::load(manager.swarms.dir.clone());
+        let run = restored.runs.lock().remove("test").unwrap();
+        assert_eq!(run.posts.len(), 1);
+        let state = run.swarm.pdca.unwrap();
+        assert_eq!(state.round, 2);
+        assert!(state.rounds[0].memory_error.is_none());
+        let key = state.rounds[0].memory_id.as_deref().unwrap();
+        let items = crate::memory::list_with_store(ide_store::memory_store(tmp.path()), tmp.path(), false);
+        assert!(items.iter().any(|item| item.key == key && item.content.contains("test boundaries")));
     }
 }

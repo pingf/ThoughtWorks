@@ -11037,6 +11037,20 @@ async fn swarm_pdca_dispatch_verification_feedback_and_exit_in_both_modes() {
             let attempt = attempt["api"].as_u64().unwrap();
             assert_ne!(previous_attempt, Some(attempt));
             previous_attempt = Some(attempt);
+            if round == 2 {
+                mgr.swarm_tool(&task.id, "post_message", json!({"text": format!("@api retest API attempt {attempt}")}))
+                    .await
+                    .unwrap();
+                let delivered = || {
+                    mgr.entries(&worker, None)
+                        .unwrap()
+                        .iter()
+                        .any(|e| matches!(e, AgentEntry::User { text, .. } if text.contains("retest API attempt")))
+                };
+                until(delivered).await;
+                assert!(delivered());
+                wait_for(&mgr, &worker, AgentStatus::Ready).await;
+            }
             assert!(coord(execution.clone()).await.is_err());
             let check = json!({"action":"pdca","round":round,"phase":"check","verification":"combined test passed"});
             assert!(coord(check.clone()).await.is_err());

@@ -23,7 +23,7 @@ mod pdca_ledger;
 mod pdca_runtime;
 mod routing;
 
-pub use pdca::{SwarmPdcaConfig, SwarmPdcaState};
+pub use pdca::{SwarmPdcaConfig, SwarmPdcaDecision, SwarmPdcaExit, SwarmPdcaPhase, SwarmPdcaRound, SwarmPdcaState};
 use routing::{Handoffs, validate_conductor_mentions};
 
 use crate::{AgentConfigChoice, AgentManager, AgentPrompt, AgentStatus, AgentTask, Isolation, NewAgentTask};
@@ -1633,18 +1633,34 @@ impl AgentManager {
         if enabled {
             if let Some(seat) = existing_seat {
                 if mode.is_some() || pdca.is_some() {
-                    let guide = {
+                    let (guide, mode_only) = {
                         let mut runs = self.swarms.runs.lock();
                         let run = runs
                             .get_mut(&seat.swarm_id)
                             .ok_or_else(|| IdeError::not_found(format!("no swarm {}", seat.swarm_id)))?;
-                        self.update_swarm_options(run, mode, pdca)?
+                        let mode_only = pdca.is_none() && run.swarm.enabled_pdca().is_none();
+                        (self.update_swarm_options(run, mode, pdca)?, mode_only)
                     };
                     self.observe_pdca(&seat.swarm_id);
                     if let Some(guide) = guide {
                         let mut s = task.state.lock();
-                        s.shell_context.retain(|c| !c.starts_with("[ThoughtWorks swarm]"));
-                        s.shell_context.push(guide);
+                        if let Some(existing) =
+                            s.shell_context.iter_mut().find(|c| c.starts_with("[ThoughtWorks swarm]"))
+                        {
+                            *existing = guide;
+                        } else if mode_only && let Some(next_mode) = mode {
+                            let note = match next_mode {
+                                SwarmMode::Blackboard => {
+                                    "[ThoughtWorks swarm] Coordination mode is now Blackboard: members may @-mention each other directly."
+                                }
+                                SwarmMode::Conductor => {
+                                    "[ThoughtWorks swarm] Coordination mode is now Conductor: members report only to their boss / @coordinator; route every handoff through yourself."
+                                }
+                            };
+                            s.shell_context.push(note.to_owned());
+                        } else {
+                            s.shell_context.push(guide);
+                        }
                     }
                 }
                 return Ok(task.state.lock().snapshot());
