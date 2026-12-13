@@ -4,13 +4,14 @@
 
 ## 1. 本次升级概览
 
-本文以 2026-12-13 合并后的 `main`（`9c246ad7`）为准。前两项是 `v0.2.23` 已包含的改进，后四项来自本次 Swarm 分支合并。
+本文在 2026-12-13 的 Swarm 架构基础上加入可选的 PDCA 循环。**模式决定谁可以点名谁，PDCA 决定何时可以派发、验收和结束。** 两种模式都可启用 PDCA，默认关闭。
 
 | 能力 | 升级后的行为 | 详见 |
 | --- | --- | --- |
 | 派发策略记忆 | 按协调者的 Provider 保存可派发 Agent、模型和返回契约。仅新任务自动恢复，已有任务保留自己的配置。 | §2.1 |
 | 成员与队列 | 并发加人时复查名额和重名。机器满载继续等，确定无法启动则释放名额并通知上级。迁移预检失败不中断当前回合。 | §2.1 |
-| 工作项验收 | 报告绑定 `workId + attempt`，改派后旧报告失效。结束 Swarm 前，所有跟踪项都须验收或说明理由后取消。 | §2.5 |
+| 工作项验收 | 报告绑定 `workId + attempt`，改派后旧报告失效。正常结束 Swarm 前，所有跟踪项都须验收或说明理由后取消。 | §2.5 |
+| PDCA 循环 | 协调者先规划，再派发、统一验收并复盘。逐轮比较计划与改进，写入项目共享记忆，达到任一上限即退出。 | §2.6 |
 | 点名与切换 | `@coordinator` 精确匹配。切换模式时按收件人处理未投递点名，保留合法消息，其余通过 `[handoff]` 转交协调者。 | §3 |
 | 唤醒与重试 | 任务接受提示后再推进游标。投递失败保留未读，最多尝试三次。回复旧任务不会跳过回合中刚到的点名。 | §4.1–4.3 |
 | 重启恢复 | 先追加日志再发布工作变更。重载时重建报告归属和转交记录，损坏的黑板保留可读历史并禁止追加。 | §2.2、§4.5 |
@@ -75,8 +76,8 @@ flowchart TD
 
 每个 Swarm 在 `<store>/swarms/<swarm_id>/` 下保存两份文件。
 
-- `state.json` 是版本 2 的状态快照，含 `mode`、`state`、`policy`、`head`、成员名单及各成员的 `briefSeq`、`readSeq`、`wokenSeq`、`postSeq`。单文件由 `ide_vfs::write_atomic` 替换。日常保存失败会记日志，模式切换的写入顺序见 §3.2。
-- `board.jsonl` 按行追加，`seq` 是全群递增的帖号。每行保留公开的 `SwarmPost` 字段，可另带服务端写入的 `assignment` 元数据，记录显式重派、取消、报告归属或模式切换时的转交。正文无需嵌入这些字段，旧记录也可加载。
+- `state.json` 是版本 2 的状态快照，含 `mode`、`state`、`policy`、可选的 `pdca`、`head`、成员名单及各成员的 `briefSeq`、`readSeq`、`wokenSeq`、`postSeq`。单文件由 `ide_vfs::write_atomic` 替换。日常保存失败会记日志，模式切换的写入顺序见 §3.2。
+- `board.jsonl` 按行追加，`seq` 是全群递增的帖号。每行保留公开的 `SwarmPost` 字段，可另带服务端写入的 `assignment` 元数据，记录显式重派、取消、报告归属、登记工作时的 PDCA 轮号或模式切换时的转交。正文无需嵌入这些字段，旧记录也可加载。
 - 加载时按日志顺序重建工作项、报告归属和按收件人记录的转交索引。旧日志可从首次登记、换人或重新打开的帖号推导轮次，普通历史回帖不会自动成为绑定报告。完整的旧版日志可迁移到版本 2，迁移时会将系统作者 `openidea` 规范为 `thoughtworks` 并补齐帖子类型。
 
 ### 2.3 双通道私有工具接入
@@ -85,7 +86,7 @@ flowchart TD
 
 | 工具 | 用法 |
 | --- | --- |
-| `swarm` | `add`、`track`、`status`、`remove`、`agents`、`guide`。只有协调者可调用 `track`。 |
+| `swarm` | `add`、`track`、`pdca`、`status`、`remove`、`agents`、`guide`。只有协调者可调用 `track` 和 `pdca`。 |
 | `post_message` | `text` 必填。点名触发调度，绑定报告需同时提供 `workId` 和整数 `attempt`。 |
 | `read_board` | 无参数读未读帖，`since` 读指定帖号之后的内容，`seq` 取一帖全文。每页最多 30 条。多帖正文的 60,000 字符是软预算。超出剩余预算的帖子按 `max(剩余预算, 6000)` 截取，整页可能超过 60,000 字符。 |
 
@@ -156,13 +157,86 @@ read_board({"seq":43})
   swarm({"action":"track","items":[{"id":"login","thread":"认证","title":"验证登录","owner":"api","state":"done","attempt":41,"cancelled":true,"summary":"本次发布已移除登录功能。"}]})
   ```
 
-**4. 协调者关闭 Swarm。** 下面沿用验收分支。所有工作项均为 `done` 后，由协调者发一条以小写 `[done]` 开头、全文不点名的普通帖。未登记工作项的 Swarm 也可直接关闭。
+**4. 未开启 PDCA 时，协调者关闭 Swarm。** 下面沿用验收分支。所有工作项均为 `done` 后，由协调者发一条以小写 `[done]` 开头、全文不点名的普通帖。未登记工作项的 Swarm 也可直接关闭。
 
 ```text
 post_message({"text":"[done] 登录验证已验收，测试结果见 #43。"})
 ```
 
-`planned`、`running`、`inReview`、`blocked` 都会阻止关闭，错误中会列出未结项。即使 `blocked` 没有 `waitingOn` 也需处理。已结束的 Swarm 登记新的未结工作或重开工作后会回到 `Running`。用户已停止的 Swarm 须先恢复，才能登记、提交绑定报告或关闭。
+`planned`、`running`、`inReview`、`blocked` 都会阻止关闭，错误中会列出未结项。即使 `blocked` 没有 `waitingOn` 也需处理。未启用 PDCA 时，已结束的 Swarm 登记新的未结工作或重开工作后会回到 `Running`。用户已停止的 Swarm 须先恢复，才能登记、提交绑定报告或关闭。
+
+### 2.6 可选的 PDCA 循环与逐轮报告
+
+#### 入口与配置
+
+在新任务或已有协调者会话中打开 Swarm，选择 Blackboard 或 Conductor。桌面勾选 **PDCA** 后会展开上限，之后可用右侧箭头修改。手机端在「智能体设置」底部配置。首次勾选默认 **3 轮**，Token 和时长不限。Swarm 结束后，PDCA 设置只读。
+
+新任务向 `NewAgentTask` 传以下字段即可同时限制轮次、Token 和时间。
+
+```json
+{
+  "swarm": true,
+  "swarmMode": "conductor",
+  "swarmPdca": { "enabled": true, "maxRounds": 3, "maxTokens": 50000000, "maxHours": 5 }
+}
+```
+
+已有会话通过 `agent_set_swarm` 更新。外层 `enabled:true` 保持 Swarm 开启，`mode:null` 保留路由模式。传完整的 `pdca` 配置替换上限，省略或传 `null` 保留原配置，切模式也不重置历史。显式传 `"pdca":{"enabled":false}` 关闭循环，保留配置与已有报告，重新启用时按原进度继续。旧快照没有 `pdca` 时沿用 §2.5 的行为。
+
+关闭整个 Swarm 会删除黑板。已添加工作成员、已提交计划或已有退出记录时，系统会锁定 Swarm 总开关。即使首轮在添加成员前就被限额中断，报告也会保留。需要停用尚未结束的循环时，单独取消勾选 PDCA。
+
+| 上限 | 可选值 | 退出时点 |
+| --- | --- | --- |
+| `maxRounds` | 1–8 的整数 | 允许最后一轮完成 A，禁止再开新轮。若把上限调到小于当前轮次，立即结束。 |
+| `maxTokens` | 10、50、100、300、500 百万，接口传实际 Token 数 | 累计已结算量达到上限。并行请求和迟到的结算可能使实际用量超出上限。 |
+| `maxHours` | 2、3、5、6、8、12、18、24 小时 | 从首次启用开始计算墙钟时长，含等待、停止、重启及关闭后再启用之间的间隔。 |
+
+启用时至少选一项，**任何一项触发即退出**。未选的维度没有隐含上限。只按 Token 限制且驱动未提供完整用量时，可能迟迟无法触发退出，建议同时限制轮次或时长。
+
+#### 协调者如何推进一轮
+
+[状态机](../../src/ThoughtWorks/crates/ide-agent/src/swarm/pdca.rs) 的 `phase` 表示下一次应提交的阶段。只有当前协调者可用 `swarm` 的 `pdca` 动作推进阶段。字段放在顶层，每个文本最多 20,000 个 Unicode 字符。轮次不符、重复提交、跳阶段、缺必填内容或夹带其他阶段内容均会被拒绝。**PDCA 的 `round` 从 1 开始，工作项的 `attempt` 仍取登记帖号。**
+
+1. **P · 规划**。先读 `status`，梳理需求、范围、依赖、负责人和验收标准。后续轮要说明如何回应上一轮反馈。
+
+   ```text
+   swarm({"action":"status"})
+   swarm({"action":"pdca","round":1,"phase":"plan","plan":"api 验证登录成功和超时。review 复核两项证据，协调者在合并后跑集成测试。"})
+   ```
+
+2. **D · 执行**。此时才可用 `add`、`track` 和成员点名派发，独立任务可并行，有依赖的按序交接。按 §2.5 第 1–3 步登记、绑定报告、验收或说明原因后取消。每轮要登记成员工作，复用已关闭的 ID 要重新打开并使用新 `attempt`。提交执行记录前，须关闭全部工作项、处理完排队和在途派发，并等所有工作成员结束当前回合。异步添加成员时若轮次已变，查 `status` 后按最新计划重新派发。
+3. **C · 统一验收**。协调者按计划验证集成结果，记录命令、结果、失败原因及遗漏。成员报告和单项验收不能代替这一步。提交 D、C、A 时都会复查成员是否空闲。若有成员还在工作、等待输入或状态无法确认，处理后再提交，避免验证期间代码继续变动。
+4. **A · 反思改进**。提交可复用的改进、结论和决策。选 `continue` 必填 `feedback`，选 `finish` 可省略。协调者不再另发 `[done]`。
+
+   以下是假定 D 已按上述流程验收后的三次调用。实际使用时填入真实证据。
+
+   ```text
+   swarm({"action":"pdca","round":1,"phase":"do","execution":"api 补齐成功和超时用例，review 复核通过，两项工作均已验收。"})
+   swarm({"action":"pdca","round":1,"phase":"check","verification":"pnpm test login 集成测试 2 项通过，尚未覆盖超时后的重试。"})
+   swarm({"action":"pdca","round":1,"phase":"act","improvement":"用可控时钟模拟超时，避免真实等待。","conclusion":"两条主路径通过，重试风险待验证。","decision":"continue","feedback":"补测超时后重试，确认只创建一个会话。"})
+   ```
+
+[运行时](../../src/ThoughtWorks/crates/ide-agent/src/swarm/pdca_runtime.rs) 先保存阶段快照，再发布更新。允许继续时创建下一轮空报告，并追加只点名协调者的系统反馈帖。协调者结束当前回合，收到唤醒后查 `status`，从新一轮 P 开始。即使反馈正文提到其他成员，也不会因此派发。两种路由模式都沿用 §3 的成员权限。
+
+主动结束记为 `completed`。即使协调者建议继续，达到轮次上限也会记为 `maxRounds`。若中途达到用量或时长上限，独立监控和工具入口会检查限额，停止派发并尝试中断回合，保留未结工作及部分报告。此时 `decision` 为空，`exitReason` 记为 `maxTokens` 或 `maxHours`。**Swarm 显示 Done 只说明循环结束**，要结合验收记录和中断阶段判断成果。终态不能恢复或重开。
+
+#### 查报告、核对用量与恢复
+
+- 打开 **Swarm → 概览 → PDCA 逐轮报告**。顶部显示累计用量和实际状态，展开任一轮查看起止时间、当轮消耗、四阶段原文、结论、反馈和共享记忆写入结果。从第二轮起勾选对比选项，查看相对上一轮的计划及改进增删，窄屏改为上下排列。未提交的阶段保留空缺。完整历史由 [报告组件](../../src/ThoughtWorks/src/features/agents/SwarmPdcaReports.tsx) 直接读取 `AgentSwarm.pdca.rounds`，无须从帖子推断阶段。
+- 启用时 `status` 返回当前轮次、阶段、上限、累计计量、退出原因、最近两轮 `recentRounds` 及未写入的轮号 `unsavedMemoryRounds`。响应丢失先查状态，再决定是否重交。A 已记录但反馈帖缺失时，调度器会尝试补发。系统帖可能被截断，完整反馈以报告为准。
+- [计量与记忆](../../src/ThoughtWorks/crates/ide-agent/src/swarm/pdca_ledger.rs) 按协调者和成员各自发起 `session/prompt` 时的轮次记账，跨窗口汇总到所属 Swarm，迟到的结算仍归原轮。ACP 优先取 `usage.totalTokens`，否则累加输入与输出，不重复加缓存读取和思考量。原生 Codex 使用线程累计用量的差值，缺少可靠基线时只计可核验部分。原生 Claude 累加 `result.usage` 的输入、输出、缓存读取和创建量。进行中的请求尚未结算，缺失或部分用量会标记 `tokensIncomplete`。上下文占用和任务最后一次统计不能代替累计消耗。
+- 完成 A 后直接向协调者项目的共享 Memory 写入改进、结论和反馈，勿填入密钥等敏感内容。写入键由 Swarm ID、PDCA 开始时间和轮号构成。报告的 `memoryId` 表示已写入，`memoryError` 保留失败原因。重启后尚无写入结果的记录会尝试补写。若已明确失败，恢复存储后由协调者调用 `swarm({"action":"pdca","round":1,"retryMemory":true})`，替换成实际轮号。重试复用同一键，不推进阶段，也不重复派发。
+
+#### 验证路径
+
+在 `src/ThoughtWorks` 执行以下检查。后端覆盖状态迁移、调度、跨窗口记账和共享记忆，前端覆盖配置与逐轮报告。
+
+```sh
+cargo test -p ide-agent --lib pdca
+pnpm exec vitest run src/features/agents/SwarmPdcaSettings.test.tsx src/features/agents/SwarmPdcaReports.test.tsx src/features/agents/SwarmComponents.test.tsx
+```
+
+手工验证时，在两种模式下各设置 2 轮，保持其他维度不限。首轮选择继续，确认第二轮能读到反馈且计划对比可见。第二轮再次建议继续，核对实际退出原因是轮次上限，并在项目 Memory 中查验两轮写入键。关闭 PDCA 的对照任务仍可按 §2.5 结束。
 
 ## 3. Blackboard 与 Conductor 的路由差异
 

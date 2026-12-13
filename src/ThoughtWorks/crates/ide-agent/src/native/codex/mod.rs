@@ -191,17 +191,8 @@ async fn fetch_gateway_models(binding: &crate::AgentGatewayBinding) -> Vec<Model
             if out.iter().any(|m: &ModelInfo| m.id == id) {
                 continue;
             }
-            let name = item
-                .get("name")
-                .and_then(Value::as_str)
-                .filter(|s| !s.is_empty())
-                .unwrap_or(id)
-                .to_owned();
-            let description = item
-                .get("owned_by")
-                .and_then(Value::as_str)
-                .filter(|s| !s.is_empty())
-                .map(str::to_owned);
+            let name = item.get("name").and_then(Value::as_str).filter(|s| !s.is_empty()).unwrap_or(id).to_owned();
+            let description = item.get("owned_by").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_owned);
             out.push(ModelInfo {
                 id: id.to_owned(),
                 model: id.to_owned(),
@@ -353,6 +344,8 @@ struct Thread {
     answer: String,
     /// The latest `thread/tokenUsage/updated` payload, for the `/status` command.
     token_usage: Option<Value>,
+    /// None after resume/fork or a turn without a reliable final counter.
+    usage_baseline: Option<u64>,
     /// The thread has a name.
     named: bool,
     /// Running background terminals of this session and its subagents, by task id:
@@ -367,8 +360,56 @@ struct Thread {
     naming: bool,
 }
 
+/// Codex publishes repeated *thread totals* after individual model calls.
+#[derive(Default)]
+struct PromptUsage {
+    previous: Option<u64>,
+    tokens: u64,
+    incomplete: bool,
+    seen: bool,
+    reset: bool,
+}
+
+impl PromptUsage {
+    fn update(&mut self, usage: &Value) {
+        let Some(total) = usage.pointer("/total/totalTokens").and_then(Value::as_u64) else {
+            self.incomplete = true;
+            return;
+        };
+        let delta = match self.previous {
+            Some(previous) if total >= previous => total - previous,
+            Some(_) => {
+                // Reset or a stale update. Do not charge the old high water mark
+                // twice. Re-establish the baseline from fresh data next turn.
+                self.incomplete = true;
+                self.reset = true;
+                return;
+            }
+            None => {
+                // A resumed/forked thread can contain arbitrary historical spend.
+                // Only credit a verifiable last model call, never that history.
+                let last = &usage["last"];
+                let spent = last["inputTokens"]
+                    .as_u64()
+                    .zip(last["outputTokens"].as_u64())
+                    .map(|(i, o)| i.saturating_add(o))
+                    .filter(|n| *n <= total && Some(*n) == last["totalTokens"].as_u64())
+                    .unwrap_or_default();
+                self.incomplete |= spent != total;
+                spent
+            }
+        };
+        self.previous = Some(total);
+        self.tokens = self.tokens.saturating_add(delta);
+        self.seen = true;
+    }
+}
+
+type PromptReply = (Value, Option<Value>, (u64, bool));
+
 struct PendingPrompt {
-    done: oneshot::Sender<(Value, Option<Value>)>,
+    done: oneshot::Sender<PromptReply>,
+    usage: PromptUsage,
     /// Known once `turn/start` answers or `turn/started` arrives.
     turn: Option<String>,
     /// Cancelled before the turn was known: interrupt it as soon as it is.
@@ -676,6 +717,7 @@ impl CodexShim {
         let mut state = self.state.lock();
         let t = state.threads.entry(id.clone()).or_default();
         t.parent = None;
+        t.usage_baseline = None;
         t.settings = Some(settings);
         t.cwd = cwd;
         t.instructions = instructions;
@@ -700,6 +742,9 @@ impl CodexShim {
         let mut settings = Settings::of(&result, &models);
         settings.fast_override = params.pointer("/_meta/openidea/codexFast").and_then(Value::as_bool);
         let (id, options) = self.open_thread(&result, &models, Some(settings), instructions);
+        if let Some(thread) = self.state.lock().threads.get_mut(&id) {
+            thread.usage_baseline = Some(0);
+        }
         if id.is_empty() {
             return Err(error(codes::INTERNAL_ERROR, "codex started no thread"));
         }
@@ -818,7 +863,8 @@ impl CodexShim {
                 return Err(invalid("a turn is already running"));
             }
             let cancel = t.early_cancel.take().is_some_and(|at| at.elapsed() < EARLY_CANCEL);
-            t.prompt = Some(PendingPrompt { done, turn: None, cancel });
+            let usage = PromptUsage { previous: t.usage_baseline.take(), ..Default::default() };
+            t.prompt = Some(PendingPrompt { done, turn: None, cancel, usage });
             t.error = None;
             t.settings.clone()
         };
@@ -878,9 +924,17 @@ impl CodexShim {
             }
             return Err(e);
         }
-        let (turn, last_error) = ended.await.map_err(|_| error(codes::INTERNAL_ERROR, "Codex exited"))?;
+        let (turn, last_error, usage) = ended.await.map_err(|_| error(codes::INTERNAL_ERROR, "Codex exited"))?;
         let rate_limits = self.state.lock().rate_limits.clone();
-        stop_reason(&turn, last_error, rate_limits.as_ref(), self.gateway.is_some())
+        let mut result = stop_reason(&turn, last_error, rate_limits.as_ref(), self.gateway.is_some());
+        if let Some(meta) = crate::pdca_usage_meta(params, usage) {
+            let value = match &mut result {
+                Ok(value) => value,
+                Err(error) => error.data.get_or_insert(Value::Null),
+            };
+            value["_meta"] = meta;
+        }
+        result
     }
 
     /// Runs commands that codex-acp historically handled locally: configuration, status,
@@ -1403,6 +1457,20 @@ impl CodexShim {
             "thread/tokenUsage/updated" => self.with_thread(thread, |t, _| {
                 if let Some(usage) = params.get("tokenUsage") {
                     t.token_usage = Some(usage.clone());
+                    let turn = params["turnId"].as_str();
+                    if let Some(prompt) = t.prompt.as_mut() {
+                        if turn.is_some() && prompt.turn.as_deref() == turn {
+                            prompt.usage.update(usage);
+                        } else {
+                            // Do not debit another turn's late event as part of the next total.
+                            prompt.usage.incomplete = true;
+                            if let Some(total) = usage.pointer("/total/totalTokens").and_then(Value::as_u64) {
+                                prompt.usage.previous = Some(total.max(prompt.usage.previous.unwrap_or_default()));
+                            }
+                        }
+                    } else if let Some(total) = usage.pointer("/total/totalTokens").and_then(Value::as_u64) {
+                        t.usage_baseline = Some(total.max(t.usage_baseline.unwrap_or_default()));
+                    }
                 }
                 translate::usage(params)
             }),
@@ -1629,7 +1697,11 @@ impl CodexShim {
             if t.prompt.as_ref().is_some_and(|p| p.turn.as_deref().is_none_or(|p| p == id))
                 && let Some(p) = t.prompt.take()
             {
-                let _ = p.done.send((turn.clone(), error.clone()));
+                if p.usage.seen && !p.usage.reset {
+                    t.usage_baseline = p.usage.previous;
+                }
+                let usage = (p.usage.tokens, p.usage.incomplete || p.usage.tokens == 0);
+                let _ = p.done.send((turn.clone(), error.clone(), usage));
             }
             let answer = std::mem::take(&mut t.answer);
             let name =

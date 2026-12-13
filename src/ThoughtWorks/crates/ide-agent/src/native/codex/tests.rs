@@ -38,15 +38,12 @@ async fn gateway_pins_new_resumed_forked_threads_and_turns_to_the_route() {
     let _codex = Peer::connect_framed(read, write, server.clone(), Framing::Lines);
     let acp = attach_with_gateway(
         Arc::new(Client::default()),
-        Some(crate::AgentGatewayBinding {
-            base_url: String::new(),
-            token: "test".into(),
-            route_id: route.into(),
-        }),
+        Some(crate::AgentGatewayBinding { base_url: String::new(), token: "test".into(), route_id: route.into() }),
         |events| {
-        let (read, write) = tokio::io::split(ours);
-        Ok(Peer::connect_framed(read, write, events, Framing::Lines))
-    })
+            let (read, write) = tokio::io::split(ours);
+            Ok(Peer::connect_framed(read, write, events, Framing::Lines))
+        },
+    )
     .unwrap();
     for method in ["session/new", "session/load", "session/fork"] {
         let reply = request(&acp, method, json!({"sessionId": "thread", "cwd": "/work"})).await.unwrap();
@@ -1011,6 +1008,7 @@ enum Scenario {
     Resume,
     Steer,
     Simple,
+    Pdca,
     MultiTurn,
     ServiceTier { first: Option<bool>, second: Option<bool> },
     Approvals,
@@ -1029,7 +1027,7 @@ impl Scenario {
             Scenario::Interrupt => "interrupt",
             Scenario::Resume => "resume",
             Scenario::Steer => "steer",
-            Scenario::Simple => "simple",
+            Scenario::Simple | Scenario::Pdca => "simple",
             Scenario::MultiTurn => "multi_turn",
             Scenario::ServiceTier { .. } => "multi_turn",
             Scenario::Approvals => "approvals",
@@ -1084,6 +1082,11 @@ async fn drive(scenario: Scenario, acp: &Peer, client: &Client, cwd: &str, threa
     let prompt = |t: &str| json!({ "sessionId": session, "prompt": text(t) });
     let set = |id: &str, value: &str| json!({ "sessionId": session, "configId": id, "value": value });
     match scenario {
+        Scenario::Pdca => {
+            let mut params = prompt("Reply with the single word: hi");
+            params["_meta"] = json!({"thoughtworks": {"pdcaUsage": true}});
+            out.push(("prompt", request(acp, "session/prompt", params).await));
+        }
         Scenario::AuthFailure | Scenario::Simple | Scenario::UsageLimit | Scenario::Subagent => {
             out.push(("prompt", request(acp, "session/prompt", prompt("Reply with the single word: hi")).await));
         }
@@ -2704,4 +2707,42 @@ async fn a_command_left_running_by_a_completed_turn_is_not_a_failure() {
         acp.kill();
         native.kill();
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pdca_codex_repeated_updates_settle_once_and_are_opt_in() {
+    let mut transcript = load("simple");
+    let index = transcript.frames.iter().position(|(_, frame)| frame["method"] == "thread/tokenUsage/updated").unwrap();
+    let duplicate = transcript.frames[index].clone();
+    let mut earlier = duplicate.clone();
+    earlier.1["params"]["tokenUsage"]["total"]["totalTokens"] = json!(3000);
+    transcript.frames.insert(index, earlier);
+    transcript.frames.insert(index + 1, duplicate);
+    let (results, ..) = replay_transcript(Scenario::Pdca, transcript).await;
+    let reply = result(&results, "prompt").as_ref().unwrap();
+    assert_eq!(reply["_meta"]["thoughtworks"], json!({"pdcaTokens": 12200, "incomplete": false}));
+    let (results, ..) = replay(Scenario::Simple).await;
+    assert_eq!(result(&results, "prompt").as_ref().unwrap(), &json!({"stopReason": "end_turn"}));
+}
+
+#[test]
+fn pdca_codex_resume_and_counter_reset_never_bill_history_or_occupancy() {
+    let mut usage = PromptUsage::default();
+    usage
+        .update(&json!({"total":{"totalTokens":90000},"last":{"totalTokens":150,"inputTokens":110,"outputTokens":40}}));
+    assert_eq!(usage.tokens, 150);
+    assert!(usage.incomplete);
+    usage.update(&json!({"total":{"totalTokens":90200}}));
+    assert_eq!(usage.tokens, 350);
+    let mut next = PromptUsage { previous: usage.previous, ..Default::default() };
+    next.update(&json!({"total":{"totalTokens":90400}}));
+    next.update(&json!({"total":{"totalTokens":10}}));
+    next.update(&json!({"total":{"totalTokens":90400}}));
+    assert_eq!(next.tokens, 200);
+    assert!(next.incomplete && next.reset);
+    let mut missing = PromptUsage::default();
+    missing.update(&json!({"last":{"totalTokens":50000}}));
+    missing.update(&json!({"total":{"totalTokens":0},"last":{"totalTokens":12121}}));
+    assert_eq!(missing.tokens, 0);
+    assert!(missing.incomplete);
 }

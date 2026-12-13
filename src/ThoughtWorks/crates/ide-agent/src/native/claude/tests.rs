@@ -1849,3 +1849,38 @@ fn an_exit_says_what_claude_code_printed_last() {
     assert!(message.ends_with("line 24\nInvalid API key · Please run /login"), "{message}");
     assert_eq!(message.lines().count(), OUTPUT_TAIL + 1);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pdca_claude_uses_result_usage_not_cumulative_model_usage() {
+    let cli = replay_cli(load_fixture("multi_turn"));
+    let (config, cwd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let h = Harness::connect(
+        cli.clone(),
+        config.path().into(),
+        config.path().join("pending"),
+        std::fs::canonicalize(cwd.path()).unwrap(),
+        Vec::new(),
+    )
+    .await;
+    let session = h.new_session().await;
+    let ordinary = h.prompt(&session, "Remember the word PEACH. Reply with just OK.").await.unwrap();
+    assert_eq!(ordinary, json!({"stopReason":"end_turn"}));
+    let reply = h
+        .request(
+            "session/prompt",
+            json!({
+                "sessionId": session, "_meta":{"thoughtworks":{"pdcaUsage":true}},
+                "prompt":[{"type":"text","text":"Which word did I ask you to remember? Reply with just the word."}]
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(reply["_meta"]["thoughtworks"], json!({"pdcaTokens": 2886+29923+2+68, "incomplete":false}));
+    assert!(cli.errors.lock().is_empty());
+}
+
+#[test]
+fn pdca_claude_missing_fields_mark_partial_usage() {
+    assert_eq!(result_tokens(&json!({"modelUsage":{"x":{"inputTokens":999}}})), (0, true));
+    assert_eq!(result_tokens(&json!({"usage":{"input_tokens":10,"output_tokens":5}})), (15, true));
+}

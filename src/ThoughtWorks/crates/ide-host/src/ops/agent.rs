@@ -4309,9 +4309,10 @@ pub fn agent_set_swarm(
     task: String,
     enabled: bool,
     mode: Option<ide_agent::swarm::SwarmMode>,
+    pdca: Option<ide_agent::swarm::SwarmPdcaConfig>,
 ) -> IdeResult<ide_agent::AgentTask> {
     host.require_trust(window)?;
-    host.project(window)?.agents.set_task_swarm(&task, enabled, mode)
+    host.project(window)?.agents.set_task_swarm(&task, enabled, mode, pdca)
 }
 
 ide_command::domain!(

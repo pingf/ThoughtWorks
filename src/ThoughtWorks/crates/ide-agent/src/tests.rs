@@ -7240,6 +7240,7 @@ async fn per_session_memory_overrides_deliver_only_for_native_claude_and_codex()
             ephemeral: false,
             swarm: false,
             swarm_mode: None,
+            swarm_pdca: None,
         })
         .await
         .unwrap();
@@ -7295,6 +7296,7 @@ async fn per_session_memory_overrides_deliver_only_for_native_claude_and_codex()
             ephemeral: false,
             swarm: false,
             swarm_mode: None,
+            swarm_pdca: None,
         })
         .await
         .unwrap();
@@ -7328,6 +7330,7 @@ async fn per_session_memory_overrides_deliver_only_for_native_claude_and_codex()
                 ephemeral: false,
                 swarm: false,
                 swarm_mode: None,
+                swarm_pdca: None,
             })
             .await
             .unwrap();
@@ -7382,6 +7385,7 @@ async fn per_session_skill_overrides_filter_commands_persist_and_reload_when_idl
             ephemeral: false,
             swarm: false,
             swarm_mode: None,
+            swarm_pdca: None,
         })
         .await
         .unwrap();
@@ -9641,6 +9645,33 @@ async fn swarm_sessions_only_expose_board_tools_and_expire_with_the_member() {
     let other = rpc(&entries[1], "tools/call", read, other_auth).await.1;
     assert_eq!(other["result"]["isError"], false);
     assert!(!other.to_string().contains("board-one-only"));
+    let schema = &list["result"]["tools"][0]["inputSchema"]["properties"];
+    assert!(schema["action"]["enum"].as_array().unwrap().contains(&json!("pdca")));
+    for field in [
+        "round",
+        "phase",
+        "plan",
+        "execution",
+        "verification",
+        "improvement",
+        "conclusion",
+        "decision",
+        "feedback",
+        "retryMemory",
+    ] {
+        assert!(schema.get(field).is_some(), "missing {field}");
+    }
+    let plan = json!({"name":"swarm","arguments":{"action":"pdca","round":1,"phase":"plan","plan":"test IPC"}});
+    assert_eq!(rpc(first, "tools/call", plan.clone(), auth).await.1["result"]["isError"], true);
+    mgr.set_task_swarm(
+        &ids[0],
+        true,
+        None,
+        Some(swarm::SwarmPdcaConfig { enabled: true, max_rounds: Some(1), ..Default::default() }),
+    )
+    .unwrap();
+    assert_eq!(rpc(first, "tools/call", plan.clone(), auth).await.1["result"]["isError"], false);
+    assert_eq!(rpc(first, "tools/call", plan, auth).await.1["result"]["isError"], true);
     mgr.task(&ids[0]).unwrap().kill();
     assert_eq!(rpc(first, "tools/list", json!({}), auth).await.0, 401);
     assert_eq!(rpc(&entries[1], "tools/list", json!({}), other_auth).await.0, 200);
@@ -10949,4 +10980,134 @@ async fn archive_and_hidden_tasks_do_not_leak_snapshot_dirs_or_blobs() {
     assert!(!store.join(format!("{legacy_id}.before")).exists());
     assert!(!store.join(format!("{legacy_id}.turn")).exists());
     restarted.shutdown();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn swarm_pdca_dispatch_verification_feedback_and_exit_in_both_modes() {
+    use swarm::{SwarmMode, SwarmPdcaConfig, SwarmState};
+
+    for mode in [SwarmMode::Blackboard, SwarmMode::Conductor] {
+        let tmp = tempfile::tempdir().unwrap();
+        let agent = Arc::new(FakeAgent::default());
+        let mgr = Arc::new(manager(tmp.path(), agent.clone()));
+        mgr.start_swarms();
+        let task = mgr
+            .create(NewAgentTask {
+                provider: "claude".into(),
+                prompt: text("again"),
+                swarm: true,
+                swarm_mode: Some(mode),
+                swarm_pdca: Some(SwarmPdcaConfig { enabled: true, max_rounds: Some(2), ..Default::default() }),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let id = &task.swarm.as_ref().unwrap().swarm_id;
+        let board = || mgr.swarm(id).unwrap();
+        let coord = |args| mgr.swarm_tool(&task.id, "swarm", args);
+        wait_for(&mgr, &task.id, AgentStatus::Ready).await;
+        let guide = coord(json!({"action":"guide"})).await.unwrap();
+        assert!(guide.contains("PDCA is enabled"));
+        assert_eq!(agent.prompts.lock()[0][0]["text"], guide);
+        assert!(coord(json!({"action":"status"})).await.unwrap().contains("\"phase\":\"plan\""));
+        let add = json!({"action":"add","members":[{"name":"api","workspace":"shared","brief":"again"}]});
+        assert!(coord(add.clone()).await.is_err());
+        for post in ["[done] premature", "@api start", "@all work"] {
+            assert!(mgr.swarm_tool(&task.id, "post_message", json!({"text":post})).await.is_err());
+        }
+        let mut previous_attempt = None;
+        for round in 1..=2 {
+            let plan = json!({"action":"pdca","round":round,"phase":"plan","plan":format!("verify API v{round}")});
+            coord(plan.clone()).await.unwrap();
+            assert!(coord(plan).await.is_err());
+            if round == 1 {
+                coord(add.clone()).await.unwrap();
+            }
+            let worker = board().swarm.members[1].task.clone().unwrap();
+            wait_for(&mgr, &worker, AgentStatus::Ready).await;
+            let execution = json!({"action":"pdca","round":round,"phase":"do","execution":"worker tested API"});
+            assert!(mgr.swarm_tool(&worker, "swarm", execution.clone()).await.is_err());
+            assert!(coord(execution.clone()).await.is_err(), "previous work cannot satisfy the next round");
+            let mut item = json!({"id":"api","thread":"test","title":"test API","owner":"api","state":"running"});
+            if let Some(attempt) = previous_attempt {
+                item["attempt"] = json!(attempt);
+            }
+            let tracked = coord(json!({"action":"track","items":[item]})).await.unwrap();
+            let attempt: Value = serde_json::from_str(tracked.split_once("workId: ").unwrap().1).unwrap();
+            let attempt = attempt["api"].as_u64().unwrap();
+            assert_ne!(previous_attempt, Some(attempt));
+            previous_attempt = Some(attempt);
+            if round == 2 {
+                mgr.swarm_tool(&task.id, "post_message", json!({"text": format!("@api retest API attempt {attempt}")}))
+                    .await
+                    .unwrap();
+                let delivered = || {
+                    mgr.entries(&worker, None)
+                        .unwrap()
+                        .iter()
+                        .any(|e| matches!(e, AgentEntry::User { text, .. } if text.contains("retest API attempt")))
+                };
+                until(delivered).await;
+                assert!(delivered());
+                wait_for(&mgr, &worker, AgentStatus::Ready).await;
+            }
+            assert!(coord(execution.clone()).await.is_err());
+            let check = json!({"action":"pdca","round":round,"phase":"check","verification":"combined test passed"});
+            assert!(coord(check.clone()).await.is_err());
+            let report = json!({"text":"@coordinator [report] API tests passed","workId":"api","attempt":attempt});
+            mgr.swarm_tool(&worker, "post_message", report).await.unwrap();
+            assert!(coord(execution.clone()).await.is_err(), "a report is not acceptance");
+            item["state"] = json!("done");
+            item["attempt"] = json!(attempt);
+            coord(json!({"action":"track","items":[item]})).await.unwrap();
+            if round == 1 {
+                // Even a worker whose report was already accepted can still be editing.
+                mgr.prompt(&worker, text("wait"), false).await.unwrap();
+                wait_for(&mgr, &worker, AgentStatus::Running).await;
+                let busy = coord(execution.clone()).await;
+                mgr.cancel(&worker, None).unwrap();
+                wait_for(&mgr, &worker, AgentStatus::Ready).await;
+                assert!(busy.unwrap_err().message.contains("still working"));
+            }
+            coord(execution).await.unwrap();
+            assert!(coord(add.clone()).await.is_err());
+            let act = json!({"action":"pdca","round":round,"phase":"act","decision":"continue",
+                "improvement":"protect API compatibility","feedback":"add coverage for @api and @all","conclusion":"one gap"});
+            assert!(coord(act.clone()).await.is_err());
+            coord(check).await.unwrap();
+            let (a, b) = tokio::join!(coord(act.clone()), coord(act));
+            assert_ne!(a.is_ok(), b.is_ok(), "duplicate Act cannot create two rounds");
+            let reply = a.or(b).unwrap();
+            assert!(reply.contains("saved to project Memory"), "{reply}");
+            let memory = coord(json!({"action":"pdca","round":round,"retryMemory":true})).await.unwrap();
+            assert!(memory.contains("saved to project Memory"));
+            if round == 1 {
+                let woke = |task: &str| {
+                    mgr.entries(task, None).unwrap().iter().any(
+                        |e| matches!(e, AgentEntry::User {text,..} if text.contains("add coverage for @api and @all")),
+                    )
+                };
+                until(|| woke(&task.id)).await;
+                assert!(woke(&task.id));
+                assert!(!woke(&worker));
+                wait_for(&mgr, &task.id, AgentStatus::Ready).await;
+                let status = coord(json!({"action":"status"})).await.unwrap();
+                assert!(status.contains("add coverage") && status.contains("\"round\":2"));
+            }
+        }
+        let result = board();
+        assert_eq!(result.swarm.state, SwarmState::Done);
+        let state = result.swarm.pdca.as_ref().unwrap();
+        assert_eq!(json!(state.exit_reason), "maxRounds");
+        assert_eq!(state.rounds.len(), 2);
+        assert!(state.rounds.iter().all(|r| r.memory_id.is_some()));
+        let notices: Vec<_> = result.posts.iter().filter(|p| p.text.starts_with("@coordinator [PDCA]")).collect();
+        assert_eq!(notices.len(), 1);
+        assert_eq!(notices[0].mentions, ["coordinator"]);
+        assert!(coord(add.clone()).await.is_err());
+        mgr.swarm_stop(id).unwrap();
+        mgr.swarm_resume(id).unwrap();
+        assert_eq!(board().swarm.state, SwarmState::Done);
+        mgr.shutdown();
+    }
 }

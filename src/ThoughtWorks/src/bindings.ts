@@ -367,7 +367,12 @@ export const commands = {
 	 *  Enables Swarm coordinator mode on an existing task, switches its coordination mode, or disables
 	 *  an empty coordinator swarm before any worker members are added.
 	 */
-	agentSetSwarm: (task: string, enabled: boolean, mode: "blackboard" | "conductor" | null) => typedError<AgentTask_Serialize, IdeError>(__TAURI_INVOKE("agent_set_swarm", { task, enabled, mode })),
+	agentSetSwarm: (task: string, enabled: boolean, mode: "blackboard" | "conductor" | null, pdca: {
+	enabled: boolean,
+	maxRounds?: number | null,
+	maxTokens?: number | null,
+	maxHours?: number | null,
+} | null) => typedError<AgentTask_Serialize, IdeError>(__TAURI_INVOKE("agent_set_swarm", { task, enabled, mode, pdca })),
 	/**  Rebinds a local agent task to a different workspace directory. */
 	agentSetWorkspace: (task: string, workspace: string) => typedError<null, IdeError>(__TAURI_INVOKE("agent_set_workspace", { task, workspace })),
 	/**
@@ -6078,6 +6083,7 @@ export type AgentSwarm_Deserialize = {
 	state: SwarmState,
 	mode?: SwarmMode,
 	policy?: ThoughtDispatchPolicy_Deserialize | null,
+	pdca?: SwarmPdcaState | null,
 	createdMs: number | null,
 	/**  The newest post's number. */
 	head: number,
@@ -6096,6 +6102,7 @@ export type AgentSwarm_Serialize = {
 	state: SwarmState,
 	mode: SwarmMode,
 	policy?: ThoughtDispatchPolicy_Serialize | null,
+	pdca?: SwarmPdcaState | null,
 	createdMs: number | null,
 	/**  The newest post's number. */
 	head: number,
@@ -16218,6 +16225,8 @@ export type NewAgentTask_Deserialize = {
 	swarm?: boolean,
 	/**  Coordination mode for a new swarm (`blackboard` or `conductor`); `None` uses `AgentSwarmSettings::default_mode`. */
 	swarmMode?: SwarmMode | null,
+	/**  Optional plan-do-check-act cycle and exit limits for a new swarm. */
+	swarmPdca?: SwarmPdcaConfig | null,
 };
 
 export type NewAgentTask_Serialize = {
@@ -16256,6 +16265,8 @@ export type NewAgentTask_Serialize = {
 	swarm?: boolean,
 	/**  Coordination mode for a new swarm (`blackboard` or `conductor`); `None` uses `AgentSwarmSettings::default_mode`. */
 	swarmMode?: SwarmMode | null,
+	/**  Optional plan-do-check-act cycle and exit limits for a new swarm. */
+	swarmPdca?: SwarmPdcaConfig | null,
 };
 
 /**  The approvals new agent tasks start with. */
@@ -21231,6 +21242,53 @@ export type SwarmMember_Serialize = {
 /**  Coordination mode for a swarm: free peer-to-peer (`blackboard`) or coordinator-routed (`conductor`). */
 export type SwarmMode = "blackboard" | "conductor";
 
+export type SwarmPdcaConfig = {
+	enabled: boolean,
+	maxRounds?: number | null,
+	maxTokens?: number | null,
+	maxHours?: number | null,
+};
+
+export type SwarmPdcaDecision = "continue" | "finish";
+
+export type SwarmPdcaExit = "completed" | "maxRounds" | "maxTokens" | "maxHours";
+
+export type SwarmPdcaPhase = "plan" | "do" | "check" | "act" | "finished";
+
+/**  One report per round, including the current (possibly partial) round. */
+export type SwarmPdcaRound = {
+	round: number,
+	startedMs: number | null,
+	endedMs: number | null,
+	elapsedMs: number | null,
+	tokens: number,
+	tokensIncomplete: boolean,
+	plan: string,
+	execution: string,
+	verification: string,
+	improvement: string,
+	conclusion: string,
+	feedback: string,
+	/**  The coordinator's request. A configured limit can override 'continue'. */
+	decision: SwarmPdcaDecision | null,
+	exitReason: SwarmPdcaExit | null,
+	memoryId: string | null,
+	memoryError: string | null,
+};
+
+export type SwarmPdcaState = {
+	config: SwarmPdcaConfig,
+	/**  The next step the coordinator must submit. */
+	phase: SwarmPdcaPhase,
+	round: number,
+	startedMs: number | null,
+	elapsedMs: number | null,
+	tokens: number,
+	tokensIncomplete: boolean,
+	exitReason: SwarmPdcaExit | null,
+	rounds: SwarmPdcaRound[],
+};
+
 export type SwarmPost = SwarmPost_Serialize | SwarmPost_Deserialize;
 
 /**  Structured kind parsed from a post's leading tag (`[done]`, `[blocked]`, `[report]`, ...). */
@@ -21263,7 +21321,7 @@ export type SwarmPost_Serialize = {
 export type SwarmState = "running" | 
 /**  The user stopped every member; nobody is woken until it is resumed. */
 "stopped" | 
-/**  The coordinator posted `[done]`. */
+/**  The coordinator posted `[done]` or PDCA finished (including interruption by a limit). */
 "done";
 
 export type SwarmWorkItem = {

@@ -1039,6 +1039,10 @@ pub struct NewAgentTask {
     #[serde(default)]
     #[specta(optional)]
     pub swarm_mode: Option<crate::swarm::SwarmMode>,
+    /// Optional plan-do-check-act cycle and exit limits for a new swarm.
+    #[serde(default)]
+    #[specta(optional)]
+    pub swarm_pdca: Option<crate::swarm::SwarmPdcaConfig>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Type)]

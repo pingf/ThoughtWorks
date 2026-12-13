@@ -69,6 +69,7 @@ import {
   onSwarmEvent,
   resetSwarms,
   setDraftSwarmMode,
+  setDraftSwarmPdca,
   stripSwarmCommand,
   swarmListTasks,
   useSwarms,
@@ -977,7 +978,7 @@ export function disconnect() {
     loaded: false,
     error: null,
     tasks: new Map(),
-  workflows: new Map(),
+    workflows: new Map(),
     unread: new Set(),
     entries: new Map(),
     entryRevisions: new Map(),
@@ -1716,6 +1717,7 @@ export async function startTask(
     // Each swarm is chosen on purpose: it costs several agents' usage.
     updateDraft({ projectRoot, worktreePath: null, swarm: false });
     setDraftSwarmMode(null);
+    setDraftSwarmPdca(null);
     remember(composer.text.trim());
     clearSubmittedComposer(HOME, composer, started);
     const closed = await editorService().closeInput?.(HOME_KEY);
@@ -1762,7 +1764,7 @@ export async function createPromptTask(
   );
   const reusedWorktree =
     isolation === "worktree" ? (worktreePath !== undefined ? worktreePath : (draft.worktreePath ?? null)) : null;
-  const swarmMode = swarm ? useSwarms.getState().draftMode : null;
+  const { draftMode: swarmMode, draftPdca } = useSwarms.getState();
   const request: NewAgentTask & {
     mcpOverrides?: Record<string, boolean>;
     worktreePath?: string | null;
@@ -1783,7 +1785,8 @@ export async function createPromptTask(
     // A `!` command runs in the new task before the agent hears anything.
     idle,
     swarm,
-    ...(swarmMode ? { swarmMode } : {}),
+    ...(swarm && swarmMode ? { swarmMode } : {}),
+    ...(swarm && draftPdca?.enabled ? { swarmPdca: draftPdca } : {}),
   };
   const task = await call(commands.agentCreate(request));
   if (isBusy(task.status)) promoteAgentInSavedOrder(task.provider);
@@ -2679,10 +2682,7 @@ export async function loadTaskWorkflows(taskId: string): Promise<WorkflowGraph[]
   return list;
 }
 
-export async function controlWorkflowGraph(
-  graphId: string,
-  action: WorkflowControlAction,
-): Promise<WorkflowGraph> {
+export async function controlWorkflowGraph(graphId: string, action: WorkflowControlAction): Promise<WorkflowGraph> {
   const updated = await call(commands.agentWorkflowControl(graphId, action));
   if (updated.ownerTaskId) upsertWorkflowGraph(updated.ownerTaskId, updated);
   return updated;
@@ -2700,11 +2700,7 @@ export async function submitWorkflowFeedback(
   return updated;
 }
 
-export async function rerunWorkflowNode(
-  graphId: string,
-  nodeId: string,
-  feedback?: string,
-): Promise<WorkflowGraph> {
+export async function rerunWorkflowNode(graphId: string, nodeId: string, feedback?: string): Promise<WorkflowGraph> {
   const updated = await call(commands.agentWorkflowRerunNode(graphId, nodeId, feedback ?? null));
   if (updated.ownerTaskId) upsertWorkflowGraph(updated.ownerTaskId, updated);
   return updated;

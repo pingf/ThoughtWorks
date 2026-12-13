@@ -6,6 +6,7 @@ import type {
   AgentTask,
   SwarmMachineInfo,
   SwarmMember,
+  SwarmPdcaConfig,
   SwarmPost,
   ThoughtDispatchPolicy,
 } from "@/bindings";
@@ -46,6 +47,7 @@ interface SwarmsState {
   machines: SwarmMachineInfo[];
   /** Selected coordination mode for the next swarm created from the New Task composer (`null` = setting default). */
   draftMode: SwarmMode | null;
+  draftPdca: SwarmPdcaConfig | null;
 }
 
 export const useSwarms = create<SwarmsState>(() => ({
@@ -53,10 +55,15 @@ export const useSwarms = create<SwarmsState>(() => ({
   posts: new Map(),
   machines: [],
   draftMode: null,
+  draftPdca: null,
 }));
 
 export function setDraftSwarmMode(draftMode: SwarmMode | null) {
   useSwarms.setState({ draftMode });
+}
+
+export function setDraftSwarmPdca(draftPdca: SwarmPdcaConfig | null) {
+  useSwarms.setState({ draftPdca });
 }
 
 export const useDraftSwarmMode = () => useSwarms((s) => s.draftMode);
@@ -104,7 +111,7 @@ const boardLoads = new Map<string, { promise: Promise<void>; arrivals: SwarmPost
 
 export function resetSwarms() {
   boardLoads.clear();
-  useSwarms.setState({ swarms: new Map(), posts: new Map(), machines: [], draftMode: null });
+  useSwarms.setState({ swarms: new Map(), posts: new Map(), machines: [], draftMode: null, draftPdca: null });
 }
 
 /** Reads every swarm of the project (after the window subscribed to its agents). */
@@ -193,8 +200,12 @@ export function swarmNames(swarm: AgentSwarm): Set<string> {
 
 export const stopSwarm = (swarm: string) => call(commands.agentSwarmStop(swarm));
 export const resumeSwarm = (swarm: string) => call(commands.agentSwarmResume(swarm));
-export const setTaskSwarm = (task: string, enabled: boolean, mode?: SwarmMode | null) =>
-  call(commands.agentSetSwarm(task, enabled, mode ?? null));
+export const setTaskSwarm = (
+  task: string,
+  enabled: boolean,
+  mode: SwarmMode | null = null,
+  pdca: SwarmPdcaConfig | null = null,
+) => call(commands.agentSetSwarm(task, enabled, mode, pdca));
 export const removeSwarmMember = (swarm: string, member: string) =>
   call(commands.agentSwarmRemoveMember(swarm, member));
 export const moveSwarmMember = (swarm: string, member: string, machine: string | null) =>

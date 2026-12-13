@@ -12,6 +12,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::time::Duration;
 
+/// Native shims expose prompt usage only on request. Keep the public ACP
+/// usage and the task's last-turn stats unchanged, including for non-PDCA tasks.
+pub(crate) fn pdca_usage_meta(params: &Value, (tokens, incomplete): (u64, bool)) -> Option<Value> {
+    (params.pointer("/_meta/thoughtworks/pdcaUsage").and_then(Value::as_bool) == Some(true))
+        .then(|| json!({ "thoughtworks": { "pdcaTokens": tokens, "incomplete": incomplete } }))
+}
+
 enum ContextAction {
     None,
     Delete,
@@ -2661,8 +2668,7 @@ impl Task {
         };
         let mut content = with_shell(self.content(&live, prompt).await);
         self.state.lock().history.conversation.main.seal();
-        let mut result: Result<Value, RpcError> =
-            live.peer.request("session/prompt", json!({ "sessionId": live.session, "prompt": content }), None).await;
+        let mut result = self.request_prompt(&live, content).await;
         if live.driver == provider::Driver::Copilot
             && !self.shared.shut_down_since(epoch)
             && !self.turn_started.load(Ordering::Acquire)
@@ -2685,10 +2691,7 @@ impl Task {
                 return Err(Failure::from("This agent can't read images.".to_owned()));
             }
             content = with_shell(self.content(&live, prompt).await);
-            result = live
-                .peer
-                .request("session/prompt", json!({ "sessionId": live.session, "prompt": content }), None)
-                .await;
+            result = self.request_prompt(&live, content).await;
             if result.is_ok()
                 && let Some(raw_spec) = raw_spec
             {
@@ -2709,6 +2712,19 @@ impl Task {
             }
             Err(e) => Err(self.failure(e)),
         }
+    }
+
+    async fn request_prompt(&self, live: &Live, content: Vec<Value>) -> Result<Value, RpcError> {
+        let pdca = self.pdca_prompt();
+        let mut params = json!({ "sessionId": live.session, "prompt": content });
+        if pdca.is_some() && matches!(live.driver, provider::Driver::Codex | provider::Driver::Claude) {
+            params["_meta"] = json!({"thoughtworks": {"pdcaUsage": true}});
+        }
+        let result = live.peer.request("session/prompt", params, None).await;
+        if let Some(pdca) = pdca {
+            pdca.settle(&result).await;
+        }
+        result
     }
 
     /// The prompt as ACP content blocks for `live`'s agent.

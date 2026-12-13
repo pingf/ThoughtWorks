@@ -8,6 +8,7 @@ import { DispatchableAgentsPicker } from "./DispatchableAgentsPicker";
 import { loadEntries, useAgents } from "./store";
 import { swarmModeOf, swarmPolicyOf } from "./swarm";
 import { SwarmAvatar } from "./SwarmAvatar";
+import { SwarmPdcaReports } from "./SwarmPdcaReports";
 import { workAt, workLabels, workThreads, type TrackedItem } from "./swarmWork";
 import { contractSummaryLabel } from "./workflowLayout";
 import styles from "./Swarm.module.css";
@@ -134,6 +135,7 @@ export function SwarmOverview({
           </div>
         )}
       </section>
+      <SwarmPdcaReports key={swarm.id} pdca={swarm.pdca} state={swarm.state} />
       {items.length > 0 && (
         <>
           {open.length > 0 && (

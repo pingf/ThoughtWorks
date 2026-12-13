@@ -8,13 +8,7 @@ import { useEffect, useState } from "react";
 import { useTx } from "@/platform/i18n";
 import { useProject } from "@/platform/project";
 import { IconButton, Select, tooltipAttrs } from "dishui/host";
-import {
-  setDraftSwarmMode,
-  swarmAvailable,
-  swarmDefaultModeOf,
-  useDraftSwarmMode,
-  type SwarmMode,
-} from "./swarm";
+import { setDraftSwarmMode, swarmAvailable, swarmDefaultModeOf, useDraftSwarmMode, type SwarmMode } from "./swarm";
 import styles from "./Composer.module.css";
 
 const MODE_OPTIONS = [
@@ -26,7 +20,9 @@ export function SwarmModeSelect({
   mode: modeProp,
   onModeChange,
   disabled = false,
+  phone = false,
 }: {
+  phone?: boolean;
   mode?: SwarmMode;
   onModeChange?: (mode: SwarmMode) => void;
   disabled?: boolean;
@@ -44,16 +40,25 @@ export function SwarmModeSelect({
     effectiveMode === "conductor"
       ? tx("Conductor mode: members report to their boss; handoffs route through the coordinator.")
       : tx("Blackboard mode: members can @-mention each other directly.");
-  return (
+  const picker = (
+    <Select
+      aria-label={tx("Swarm mode")}
+      title={phone ? modeTip : undefined}
+      variant="ghost"
+      disabled={disabled}
+      value={effectiveMode}
+      options={MODE_OPTIONS}
+      onChange={handleModeChange}
+    />
+  );
+  return phone ? (
+    <div className={styles.phoneRow}>
+      <span>{tx("Swarm mode")}</span>
+      {picker}
+    </div>
+  ) : (
     <span {...tooltipAttrs(modeTip, undefined, true)} data-testid="swarm-mode-select">
-      <Select
-        aria-label={tx("Swarm mode")}
-        variant="ghost"
-        disabled={disabled}
-        value={effectiveMode}
-        options={MODE_OPTIONS}
-        onChange={handleModeChange}
-      />
+      {picker}
     </span>
   );
 }
@@ -81,18 +86,6 @@ export function SwarmToggle({
 }) {
   const tx = useTx();
   const available = useSwarmAvailable();
-  const draftMode = useDraftSwarmMode();
-  const swarmSettings = useProject((s) => s.settings?.agents?.swarm);
-  const effectiveMode: SwarmMode = modeProp ?? draftMode ?? swarmDefaultModeOf(swarmSettings);
-  const handleModeChange = (next: string) => {
-    const chosen: SwarmMode = next === "conductor" ? "conductor" : "blackboard";
-    if (onModeChange) onModeChange(chosen);
-    else setDraftSwarmMode(chosen);
-  };
-  const modeTip =
-    effectiveMode === "conductor"
-      ? tx("Conductor mode: members report to their boss; handoffs route through the coordinator.")
-      : tx("Blackboard mode: members can @-mention each other directly.");
   const tip =
     lockedOn && on && lockedTip
       ? lockedTip
@@ -118,20 +111,7 @@ export function SwarmToggle({
             onChange={(v) => onChange(v === "on")}
           />
         </div>
-        {on && (
-          <div className={styles.phoneRow}>
-            <span>{tx("Swarm mode")}</span>
-            <Select
-              aria-label={tx("Swarm mode")}
-              title={modeTip}
-              variant="ghost"
-              disabled={disabled}
-              value={effectiveMode}
-              options={MODE_OPTIONS}
-              onChange={handleModeChange}
-            />
-          </div>
-        )}
+        {on && <SwarmModeSelect phone mode={modeProp} onModeChange={onModeChange} disabled={disabled} />}
       </>
     );
   return (
