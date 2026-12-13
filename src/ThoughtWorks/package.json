@@ -2,7 +2,7 @@
   "name": "thoughtworks",
   "private": true,
   "description": "ThoughtWorks IDE (ThoughtWorks rebuilt with DishUI)",
-  "version": "0.2.18",
+  "version": "0.2.21",
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {

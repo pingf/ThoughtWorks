@@ -2601,7 +2601,7 @@ fn builtin_tools_schema() -> Value {
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "key": { "type": "string", "description": "Short unique snake_case memory key (e.g. `qa_fastapi_sqlalchemy_session_management`)" },
+                        "key": { "type": "string", "description": "Short unique snake_case memory key without `qa_` prefix (e.g. `fastapi_sqlalchemy_session_management`)" },
                         "content": { "type": "string", "description": "Reusable Q&A or concise technical recipe to store" },
                         "tags": { "type": "array", "items": { "type": "string" } },
                         "tier": { "type": "string", "enum": ["l1", "l2", "l3"], "description": "Memory abstraction tier (default `l1`)" },

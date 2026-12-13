@@ -1,10 +1,622 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
   <defs>
-    <linearGradient id="drop" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#4ade80"/>
-      <stop offset="1" stop-color="#15803d"/>
+    <!-- ==================================================================== -->
+    <!-- ThoughtWorks Master Emblem (512x512, Transparent Background)         -->
+    <!-- Sculpted 3D Metallic Obsidian-Jade & Liquid-Glass Material System    -->
+    <!-- Elements: Dishui Lake Ripples + Vertical Taiji + Fused Brain + AI    -->
+    <!-- ==================================================================== -->
+
+    <!-- 1. ANISOTROPIC BRUSHED OBSIDIAN-JADE METALLIC GRADIENTS (3D Bevel) -->
+    <!-- Outer Sculpted Rim Body (deep obsidian with brushed dark-jade bands) -->
+    <linearGradient id="metalBody" x1="118" y1="68" x2="394" y2="442" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0A120F"/>
+      <stop offset="18%" stop-color="#223630"/>
+      <stop offset="36%" stop-color="#0B1612"/>
+      <stop offset="54%" stop-color="#1A3B2E"/>
+      <stop offset="72%" stop-color="#091310"/>
+      <stop offset="88%" stop-color="#284A3E"/>
+      <stop offset="100%" stop-color="#060B09"/>
     </linearGradient>
+
+    <!-- Satin Specular Bevel (catches top-left light like machined titanium-jade) -->
+    <linearGradient id="metalSpecular" x1="138" y1="74" x2="374" y2="428" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D1FAE5" stop-opacity="0.88"/>
+      <stop offset="16%" stop-color="#6E8F84" stop-opacity="0.92"/>
+      <stop offset="32%" stop-color="#173A2C" stop-opacity="0.95"/>
+      <stop offset="50%" stop-color="#34D399" stop-opacity="0.88"/>
+      <stop offset="68%" stop-color="#132922" stop-opacity="0.95"/>
+      <stop offset="84%" stop-color="#94B8AC" stop-opacity="0.90"/>
+      <stop offset="100%" stop-color="#0D291F" stop-opacity="0.92"/>
+    </linearGradient>
+
+    <!-- Razor Chrome-Jade Crest Glint (fine specular catchlight on 3D tubes) -->
+    <linearGradient id="metalCrest" x1="150" y1="80" x2="362" y2="418" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ECFDF5" stop-opacity="0.82"/>
+      <stop offset="28%" stop-color="#A7F3D0" stop-opacity="0.46"/>
+      <stop offset="52%" stop-color="#34D399" stop-opacity="0.68"/>
+      <stop offset="76%" stop-color="#D1FAE5" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0.30"/>
+    </linearGradient>
+
+    <!-- Brain Tubular Ribbon Gradient (velvety obsidian-steel-jade cylinder) -->
+    <linearGradient id="brainTubeBody" x1="156" y1="168" x2="356" y2="416" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B1310"/>
+      <stop offset="22%" stop-color="#253A33"/>
+      <stop offset="48%" stop-color="#0D1C17"/>
+      <stop offset="74%" stop-color="#1D4033"/>
+      <stop offset="100%" stop-color="#08110E"/>
+    </linearGradient>
+
+    <linearGradient id="brainTubeSheen" x1="162" y1="170" x2="350" y2="414" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#B8D4C9" stop-opacity="0.86"/>
+      <stop offset="22%" stop-color="#4B7063" stop-opacity="0.90"/>
+      <stop offset="45%" stop-color="#1D4A3A" stop-opacity="0.92"/>
+      <stop offset="66%" stop-color="#2FB57D" stop-opacity="0.86"/>
+      <stop offset="86%" stop-color="#89B0A2" stop-opacity="0.84"/>
+      <stop offset="100%" stop-color="#103628" stop-opacity="0.90"/>
+    </linearGradient>
+
+    <!-- 2. LIQUID-GLASS DROPLET SPECULAR SHEEN (translucent glass depth) -->
+    <linearGradient id="glassReflectionLeft" x1="152" y1="160" x2="232" y2="370" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ECFDF5" stop-opacity="0"/>
+      <stop offset="28%" stop-color="#A7F3D0" stop-opacity="0.16"/>
+      <stop offset="56%" stop-color="#34D399" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="glassReflectionBottom" x1="190" y1="382" x2="338" y2="416" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0"/>
+      <stop offset="45%" stop-color="#6EE7B7" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- 3. FIBER-OPTIC EMERALD AI NEURAL FILAMENTS & BIOLUMINESCENT ORBS -->
+    <linearGradient id="fiberEmerald" x1="172" y1="184" x2="340" y2="404" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10B981"/>
+      <stop offset="35%" stop-color="#4ADE80"/>
+      <stop offset="68%" stop-color="#22C55E"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+
+    <radialGradient id="orbBloomEmerald" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ECFDF5" stop-opacity="0.95"/>
+      <stop offset="22%" stop-color="#4ADE80" stop-opacity="0.82"/>
+      <stop offset="52%" stop-color="#10B981" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="orbBloomSilverJade" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92"/>
+      <stop offset="26%" stop-color="#A7F3D0" stop-opacity="0.68"/>
+      <stop offset="58%" stop-color="#34D399" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- 4. DISHUI LAKE RIPPLE GRADIENTS (Metallic Obsidian-Jade + Emerald Shimmer) -->
+    <linearGradient id="rippleMetallic" x1="36" y1="84" x2="476" y2="428" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B1411"/>
+      <stop offset="24%" stop-color="#3F5C52"/>
+      <stop offset="48%" stop-color="#0E2D22"/>
+      <stop offset="72%" stop-color="#5B8073"/>
+      <stop offset="100%" stop-color="#09110E"/>
+    </linearGradient>
+
+    <linearGradient id="rippleMetallicGlint" x1="48" y1="110" x2="464" y2="402" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#264238" stop-opacity="0.72"/>
+      <stop offset="28%" stop-color="#9BB8AE" stop-opacity="0.82"/>
+      <stop offset="50%" stop-color="#164A36" stop-opacity="0.75"/>
+      <stop offset="74%" stop-color="#B0CCC2" stop-opacity="0.84"/>
+      <stop offset="100%" stop-color="#19332A" stop-opacity="0.72"/>
+    </linearGradient>
+
+    <linearGradient id="rippleEmeraldDeep" x1="48" y1="76" x2="464" y2="436" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#071F16"/>
+      <stop offset="30%" stop-color="#0F6B48"/>
+      <stop offset="52%" stop-color="#22C55E"/>
+      <stop offset="74%" stop-color="#0D5E40"/>
+      <stop offset="100%" stop-color="#061912"/>
+    </linearGradient>
+
+    <linearGradient id="rippleEmeraldGlint" x1="56" y1="96" x2="456" y2="416" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B3D2A"/>
+      <stop offset="28%" stop-color="#22C55E"/>
+      <stop offset="50%" stop-color="#6EE7B7"/>
+      <stop offset="74%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#093022"/>
+    </linearGradient>
+
+    <!-- 5. DUAL FACETED CRYSTAL AI STARS (Taiji Upper & Lower Eyes) -->
+    <!-- Upper Star (256,140): Dark Obsidian-Ink-Green Faceted Crystal (墨绿星 / 阳中之阴) -->
+    <radialGradient id="upperStarAura" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.48"/>
+      <stop offset="52%" stop-color="#0A4733" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#0A4733" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="upperFacetLight" x1="238" y1="120" x2="256" y2="140" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#266B52"/>
+      <stop offset="100%" stop-color="#0C2E22"/>
+    </linearGradient>
+
+    <linearGradient id="upperFacetMid" x1="256" y1="120" x2="274" y2="140" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#133D2E"/>
+      <stop offset="100%" stop-color="#071A13"/>
+    </linearGradient>
+
+    <linearGradient id="upperFacetDark" x1="256" y1="140" x2="274" y2="160" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#081F17"/>
+      <stop offset="100%" stop-color="#030806"/>
+    </linearGradient>
+
+    <!-- Lower Star (256,372): Translucent Frosted White-Jade Crystal (白绿星 / 阴中之阳) -->
+    <radialGradient id="lowerStarAura" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ECFDF5" stop-opacity="0.40"/>
+      <stop offset="38%" stop-color="#6EE7B7" stop-opacity="0.26"/>
+      <stop offset="72%" stop-color="#10B981" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="lowerStarFill" cx="46%" cy="44%" r="58%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.68"/>
+      <stop offset="38%" stop-color="#D1FAE5" stop-opacity="0.50"/>
+      <stop offset="72%" stop-color="#6EE7B7" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0.22"/>
+    </radialGradient>
+
+    <!-- 6. SUBTLE VERTICAL TAIJI YIN-YANG WASHES & S-CURVE CONTOUR -->
+    <linearGradient id="taijiYinWash" x1="256" y1="24" x2="464" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#040B08" stop-opacity="0.28"/>
+      <stop offset="50%" stop-color="#071C15" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#040D0A" stop-opacity="0.16"/>
+    </linearGradient>
+
+    <linearGradient id="taijiYangWash" x1="48" y1="24" x2="256" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0.20"/>
+      <stop offset="50%" stop-color="#10B981" stop-opacity="0.17"/>
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0.14"/>
+    </linearGradient>
+
+    <linearGradient id="taijiSCurveBase" x1="256" y1="24" x2="256" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#072218" stop-opacity="0.40"/>
+      <stop offset="22%" stop-color="#0B4A34" stop-opacity="0.82"/>
+      <stop offset="50%" stop-color="#106B4B" stop-opacity="0.74"/>
+      <stop offset="78%" stop-color="#0B4A34" stop-opacity="0.82"/>
+      <stop offset="100%" stop-color="#072218" stop-opacity="0.40"/>
+    </linearGradient>
+
+    <linearGradient id="taijiSCurveGlint" x1="256" y1="24" x2="256" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.45"/>
+      <stop offset="22%" stop-color="#6EE7B7" stop-opacity="0.88"/>
+      <stop offset="50%" stop-color="#A7F3D0" stop-opacity="0.78"/>
+      <stop offset="78%" stop-color="#6EE7B7" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0.45"/>
+    </linearGradient>
+
+    <!-- 7. RADIAL & DIRECTIONAL TRANSPARENCY MASKS (Further Outward = More Transparent) -->
+    <!-- Combines horizontal flank luminance (like original liquid ripples) with outward radial fade -->
+    <radialGradient id="radialOutwardFade" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1"/>
+      <stop offset="54%" stop-color="#FFFFFF" stop-opacity="0.96"/>
+      <stop offset="68%" stop-color="#FFFFFF" stop-opacity="0.74"/>
+      <stop offset="80%" stop-color="#FFFFFF" stop-opacity="0.48"/>
+      <stop offset="91%" stop-color="#FFFFFF" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.06"/>
+    </radialGradient>
+
+    <linearGradient id="rippleFlankShimmer" x1="256" y1="20" x2="256" y2="492" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="20%" stop-color="#FFFFFF" stop-opacity="0.82"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="1"/>
+      <stop offset="80%" stop-color="#FFFFFF" stop-opacity="0.82"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.28"/>
+    </linearGradient>
+
+    <radialGradient id="taijiRadialFade" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.98"/>
+      <stop offset="60%" stop-color="#FFFFFF" stop-opacity="0.94"/>
+      <stop offset="80%" stop-color="#FFFFFF" stop-opacity="0.74"/>
+      <stop offset="92%" stop-color="#FFFFFF" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+    </radialGradient>
+
+    <!-- 8. PHYSICAL DEPTH, AMBIENT OCCLUSION & BIOLUMINESCENT FILTERS -->
+    <filter id="softMaskBlur" x="-15%" y="-15%" width="130%" height="130%">
+      <feGaussianBlur stdDeviation="5"/>
+    </filter>
+
+    <!-- Sculpted 3D Elevation Shadow + Subtle Jade Rim Fluorescence -->
+    <filter id="sculptedMetalDepth" x="-25%" y="-25%" width="150%" height="150%">
+      <!-- Soft directional drop shadow for physical thickness -->
+      <feOffset in="SourceAlpha" dx="0" dy="2.8" result="shOff"/>
+      <feGaussianBlur in="shOff" stdDeviation="2.6" result="shBlur"/>
+      <feColorMatrix in="shBlur" type="matrix"
+        values="0 0 0 0 0.01
+                0 0 0 0 0.04
+                0 0 0 0 0.03
+                0 0 0 0.55 0" result="dropShadow"/>
+      <!-- Subtle jade fluorescence aura -->
+      <feGaussianBlur in="SourceGraphic" stdDeviation="3.2" result="flBlur"/>
+      <feColorMatrix in="flBlur" type="matrix"
+        values="0 0 0 0 0.10
+                0 0 0 0 0.80
+                0 0 0 0 0.52
+                0 0 0 0.42 0" result="jadeAura"/>
+      <feMerge>
+        <feMergeNode in="jadeAura"/>
+        <feMergeNode in="dropShadow"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <!-- Ripple Liquid Fluorescence -->
+    <filter id="rippleFluorescence" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="2.8" result="blurR"/>
+      <feColorMatrix in="blurR" type="matrix"
+        values="0 0 0 0 0.14
+                0 0 0 0 0.86
+                0 0 0 0 0.55
+                0 0 0 0.48 0" result="rippleHalo"/>
+      <feMerge>
+        <feMergeNode in="rippleHalo"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <!-- Bioluminescent Fiber-Optic Bloom -->
+    <filter id="fiberBloom" x="-35%" y="-35%" width="170%" height="170%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="2.6" result="b1"/>
+      <feColorMatrix in="b1" type="matrix"
+        values="0 0 0 0 0.18
+                0 0 0 0 0.95
+                0 0 0 0 0.58
+                0 0 0 0.78 0" result="glow1"/>
+      <feMerge>
+        <feMergeNode in="glow1"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <!-- White-Jade Soft Bloom -->
+    <filter id="whiteJadeBloom" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="2.8" result="wgBlur"/>
+      <feColorMatrix in="wgBlur" type="matrix"
+        values="0 0 0 0 0.52
+                0 0 0 0 0.96
+                0 0 0 0 0.78
+                0 0 0 0.62 0" result="wgHalo"/>
+      <feMerge>
+        <feMergeNode in="wgHalo"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <!-- Masks -->
+    <mask id="outerRippleMask">
+      <rect x="0" y="0" width="512" height="512" fill="url(#radialOutwardFade)"/>
+    </mask>
+
+    <mask id="innerRippleMask">
+      <rect x="0" y="0" width="512" height="512" fill="url(#rippleFlankShimmer)"/>
+      <path d="M 256,62
+               C 286,118 384,230 384,312
+               C 384,382 327,438 256,438
+               C 185,438 128,382 128,312
+               C 128,230 226,118 256,62 Z"
+            fill="#000000"
+            filter="url(#softMaskBlur)"/>
+    </mask>
+
+    <mask id="taijiBaseMask">
+      <rect x="0" y="0" width="512" height="512" fill="url(#taijiRadialFade)"/>
+      <path d="M 256,70
+               C 284,124 376,232 376,312
+               C 376,378 322,432 256,432
+               C 190,432 136,378 136,312
+               C 136,232 228,124 256,70 Z"
+            fill="#000000"
+            filter="url(#softMaskBlur)"/>
+    </mask>
+
+    <!-- Droplet Interior Clip (fuses outer cerebral crests seamlessly into droplet boundary) -->
+    <clipPath id="dropletInteriorClip">
+      <path d="M 256,76
+               C 284,126 370,234 370,312
+               C 370,375 319,426 256,426
+               C 193,426 142,375 142,312
+               C 142,234 228,126 256,76 Z"/>
+    </clipPath>
+
+    <!-- ==================================================================== -->
+    <!-- SCULPTED ORGANIC-FLOWING FULL-DROPLET BRAIN GEOMETRY (Left Half)     -->
+    <!-- Inspired by original image's lush, rounded, interwoven 3D gyri tubes -->
+    <!-- Fills & merges with droplet walls while framing BOTH Taiji AI Stars  -->
+    <!-- ==================================================================== -->
+    <g id="sculptedBrainCortexHalf">
+      <!-- Outer Fused Cerebral Silhouette + Central Medial Stem -->
+      <path d="M 248,184
+               C 246,165 225,161 209,174
+               C 195,185 188,199 189,213
+               C 174,218 162,234 160,252
+               C 159,263 166,272 175,277
+               C 157,283 146,299 146,317
+               C 146,335 158,349 174,354
+               C 161,366 162,385 175,399
+               C 188,413 208,422 225,421
+               C 235,420 237,408 230,395
+               C 222,381 222,364 230,352
+               C 235,344 242,340 248,339
+               L 248,184 Z"/>
+
+      <!-- Organic Sculpted Interior Cerebral Gyri (flowing S/U-curves like original image!) -->
+      <!-- 1. Upper Frontal Arching Gyrus -->
+      <path d="M 248,226 C 234,226 224,218 220,206 C 217,196 208,194 202,201"/>
+      <!-- 2. Upper-Mid Flowing Parietal S-Fold -->
+      <path d="M 189,213 C 201,214 209,225 205,237 C 201,248 189,252 178,247"/>
+      <!-- 3. Central Sweeping Corpus-to-Temporal Convolution -->
+      <path d="M 248,264 C 228,264 216,274 204,284 C 193,294 176,294 166,286"/>
+      <!-- 4. Mid-Lower Temporal Convolution -->
+      <path d="M 248,306 C 228,306 216,316 204,328 C 193,338 176,338 166,330"/>
+      <!-- 5. Lower Cerebellar Cradle Loop -->
+      <path d="M 174,354 C 187,354 196,363 194,376 C 192,389 200,399 212,398"/>
+    </g>
+
+    <!-- Organic Curved Fiber-Optic AI Neural Pathways (flowing gracefully inside the gyri!) -->
+    <g id="organicFiberPathways">
+      <!-- Left Hemisphere Fiber Traces -->
+      <path d="M 248,208 C 239,205 234,196 228,186"/>
+      <path d="M 248,246 C 230,246 222,256 208,258 C 197,260 188,256 181,248"/>
+      <path d="M 248,285 C 228,285 218,298 202,306 C 190,312 179,312 169,308"/>
+      <path d="M 248,323 C 230,323 218,335 208,346 C 200,355 190,362 180,364"/>
+      <path d="M 226,356 C 216,366 212,380 207,392"/>
+
+      <!-- Right Hemisphere Fiber Traces (harmonic mirrored elegance with organic vitality) -->
+      <path d="M 264,208 C 273,205 278,196 284,186"/>
+      <path d="M 264,246 C 282,246 290,256 304,258 C 315,260 324,256 331,248"/>
+      <path d="M 264,285 C 284,285 294,298 310,306 C 322,312 333,312 343,308"/>
+      <path d="M 264,323 C 282,323 294,335 304,346 C 312,355 322,362 332,364"/>
+      <path d="M 286,356 C 296,366 300,380 305,392"/>
+    </g>
   </defs>
-  <path fill="url(#drop)" d="M16 2C16 2 6 14.4 6 21a10 10 0 0 0 20 0C26 14.4 16 2 16 2z"/>
-  <ellipse cx="12.4" cy="20.2" rx="2.3" ry="3.6" fill="#ffffff" opacity="0.55" transform="rotate(-18 12.4 20.2)"/>
+
+  <!-- ====================================================================== -->
+  <!-- LAYER 0: SUBTLE VERTICAL TAIJI YIN-YANG SILHOUETTE (隐约太极阴阳鱼)    -->
+  <!-- ====================================================================== -->
+  <g id="taiji-yinyang-base" mask="url(#taijiBaseMask)">
+    <!-- Yang Fish (阳鱼 - Left/Upper) -->
+    <path d="M 256,24
+             A 116,116 0 0,1 256,256
+             A 116,116 0 0,0 256,488
+             A 232,232 0 0,1 256,24 Z"
+          fill="url(#taijiYangWash)"/>
+
+    <!-- Yin Fish (阴鱼 - Right/Lower) -->
+    <path d="M 256,24
+             A 232,232 0 0,1 256,488
+             A 116,116 0 0,1 256,256
+             A 116,116 0 0,0 256,24 Z"
+          fill="url(#taijiYinWash)"/>
+
+    <!-- Sculpted S-Curve Yin-Yang Dividing Contour -->
+    <g filter="url(#rippleFluorescence)" stroke-linecap="round">
+      <path d="M 256,24
+               A 116,116 0 0,1 256,256
+               A 116,116 0 0,0 256,488"
+            stroke="url(#taijiSCurveBase)"
+            stroke-width="4.2"/>
+      <path d="M 256,24
+               A 116,116 0 0,1 256,256
+               A 116,116 0 0,0 256,488"
+            stroke="url(#taijiSCurveGlint)"
+            stroke-width="1.8"/>
+    </g>
+  </g>
+
+  <!-- ====================================================================== -->
+  <!-- LAYER 1: DISHUI LAKE (滴水湖) LIQUID-METALLIC CONCENTRIC RIPPLES       -->
+  <!-- Alternating brushed obsidian-jade metallic & luminous emerald rings,   -->
+  <!-- progressively more transparent toward the outer rim                    -->
+  <!-- ====================================================================== -->
+  <g id="dishui-lake-ripples-outer" mask="url(#outerRippleMask)" filter="url(#rippleFluorescence)">
+    <!-- Ring 5 (Outermost — Most Transparent, Brushed Obsidian-Jade) -->
+    <circle cx="256" cy="256" r="232" stroke="url(#rippleMetallic)" stroke-width="4.2" opacity="0.34"/>
+    <circle cx="256" cy="256" r="232" stroke="url(#rippleMetallicGlint)" stroke-width="1.5" opacity="0.30"/>
+
+    <!-- Ring 4 (Outer-Mid — Soft Luminous Emerald) -->
+    <circle cx="256" cy="256" r="214" stroke="url(#rippleEmeraldDeep)" stroke-width="4.6" opacity="0.54"/>
+    <circle cx="256" cy="256" r="214" stroke="url(#rippleEmeraldGlint)" stroke-width="1.9" opacity="0.56"/>
+
+    <!-- Ring 3 (Mid — Sculpted Brushed Obsidian-Jade) -->
+    <circle cx="256" cy="256" r="196" stroke="url(#rippleMetallic)" stroke-width="5.0" opacity="0.76"/>
+    <circle cx="256" cy="256" r="196" stroke="url(#rippleMetallicGlint)" stroke-width="2.1" opacity="0.78"/>
+  </g>
+
+  <g id="dishui-lake-ripples-inner" mask="url(#innerRippleMask)" filter="url(#rippleFluorescence)">
+    <!-- Ring 2 (Inner-Mid — Vivid Glowing Emerald Ripple) -->
+    <circle cx="256" cy="256" r="178" stroke="url(#rippleEmeraldDeep)" stroke-width="5.4" opacity="0.90"/>
+    <circle cx="256" cy="256" r="178" stroke="url(#rippleEmeraldGlint)" stroke-width="2.4" opacity="0.94"/>
+
+    <!-- Ring 1 (Innermost — Strong Brushed Metallic Echo) -->
+    <circle cx="256" cy="256" r="160" stroke="url(#rippleMetallic)" stroke-width="4.4" opacity="0.95"/>
+    <circle cx="256" cy="256" r="160" stroke="url(#rippleMetallicGlint)" stroke-width="1.9" opacity="0.92"/>
+  </g>
+
+  <!-- ====================================================================== -->
+  <!-- LAYER 2: SCULPTED 3D FULL-DROPLET BRAIN + FIBER-OPTIC AI CIRCUITS      -->
+  <!-- Multi-pass tubular metallic beveling + ambient shadow + organic glow   -->
+  <!-- ====================================================================== -->
+  <g id="neural-brain" clip-path="url(#dropletInteriorClip)" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Subtle Translucent Liquid-Glass Reflections Inside Droplet Dome -->
+    <path d="M 244,104 C 214,158 158,244 158,312 C 158,354 176,386 206,404 C 186,374 176,342 176,306 C 176,242 222,162 244,104 Z"
+          fill="url(#glassReflectionLeft)"/>
+    <path d="M 184,394 A 98,98 0 0 0 328,394 A 104,104 0 0 1 184,394 Z"
+          fill="url(#glassReflectionBottom)"/>
+
+    <!-- 2A. 3D Sculpted Tubular Cerebral Cortex & Organic Gyri (Left + Mirrored Right) -->
+    <g filter="url(#sculptedMetalDepth)">
+      <!-- Pass 1: Deep Obsidian-Jade Tubular Base -->
+      <g stroke="url(#brainTubeBody)" stroke-width="10.8">
+        <use href="#sculptedBrainCortexHalf"/>
+        <use href="#sculptedBrainCortexHalf" transform="translate(512, 0) scale(-1, 1)"/>
+      </g>
+
+      <!-- Pass 2: Directional Top-Left Satin Metallic Bevel -->
+      <g stroke="url(#brainTubeSheen)" stroke-width="5.2" transform="translate(-0.7, -0.9)">
+        <use href="#sculptedBrainCortexHalf"/>
+        <use href="#sculptedBrainCortexHalf" transform="translate(512, 0) scale(-1, 1)"/>
+      </g>
+
+      <!-- Pass 3: Razor Specular Tubular Catchlight -->
+      <g stroke="url(#metalCrest)" stroke-width="1.5" transform="translate(-1.3, -1.5)" opacity="0.72">
+        <use href="#sculptedBrainCortexHalf"/>
+        <use href="#sculptedBrainCortexHalf" transform="translate(512, 0) scale(-1, 1)"/>
+      </g>
+    </g>
+
+    <!-- 2B. Organic Fiber-Optic Emerald AI Neural Pathways -->
+    <!-- Recessed Dark Channel Shadow -->
+    <use href="#organicFiberPathways" stroke="#051710" stroke-width="4.4" opacity="0.88"/>
+    <!-- Luminous Glowing Emerald Filament -->
+    <use href="#organicFiberPathways" stroke="url(#fiberEmerald)" stroke-width="2.1" filter="url(#fiberBloom)"/>
+    <!-- Micro Hot-Core Specular Thread -->
+    <use href="#organicFiberPathways" stroke="#A7F3D0" stroke-width="0.7" opacity="0.78"/>
+
+    <!-- 2C. Bioluminescent Synaptic Light Orbs (Multi-Layered Radial Bloom + Socket) -->
+    <g id="synaptic-orbs">
+      <!-- Left Hemisphere Orbs (5) -->
+      <!-- 1. Left Frontal Emerald Orb -->
+      <circle cx="228" cy="186" r="15" fill="url(#orbBloomEmerald)"/>
+      <circle cx="228" cy="186" r="5.0" fill="#10B981" stroke="#061A12" stroke-width="1.5"/>
+      <circle cx="228" cy="186" r="2.3" fill="#ECFDF5"/>
+
+      <!-- 2. Left Upper Parietal Silver-Jade Orb -->
+      <circle cx="181" cy="248" r="14" fill="url(#orbBloomSilverJade)"/>
+      <circle cx="181" cy="248" r="4.8" fill="#6EE7B7" stroke="#0B241B" stroke-width="1.5"/>
+      <circle cx="181" cy="248" r="2.3" fill="#FFFFFF"/>
+
+      <!-- 3. Left Mid Temporal Emerald Orb -->
+      <circle cx="169" cy="308" r="16" fill="url(#orbBloomEmerald)"/>
+      <circle cx="169" cy="308" r="5.2" fill="#22C55E" stroke="#061A12" stroke-width="1.5"/>
+      <circle cx="169" cy="308" r="2.4" fill="#ECFDF5"/>
+
+      <!-- 4. Left Lower Temporal Silver-Jade Orb -->
+      <circle cx="180" cy="364" r="13.5" fill="url(#orbBloomSilverJade)"/>
+      <circle cx="180" cy="364" r="4.6" fill="#34D399" stroke="#0B241B" stroke-width="1.5"/>
+      <circle cx="180" cy="364" r="2.1" fill="#FFFFFF"/>
+
+      <!-- 5. Left Cerebellar Emerald Orb -->
+      <circle cx="207" cy="392" r="15.5" fill="url(#orbBloomEmerald)"/>
+      <circle cx="207" cy="392" r="5.0" fill="#22C55E" stroke="#061A12" stroke-width="1.5"/>
+      <circle cx="207" cy="392" r="2.3" fill="#ECFDF5"/>
+
+      <!-- Right Hemisphere Orbs (5) -->
+      <!-- 1. Right Frontal Emerald Orb -->
+      <circle cx="284" cy="186" r="15.5" fill="url(#orbBloomEmerald)"/>
+      <circle cx="284" cy="186" r="5.0" fill="#22C55E" stroke="#061A12" stroke-width="1.5"/>
+      <circle cx="284" cy="186" r="2.3" fill="#ECFDF5"/>
+
+      <!-- 2. Right Upper Parietal Emerald Orb -->
+      <circle cx="331" cy="248" r="15" fill="url(#orbBloomEmerald)"/>
+      <circle cx="331" cy="248" r="5.0" fill="#10B981" stroke="#061A12" stroke-width="1.5"/>
+      <circle cx="331" cy="248" r="2.3" fill="#ECFDF5"/>
+
+      <!-- 3. Right Mid Temporal Silver-Jade Orb -->
+      <circle cx="343" cy="308" r="14.5" fill="url(#orbBloomSilverJade)"/>
+      <circle cx="343" cy="308" r="4.8" fill="#6EE7B7" stroke="#0B241B" stroke-width="1.5"/>
+      <circle cx="343" cy="308" r="2.3" fill="#FFFFFF"/>
+
+      <!-- 4. Right Lower Temporal Emerald Orb -->
+      <circle cx="332" cy="364" r="15" fill="url(#orbBloomEmerald)"/>
+      <circle cx="332" cy="364" r="5.0" fill="#22C55E" stroke="#061A12" stroke-width="1.5"/>
+      <circle cx="332" cy="364" r="2.3" fill="#ECFDF5"/>
+
+      <!-- 5. Right Cerebellar Emerald Orb -->
+      <circle cx="305" cy="392" r="15.5" fill="url(#orbBloomEmerald)"/>
+      <circle cx="305" cy="392" r="5.0" fill="#22C55E" stroke="#061A12" stroke-width="1.5"/>
+      <circle cx="305" cy="392" r="2.3" fill="#ECFDF5"/>
+    </g>
+  </g>
+
+  <!-- ====================================================================== -->
+  <!-- LAYER 3: SCULPTED 3D BEVELED WATER DROPLET FRAME (立体金属水滴外廓)    -->
+  <!-- Multi-layer machined obsidian-jade bevel fusing smoothly over brain    -->
+  <!-- ====================================================================== -->
+  <g id="water-droplet" stroke-linejoin="miter" stroke-miterlimit="10" filter="url(#sculptedMetalDepth)">
+    <!-- Pass 1: Deep Sculpted Obsidian-Jade Outer Frame -->
+    <path d="M 256,76
+             C 284,126 370,234 370,312
+             C 370,375 319,426 256,426
+             C 193,426 142,375 142,312
+             C 142,234 228,126 256,76 Z"
+          stroke="url(#metalBody)" stroke-width="12.2"/>
+
+    <!-- Pass 2: Satin Machined Metallic-Jade Mid Bevel -->
+    <path d="M 256,76
+             C 284,126 370,234 370,312
+             C 370,375 319,426 256,426
+             C 193,426 142,375 142,312
+             C 142,234 228,126 256,76 Z"
+          stroke="url(#metalSpecular)" stroke-width="5.6"/>
+
+    <!-- Pass 3: Razor Specular Bevel Crest -->
+    <path d="M 256,76
+             C 284,126 370,234 370,312
+             C 370,375 319,426 256,426
+             C 193,426 142,375 142,312
+             C 142,234 228,126 256,76 Z"
+          stroke="url(#metalCrest)" stroke-width="1.6" opacity="0.88"/>
+  </g>
+
+  <!-- ====================================================================== -->
+  <!-- LAYER 4: DUAL 3D FACETED CRYSTAL TAIJI-EYE AI STARS                    -->
+  <!-- Upper Eye (256,140): Dark Obsidian-Ink-Green Crystal Star (阳中之阴)   -->
+  <!-- Lower Eye (256,372): Translucent White-Jade Crystal Star (阴中之阳)    -->
+  <!-- ====================================================================== -->
+
+  <!-- 4A. UPPER STAR (上鱼眼 @ 256,140): 3D Faceted Dark Ink-Green Crystal (墨绿星) -->
+  <g id="ai-spark-upper-yin">
+    <circle cx="256" cy="140" r="24" fill="url(#upperStarAura)"/>
+    <!-- 4-Quadrant Cut Crystal Facets (top-left lit, bottom-right shaded) -->
+    <g filter="url(#sculptedMetalDepth)">
+      <!-- Base Silhouette Rim -->
+      <path d="M 256,119 Q 259,137 275,140 Q 259,143 256,161 Q 253,143 237,140 Q 253,137 256,119 Z"
+            fill="#06140F" stroke="#10B981" stroke-width="1.4" stroke-linejoin="miter" stroke-miterlimit="8"/>
+      <!-- Top-Left Lit Facet -->
+      <path d="M 256,120 L 256,140 L 238,140 Q 253,137 256,120 Z" fill="url(#upperFacetLight)"/>
+      <!-- Top-Right Mid Facet -->
+      <path d="M 256,120 Q 259,137 274,140 L 256,140 Z" fill="url(#upperFacetMid)"/>
+      <!-- Bottom-Left Mid Facet -->
+      <path d="M 238,140 L 256,140 L 256,160 Q 253,143 238,140 Z" fill="url(#upperFacetMid)"/>
+      <!-- Bottom-Right Deep Obsidian Facet -->
+      <path d="M 256,140 L 274,140 Q 259,143 256,160 Z" fill="url(#upperFacetDark)"/>
+      <!-- Subtle Facet Crest Hairlines -->
+      <path d="M 256,123 L 256,157 M 241,140 L 271,140" stroke="#34D399" stroke-width="0.65" opacity="0.48"/>
+      <circle cx="256" cy="140" r="1.8" fill="#6EE7B7" opacity="0.72"/>
+    </g>
+  </g>
+
+  <!-- 4B. LOWER STAR (下鱼眼 @ 256,372): 3D Faceted Translucent White-Jade Crystal (白绿星) -->
+  <g id="ai-spark-lower-yang">
+    <circle cx="256" cy="372" r="28" fill="url(#lowerStarAura)"/>
+    <g filter="url(#whiteJadeBloom)">
+      <!-- Translucent Radial Gradient Crystal Body -->
+      <path d="M 256,350
+               Q 259.5,368.5 276,372
+               Q 259.5,375.5 256,394
+               Q 252.5,375.5 236,372
+               Q 252.5,368.5 256,350 Z"
+            fill="url(#lowerStarFill)"
+            stroke="#10B981"
+            stroke-opacity="0.78"
+            stroke-width="1.4"
+            stroke-linejoin="miter"
+            stroke-miterlimit="8"/>
+      <!-- Translucent Top-Left Lit Crystal Facet -->
+      <path d="M 256,351 L 256,372 L 237,372 Q 252.5,368.5 256,351 Z" fill="#FFFFFF" opacity="0.34"/>
+      <!-- Translucent Bottom-Right Jade Shaded Facet -->
+      <path d="M 256,372 L 275,372 Q 259.5,375.5 256,393 Z" fill="#059669" opacity="0.22"/>
+      <!-- Crisp Crystal Ridge Hairlines & Core Sparkle -->
+      <path d="M 256,354 L 256,390 M 240,372 L 272,372" stroke="#ECFDF5" stroke-width="0.7" opacity="0.58"/>
+      <circle cx="256" cy="372" r="2.6" fill="#FFFFFF" opacity="0.62"/>
+    </g>
+  </g>
 </svg>

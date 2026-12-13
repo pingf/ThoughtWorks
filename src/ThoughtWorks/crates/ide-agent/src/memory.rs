@@ -450,14 +450,21 @@ impl MemoryStore {
         author: &str,
         meta: MemorySaveMeta,
     ) -> IdeResult<ThoughtMemoryItem> {
-        let key = key.trim().to_owned();
+        let raw_key = key.trim().to_owned();
         let content = content.trim().to_owned();
-        if key.is_empty() {
+        if raw_key.is_empty() {
             return Err(IdeError::invalid("memory key must not be empty"));
         }
         if content.is_empty() {
             return Err(IdeError::invalid("memory content must not be empty"));
         }
+        let key = if meta.tier == MemoryTier::L1 && origin == MemoryOrigin::Auto {
+            ide_store::memory::strip_qa_prefix(&raw_key)
+        } else {
+            raw_key.clone()
+        };
+        let effective_previous_key = previous_key
+            .or_else(|| (!raw_key.eq_ignore_ascii_case(&key)).then_some(raw_key.as_str()));
         let target = ProjectIdentity::resolve_target(&self.repo, &self.cwd, target_project);
         let default_conf = match meta.tier {
             MemoryTier::L3 => 0.85,
@@ -498,7 +505,7 @@ impl MemoryStore {
             distilled_ms: meta.distilled_ms.map(|m| m as i64).unwrap_or(0),
         };
         self.repo
-            .upsert(&row, previous_key)
+            .upsert(&row, effective_previous_key)
             .map_err(|e| IdeError::internal(format!("failed to save ThoughtWorks memory: {e}")))?;
         Ok(row.into())
     }

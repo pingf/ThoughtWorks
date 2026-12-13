@@ -14,7 +14,7 @@ use crate::{Store, StoreResult};
 use duckdb::{Connection, OptionalExt, params};
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// Dedicated cross-window tiered shared memory DuckDB file in the data directory.
 pub const MEMORY_DB: &str = "memory.duckdb";
@@ -40,6 +40,29 @@ pub fn tier_rank(raw: &str) -> u8 {
         TIER_L2 => 2,
         _ => 1,
     }
+}
+
+/// Strips any redundant leading `qa_` prefix(es) (case-insensitive) from a memory key,
+/// returning the original trimmed key if stripping would leave it empty.
+pub fn strip_qa_prefix(raw: &str) -> String {
+    let trimmed = raw.trim();
+    let mut cur = trimmed;
+    loop {
+        let mut chars = cur.chars();
+        let Some(c1) = chars.next() else { break };
+        let Some(c2) = chars.next() else { break };
+        let Some(c3) = chars.next() else { break };
+        if c1.eq_ignore_ascii_case(&'q') && c2.eq_ignore_ascii_case(&'a') && c3 == '_' {
+            let rest = chars.as_str().trim_start_matches('_');
+            if rest.is_empty() {
+                break;
+            }
+            cur = rest;
+        } else {
+            break;
+        }
+    }
+    cur.to_owned()
 }
 
 /// A reference to an original source document (chat session, wiki page, workspace file, web URL, or memory).
@@ -461,6 +484,128 @@ impl MemoryRepo {
                 params![marker_key, imported.to_string()],
             )?;
             Ok(imported)
+        })
+    }
+
+    /// One-time idempotent migration that strips redundant leading `qa_` prefixes from existing L1
+    /// memory keys while atomically updating downstream `parent_refs` and `memory_lineage` edges.
+    pub fn migrate_strip_l1_qa_prefixes(&self) -> StoreResult<usize> {
+        const MARKER_KEY: &str = "strip_l1_qa_prefix_v1";
+        let already = self.store.with(|conn| {
+            let marker: Option<String> = conn
+                .query_row("SELECT value FROM memory_state WHERE key = ?1", [MARKER_KEY], |r| r.get(0))
+                .optional()?;
+            Ok(marker.is_some())
+        })?;
+        if already {
+            return Ok(0);
+        }
+
+        self.store.transaction(|conn| {
+            let marker: Option<String> = conn
+                .query_row("SELECT value FROM memory_state WHERE key = ?1", [MARKER_KEY], |r| r.get(0))
+                .optional()?;
+            if marker.is_some() {
+                return Ok(0);
+            }
+
+            let all_rows = {
+                let mut stmt = conn.prepare(&format!(
+                    "SELECT {SELECT_COLUMNS} FROM agent_memory ORDER BY updated_ms DESC, mem_key ASC"
+                ))?;
+                collect_rows(stmt.query([])?)?
+            };
+
+            let mut existing_keys: HashSet<(String, String)> = all_rows
+                .iter()
+                .map(|r| (r.project_key.clone(), r.key.to_ascii_lowercase()))
+                .collect();
+            let mut renamed_map: HashMap<(String, String), String> = HashMap::new();
+            let mut renamed_count = 0usize;
+
+            for row in &all_rows {
+                if normalize_tier(&row.tier) != TIER_L1 {
+                    continue;
+                }
+                let stripped = strip_qa_prefix(&row.key);
+                if stripped.is_empty() || stripped.eq_ignore_ascii_case(&row.key) {
+                    continue;
+                }
+                let new_lookup = (row.project_key.clone(), stripped.to_ascii_lowercase());
+                if existing_keys.contains(&new_lookup) {
+                    continue;
+                }
+                let old_key = row.key.clone();
+                let mut updated = row.clone();
+                updated.key = stripped.clone();
+
+                // Drop any pre-existing duplicate lineage edge pointing to `stripped` for the same child
+                // so `upsert_tx`'s `UPDATE memory_lineage SET parent_key = ?3` never hits a PK collision.
+                let colliding_children: Vec<(String, String)> = {
+                    let mut stmt = conn.prepare(
+                        "SELECT child_project_key, child_key FROM memory_lineage \
+                         WHERE parent_project_key = ?1 AND lower(parent_key) = lower(?2)",
+                    )?;
+                    stmt.query_map(params![row.project_key, stripped], |r| Ok((r.get(0)?, r.get(1)?)))?
+                        .collect::<Result<Vec<_>, _>>()?
+                };
+                for (cpk, ckey) in colliding_children {
+                    conn.execute(
+                        "DELETE FROM memory_lineage \
+                         WHERE child_project_key = ?1 AND lower(child_key) = lower(?2) \
+                           AND parent_project_key = ?3 AND lower(parent_key) = lower(?4)",
+                        params![cpk, ckey, row.project_key, old_key],
+                    )?;
+                }
+
+                upsert_tx(conn, &updated, Some(&old_key))?;
+                existing_keys.remove(&(row.project_key.clone(), old_key.to_ascii_lowercase()));
+                existing_keys.insert(new_lookup);
+                renamed_map.insert((row.project_key.clone(), old_key.to_ascii_lowercase()), stripped);
+                renamed_count += 1;
+            }
+
+            if !renamed_map.is_empty() {
+                for row in &all_rows {
+                    if row.parent_refs.is_empty() {
+                        continue;
+                    }
+                    let mut changed = false;
+                    let mut updated_parents = Vec::with_capacity(row.parent_refs.len());
+                    for p in &row.parent_refs {
+                        let ref_pk = if p.project_key.trim().is_empty() {
+                            row.project_key.clone()
+                        } else {
+                            p.project_key.trim().to_owned()
+                        };
+                        let lookup = (ref_pk, p.key.trim().to_ascii_lowercase());
+                        if let Some(new_parent_key) = renamed_map.get(&lookup) {
+                            let mut np = p.clone();
+                            np.key = new_parent_key.clone();
+                            updated_parents.push(np);
+                            changed = true;
+                        } else {
+                            updated_parents.push(p.clone());
+                        }
+                    }
+                    if changed {
+                        let mut updated_child = row.clone();
+                        if let Some(new_self_key) =
+                            renamed_map.get(&(row.project_key.clone(), row.key.to_ascii_lowercase()))
+                        {
+                            updated_child.key = new_self_key.clone();
+                        }
+                        updated_child.parent_refs = updated_parents;
+                        upsert_tx(conn, &updated_child, None)?;
+                    }
+                }
+            }
+
+            conn.execute(
+                "INSERT OR REPLACE INTO memory_state (key, value) VALUES (?1, ?2)",
+                params![MARKER_KEY, renamed_count.to_string()],
+            )?;
+            Ok(renamed_count)
         })
     }
 
@@ -1306,5 +1451,98 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].key, "legacy_rule");
         assert_eq!(rows[0].tier, TIER_L1);
+    }
+
+    #[test]
+    fn strip_qa_prefix_handles_edge_cases() {
+        assert_eq!(strip_qa_prefix("qa_fastapi_sqlalchemy"), "fastapi_sqlalchemy");
+        assert_eq!(strip_qa_prefix("QA_FastAPI_Session"), "FastAPI_Session");
+        assert_eq!(strip_qa_prefix("qa_qa__nested_key"), "nested_key");
+        assert_eq!(strip_qa_prefix("quality_assurance"), "quality_assurance");
+        assert_eq!(strip_qa_prefix("qa_"), "qa_");
+        assert_eq!(strip_qa_prefix("qa"), "qa");
+        assert_eq!(strip_qa_prefix("中文记忆"), "中文记忆");
+    }
+
+    #[test]
+    fn migrates_l1_qa_prefixes_and_updates_lineage_once() {
+        let repo = MemoryRepo::new(crate::memory_shared());
+
+        let l1 = AgentMemoryRow::with_defaults(
+            GLOBAL_PROJECT_KEY.into(),
+            "Global".into(),
+            String::new(),
+            "qa_rust_tokio_async_fs".into(),
+            "Q: How to avoid blocking?\n\nA: Use tokio::fs.".into(),
+            vec!["rust".into(), "qa".into(), "l1".into()],
+            "auto".into(),
+            "thought-reverie".into(),
+            1000,
+        );
+        let existing = AgentMemoryRow::with_defaults(
+            GLOBAL_PROJECT_KEY.into(),
+            "Global".into(),
+            String::new(),
+            "existing_rule".into(),
+            "Canonical rule".into(),
+            vec!["l1".into()],
+            "manual".into(),
+            "user".into(),
+            1001,
+        );
+        let colliding = AgentMemoryRow::with_defaults(
+            GLOBAL_PROJECT_KEY.into(),
+            "Global".into(),
+            String::new(),
+            "qa_existing_rule".into(),
+            "Legacy duplicate".into(),
+            vec!["l1".into()],
+            "auto".into(),
+            "thought-reverie".into(),
+            999,
+        );
+        let mut l2 = AgentMemoryRow::with_defaults(
+            GLOBAL_PROJECT_KEY.into(),
+            "Global".into(),
+            String::new(),
+            "async_runtime_patterns".into(),
+            "Cross-verified Tokio runtime patterns.".into(),
+            vec!["rust".into(), "l2".into()],
+            "auto".into(),
+            "thought-reverie".into(),
+            2000,
+        );
+        l2.tier = TIER_L2.into();
+        l2.parent_refs = vec![MemoryLineageRef {
+            project_key: GLOBAL_PROJECT_KEY.into(),
+            key: "qa_rust_tokio_async_fs".into(),
+            tier: TIER_L1.into(),
+            relation: "distilled_from".into(),
+            weight: 0.9,
+        }];
+
+        repo.upsert(&l1, None).unwrap();
+        repo.upsert(&existing, None).unwrap();
+        repo.upsert(&colliding, None).unwrap();
+        repo.upsert(&l2, None).unwrap();
+
+        assert_eq!(repo.migrate_strip_l1_qa_prefixes().unwrap(), 1);
+        assert_eq!(repo.migrate_strip_l1_qa_prefixes().unwrap(), 0);
+
+        let rows = repo.list(None, false).unwrap();
+        assert!(rows.iter().any(|r| r.key == "rust_tokio_async_fs"));
+        assert!(!rows.iter().any(|r| r.key == "qa_rust_tokio_async_fs"));
+        assert!(rows.iter().any(|r| r.key == "existing_rule" && r.content == "Canonical rule"));
+        assert!(rows.iter().any(|r| r.key == "qa_existing_rule"));
+
+        let updated_l2 = rows.iter().find(|r| r.key == "async_runtime_patterns").unwrap();
+        assert_eq!(updated_l2.parent_refs.len(), 1);
+        assert_eq!(updated_l2.parent_refs[0].key, "rust_tokio_async_fs");
+
+        let lineage = repo.list_all_lineage().unwrap();
+        assert!(lineage.iter().any(|(_, child, _, pref)| {
+            child == "async_runtime_patterns" && pref.key == "rust_tokio_async_fs"
+        }));
+        assert!(!lineage.iter().any(|(_, _, _, pref)| pref.key == "qa_rust_tokio_async_fs"));
     }
 }

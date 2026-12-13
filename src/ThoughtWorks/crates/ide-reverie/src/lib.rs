@@ -4160,8 +4160,9 @@ fn build_meditation_prompts(config: &ReverieConfig, ctx: &ComparisonContext) -> 
               * When reviewing `Existing Shared Memory`, if an existing `origin=auto` entry is purely an ephemeral already-fixed bug \
                 narrative or changelog with no reusable guidance, either refactor it into a general reusable Q&A or `delete` it; \
                 NEVER delete `origin=manual` memories.\n\
-              * Use descriptive, stack-oriented snake_case keys (e.g., `qa_fastapi_sqlalchemy_session_management`, \
-                `qa_threejs_onbeforecompile_chaining`, `qa_duckdb_write_serialization`).\n\n\
+              * Use descriptive, stack-oriented snake_case keys WITHOUT redundant `qa_` or tier prefixes \
+                (e.g., `fastapi_sqlalchemy_session_management`, `threejs_onbeforecompile_chaining`, \
+                `duckdb_write_serialization`).\n\n\
          2. **LLM Wiki (`wikiOps`) — Project Architecture & Substantial Long-Form Docs**:\n\
             - Put project-specific architectural overviews, subsystem maps, data schemas, design trade-offs, and multi-section guides \
               into LLM Wiki (keeping Shared Memory focused on reusable knowledge).\n\
@@ -4181,7 +4182,7 @@ fn build_meditation_prompts(config: &ReverieConfig, ctx: &ComparisonContext) -> 
                \"action\": \"upsert\",\n\
                \"scope\": \"global\",\n\
                \"projectKey\": \"__global__\",\n\
-               \"key\": \"qa_fastapi_sqlalchemy_session_management\",\n\
+               \"key\": \"fastapi_sqlalchemy_session_management\",\n\
                \"question\": \"How should SQLAlchemy session management be structured in FastAPI?\",\n\
                \"answer\": \"Reusable pattern/recipe with key lifecycle rules, API usage, and pitfalls to avoid.\",\n\
                \"generalizability\": \"Applies to FastAPI + SQLAlchemy 2.x services; adjust sync/async engine accordingly.\",\n\
@@ -4402,8 +4403,8 @@ fn convert_and_validate_meditation_plan(val: &Value) -> Result<(RawMeditationPla
             continue;
         };
         let raw_key = value_to_text(get_field(map, &["key", "id", "slug", "name"]));
-        let key = normalize_memory_key(&raw_key);
-        if key.is_empty() {
+        let normalized_key = normalize_memory_key(&raw_key);
+        if normalized_key.is_empty() {
             skipped_mem += 1;
             continue;
         }
@@ -4415,6 +4416,11 @@ fn convert_and_validate_meditation_plan(val: &Value) -> Result<(RawMeditationPla
         let Some(action) = normalize_memory_action(&raw_action, !formatted.is_empty()) else {
             skipped_mem += 1;
             continue;
+        };
+        let key = if action == "upsert" {
+            ide_store::memory::strip_qa_prefix(&normalized_key)
+        } else {
+            normalized_key
         };
         if action == "upsert" && !is_meaningful_memory_text(&formatted) {
             skipped_mem += 1;
@@ -4553,10 +4559,11 @@ fn apply_meditation_plan_with_sources(
 
     if config.update_memory {
         for op in plan.memory_ops.iter().take(config.max_memory_updates_per_run as usize) {
-            let key = normalize_memory_key(&op.key);
-            if key.is_empty() {
+            let raw_normalized_key = normalize_memory_key(&op.key);
+            if raw_normalized_key.is_empty() {
                 continue;
             }
+            let stripped_key = ide_store::memory::strip_qa_prefix(&raw_normalized_key);
             let is_global = op.scope.eq_ignore_ascii_case("global")
                 || op.project_key.eq_ignore_ascii_case(ide_store::memory::GLOBAL_PROJECT_KEY)
                 || op.project_key.eq_ignore_ascii_case("global")
@@ -4583,19 +4590,22 @@ fn apply_meditation_plan_with_sources(
                     .map(|r| ide_store::project_key(&dunce::canonicalize(r).unwrap_or_else(|_| r.to_path_buf())))
                     .unwrap_or_else(|| project_key.clone());
                 let existing = mem_repo.list(Some(&effective_pk), false).unwrap_or_default();
-                let target_row = existing.into_iter().find(|r| r.key.eq_ignore_ascii_case(&key));
+                let target_row = existing.into_iter().find(|r| {
+                    r.key.eq_ignore_ascii_case(&raw_normalized_key) || r.key.eq_ignore_ascii_case(&stripped_key)
+                });
                 if let Some(row) = target_row
                     && !row.origin.eq_ignore_ascii_case("manual")
                 {
+                    let delete_key = row.key;
                     if !dry_run {
                         let delete_res = if let Some(root) = target_root.as_deref() {
                             let store = MemoryStore::with_store(mem_db.clone(), root);
-                            store.delete(Some(&effective_pk), &key).map(|_| ()).map_err(|e| e.to_string())
+                            store.delete(Some(&effective_pk), &delete_key).map(|_| ()).map_err(|e| e.to_string())
                         } else {
-                            mem_repo.delete(&effective_pk, &key).map(|_| ()).map_err(|e| e.to_string())
+                            mem_repo.delete(&effective_pk, &delete_key).map(|_| ()).map_err(|e| e.to_string())
                         };
                         if let Err(err) = delete_res {
-                            tracing::warn!(project_key = %effective_pk, key = %key, error = %err, "ThoughtReverie failed to delete L1 memory");
+                            tracing::warn!(project_key = %effective_pk, key = %delete_key, error = %err, "ThoughtReverie failed to delete L1 memory");
                             continue;
                         }
                     }
@@ -4605,7 +4615,7 @@ fn apply_meditation_plan_with_sources(
                         scope: scope_label,
                         project_key: effective_pk,
                         project_name,
-                        key,
+                        key: delete_key,
                         tier: ReverieTier::L1,
                         question: String::new(),
                         answer: String::new(),
@@ -4620,6 +4630,8 @@ fn apply_meditation_plan_with_sources(
                 }
                 continue;
             }
+            let key = stripped_key;
+            let legacy_qa_key = (!raw_normalized_key.eq_ignore_ascii_case(&key)).then_some(raw_normalized_key.as_str());
             if !op.action.is_empty() && !op.action.eq_ignore_ascii_case("upsert") {
                 continue;
             }
@@ -4725,7 +4737,7 @@ fn apply_meditation_plan_with_sources(
                         &key,
                         &formatted,
                         tags.clone(),
-                        None,
+                        legacy_qa_key,
                         MemoryOrigin::Auto,
                         AGENT_ID,
                         meta,
@@ -4740,7 +4752,7 @@ fn apply_meditation_plan_with_sources(
                         &key,
                         &formatted,
                         tags.clone(),
-                        None,
+                        legacy_qa_key,
                         MemoryOrigin::Auto,
                         AGENT_ID,
                         meta,
@@ -5021,7 +5033,7 @@ mod tests {
         assert_eq!(plan.reflection, "Consolidated build workflow.");
         assert_eq!(plan.hot_topics, vec!["cargo", "bindings"]);
         assert_eq!(plan.memory_ops.len(), 1);
-        assert_eq!(plan.memory_ops[0].key, "qa_gen_bindings");
+        assert_eq!(plan.memory_ops[0].key, "gen_bindings");
         assert_eq!(plan.wiki_ops.len(), 1);
         assert_eq!(plan.wiki_ops[0].title, "IPC Architecture");
     }
@@ -5127,7 +5139,7 @@ mod tests {
         let saved_mems = mem.load(false);
         assert!(saved_mems.iter().any(|m| m.key == "user_rule"));
         assert!(!saved_mems.iter().any(|m| m.key == "stale_auto"));
-        let qa = saved_mems.iter().find(|m| m.key == "qa_backend_framework").unwrap();
+        let qa = saved_mems.iter().find(|m| m.key == "backend_framework").unwrap();
         assert_eq!(qa.author, AGENT_ID);
         assert!(qa.content.contains("Q: Which Rust web framework"));
         assert!(qa.content.contains("A: Salvo HTTP server"));
@@ -5738,11 +5750,12 @@ duckdb = "1.2"
             apply_meditation_plan(host.as_ref(), &ReverieConfig::default(), "run-global", &projects, &plan, false)
                 .unwrap();
         assert_eq!(upserted, 1);
+        assert_eq!(changes[0].key, "fastapi_sqlalchemy_session_management");
         assert_eq!(changes[0].scope, "global");
         assert_eq!(changes[0].generalizability, "Applies to FastAPI + SQLAlchemy 2.x web services.");
         let repo = ide_store::memory::MemoryRepo::new(ide_store::memory_store(host.data_dir()));
         let rows = repo.list(Some(ide_store::memory::GLOBAL_PROJECT_KEY), false).unwrap();
-        let saved = rows.iter().find(|r| r.key == "qa_fastapi_sqlalchemy_session_management").unwrap();
+        let saved = rows.iter().find(|r| r.key == "fastapi_sqlalchemy_session_management").unwrap();
         assert_eq!(saved.generalizability, "Applies to FastAPI + SQLAlchemy 2.x web services.");
     }
 

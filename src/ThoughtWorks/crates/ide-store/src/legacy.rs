@@ -104,11 +104,15 @@ pub fn memory_store(dir: &Path) -> Store {
     };
     // One-time idempotent migration from legacy `thoughtworks.duckdb` when present.
     let app_path = data_dir.join(crate::APP_DB);
+    let repo = crate::memory::MemoryRepo::new(store.clone());
     if app_path.exists() {
         let app = app_store(&data_dir);
-        if let Err(e) = crate::memory::MemoryRepo::new(store.clone()).migrate_from_app_store(&app) {
+        if let Err(e) = repo.migrate_from_app_store(&app) {
             tracing::warn!("migrating legacy shared memories into memory.duckdb: {e}");
         }
+    }
+    if let Err(e) = repo.migrate_strip_l1_qa_prefixes() {
+        tracing::warn!("stripping redundant L1 qa_ key prefixes in memory.duckdb: {e}");
     }
     store
 }
