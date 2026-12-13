@@ -16,7 +16,7 @@ function Metric({
   format = formatCount,
 }: {
   label: string;
-  value: number;
+  value: number | null;
   max?: number | null;
   format?: (value: number) => string;
 }) {
@@ -25,11 +25,11 @@ function Metric({
       <div className={styles.metric}>
         <span>{label}</span>
         <strong>
-          {format(value)}
+          {value == null ? "—" : format(value)}
           {max != null && ` / ${format(max)}`}
         </strong>
       </div>
-      {max != null && <progress aria-label={label} value={value} max={max} />}
+      {max != null && value != null && <progress aria-label={label} value={value} max={max} />}
     </div>
   );
 }
@@ -151,7 +151,7 @@ function RoundReport({
         <span>{outcome}</span>
         {memoryError && <span className={styles.warning}>{tx("Project memory write failed")}</span>}
         <span className={styles.usage}>
-          {formatDuration(report.elapsedMs)} · {tx("Tokens")} {tokens.toLocaleString()}
+          {report.elapsedMs == null ? "—" : formatDuration(report.elapsedMs)} · {tx("Tokens")} {tokens.toLocaleString()}
           {tokensIncomplete && ` · ${tx("Incomplete token count")}`}
         </span>
       </button>
@@ -159,7 +159,7 @@ function RoundReport({
         <div className={styles.detail}>
           <div className={styles.meta}>
             <span>
-              {new Date(report.startedMs).toLocaleString()}
+              {report.startedMs == null ? "—" : new Date(report.startedMs).toLocaleString()}
               {report.endedMs != null && ` – ${new Date(report.endedMs).toLocaleString()}`}
             </span>
             {previous && (

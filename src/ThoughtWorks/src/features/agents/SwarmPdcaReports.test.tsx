@@ -161,6 +161,17 @@ describe("Swarm PDCA round reports", () => {
     expect(screen.queryByText(/project memory/i)).toBeNull();
   });
 
+  it("preserves a missing clock reading without showing zero usage or the Unix epoch", () => {
+    const missing = { ...current, startedMs: null, elapsedMs: null };
+    render(<SwarmPdcaReports state="running" pdca={{ ...active, elapsedMs: null, rounds: [first, missing] }} />);
+    expect(screen.getByText("— / 2h 00m")).toBeTruthy();
+    expect(screen.queryByRole("progressbar", { name: "Wall time" })).toBeNull();
+    const row = screen.getByRole("button", { name: /Round 2/ });
+    expect(row.textContent).toContain("— · Tokens 0");
+    fireEvent.click(row);
+    expect(screen.getByText("—")).toBeTruthy();
+  });
+
   it("warns when a running swarm relies on incomplete token usage alone", () => {
     render(
       <SwarmPdcaReports
