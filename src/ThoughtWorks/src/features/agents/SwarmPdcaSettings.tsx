@@ -103,6 +103,7 @@ function PdcaLimits({ config, onChange, disabled, phone }: SwarmPdcaSettingsProp
             aria-label={label}
             disabled={disabled}
             variant={phone ? "ghost" : "framed"}
+            rowHeight={phone ? 44 : undefined}
             value={String(config[key] ?? "none")}
             options={[
               { value: "none", label: tx("No limit") },
