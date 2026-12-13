@@ -549,6 +549,11 @@ export function SessionComposer({
   const swarmSettings = useProject((s) => s.settings?.agents?.swarm);
   const canToggleSwarm = !task.remote && task.status !== "archived" && (!task.swarm || coordinates);
   const swarmHasWorkers = !!activeSwarm?.members.some((m) => m.name !== "coordinator");
+  const hasPdcaReports = !!activeSwarm?.pdca?.rounds.some((r) => r.plan || r.exitReason);
+  const swarmLocked = swarmHasWorkers || hasPdcaReports;
+  const swarmLockTip = hasPdcaReports
+    ? tx("Swarm must stay on to keep its PDCA reports. View them in the Swarm panel.")
+    : tx("Swarm already has members; manage or stop it from the Swarm panel.");
   const effectiveSwarmMode: SwarmMode = activeSwarm ? swarmModeOf(activeSwarm) : swarmDefaultModeOf(swarmSettings);
   const [sending, setSending] = useState(false);
   const [updatingSwarm, setUpdatingSwarm] = useState(false);
@@ -905,7 +910,7 @@ export function SessionComposer({
                   label: "Swarm",
                   icon: "swarm" as const,
                   checked: coordinates,
-                  disabled: task.status === "archived" || sending || updatingSwarm || (swarmHasWorkers && coordinates),
+                  disabled: task.status === "archived" || sending || updatingSwarm || (swarmLocked && coordinates),
                   run: () => void handleSwarmChange(!coordinates),
                 },
               ]
@@ -925,8 +930,8 @@ export function SessionComposer({
               on={coordinates}
               showMode={false}
               disabled={sending || updatingSwarm}
-              lockedOn={swarmHasWorkers}
-              lockedTip={tx("Swarm already has members; manage or stop it from the Swarm panel.")}
+              lockedOn={swarmLocked}
+              lockedTip={swarmLockTip}
               onChange={(next) => handleSwarmChange(next)}
             />
           ) : undefined
@@ -967,8 +972,8 @@ export function SessionComposer({
                       on={coordinates}
                       mode={effectiveSwarmMode}
                       disabled={sending || updatingSwarm}
-                      lockedOn={swarmHasWorkers}
-                      lockedTip={tx("Swarm already has members; manage or stop it from the Swarm panel.")}
+                      lockedOn={swarmLocked}
+                      lockedTip={swarmLockTip}
                       onChange={(next) => handleSwarmChange(next)}
                       onModeChange={(nextMode) => handleSwarmChange(true, nextMode)}
                     />

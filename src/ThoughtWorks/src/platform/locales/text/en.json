@@ -7345,5 +7345,6 @@
   "Ask the coordinator to retry": "Ask the coordinator to retry",
   "Not submitted": "Not submitted",
   "No round reports yet.": "No round reports yet.",
-  "Stopped": "Stopped"
+  "Stopped": "Stopped",
+  "Swarm must stay on to keep its PDCA reports. View them in the Swarm panel.": "Swarm must stay on to keep its PDCA reports. View them in the Swarm panel."
 }

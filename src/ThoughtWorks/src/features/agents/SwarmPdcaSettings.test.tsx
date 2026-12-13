@@ -258,3 +258,45 @@ it("keeps completed runs read-only and hides controls for workers", () => {
   rerender(<Session current={{ ...task, swarm: { swarmId: "team", member: "worker" } }} />);
   expect(screen.queryByRole("checkbox", { name: "PDCA" })).toBeNull();
 });
+
+it.each(["blank", "planned", "interrupted"])("protects %s PDCA history before the first worker joins", (state) => {
+  const interrupted = state === "interrupted";
+  if (interrupted) onPhone();
+  loadTeam("conductor", interrupted);
+  const team = structuredClone(useSwarms.getState().swarms.get("team")!);
+  const pdca = team.pdca!;
+  team.members = team.members.slice(0, 1);
+  if (interrupted) pdca.exitReason = "maxHours";
+  if (state === "planned") pdca.phase = "do";
+  pdca.rounds = [
+    {
+      round: 1,
+      startedMs: 0,
+      endedMs: interrupted ? 100 : null,
+      elapsedMs: 100,
+      tokens: 0,
+      tokensIncomplete: false,
+      plan: state === "planned" ? "Review" : "",
+      execution: "",
+      verification: "",
+      improvement: "",
+      conclusion: "",
+      feedback: "",
+      decision: null,
+      exitReason: interrupted ? "maxHours" : null,
+      memoryId: null,
+      memoryError: null,
+    },
+  ];
+  useSwarms.setState({ swarms: new Map([[team.id, team]]) });
+  render(<Session />);
+  if (interrupted) {
+    openPhoneSettings();
+    expect(select("Swarm")).toHaveAttribute("aria-disabled", "true");
+  } else if (state === "planned") {
+    expect(screen.getByTestId("swarm-toggle")).toBeDisabled();
+    expect(checkbox()).toBeEnabled();
+  } else {
+    expect(screen.getByTestId("swarm-toggle")).toBeEnabled();
+  }
+});

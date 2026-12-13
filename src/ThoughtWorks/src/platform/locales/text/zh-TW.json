@@ -9856,5 +9856,6 @@
   "Not submitted": "未提交",
   "No round reports yet.": "尚無輪次報告。",
   "Completed": "已完成",
-  "Tokens": "Token"
+  "Tokens": "Token",
+  "Swarm must stay on to keep its PDCA reports. View them in the Swarm panel.": "為保留 PDCA 報告，無法關閉 Swarm。可在 Swarm 面板中查看報告。"
 }

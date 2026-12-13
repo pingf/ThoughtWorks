@@ -14824,5 +14824,6 @@
   "Project memory unconfirmed": "尚未确认写入项目共享记忆",
   "Ask the coordinator to retry": "请协调者重试",
   "Not submitted": "未提交",
-  "No round reports yet.": "暂无轮次报告。"
+  "No round reports yet.": "暂无轮次报告。",
+  "Swarm must stay on to keep its PDCA reports. View them in the Swarm panel.": "为保留 PDCA 报告，无法关闭 Swarm。可在 Swarm 面板中查看报告。"
 }
