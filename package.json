@@ -19,6 +19,7 @@
     "release:dry": "pnpm --dir src/ThoughtWorks release:dry",
     "release:prepare": "pnpm --dir src/ThoughtWorks release:prepare",
     "plugin:pack:dist": "pnpm --dir src/ThoughtWorks plugin:pack:dist",
+    "lint-staged": "pnpm --dir src/ThoughtWorks exec lint-staged",
     "pro-studio:dev": "pnpm --dir src/pro-studio tauri dev",
     "pro-studio:build": "pnpm --dir src/pro-studio tauri build",
     "pro-studio:web": "pnpm --dir src/pro-studio dev"
