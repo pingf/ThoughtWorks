@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import userEvent from "@testing-library/user-event";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AgentSwarm, AgentTask, SwarmMode } from "@/bindings";
@@ -224,6 +225,29 @@ it.each(["blackboard", "conductor"] as const)(
     expect(useSwarms.getState().draftPdca).toEqual({ enabled: true, maxRounds: 1 });
   },
 );
+
+it("enables an older swarm by keyboard and waits for the server snapshot before showing limits", async () => {
+  const user = userEvent.setup();
+  loadTeam("blackboard");
+  const team = useSwarms.getState().swarms.get("team")!;
+  const legacy = { ...team };
+  delete legacy.pdca;
+  useSwarms.setState({ swarms: new Map([[team.id, legacy]]) });
+  render(<Session />);
+  expect(checkbox()).not.toBeChecked();
+  checkbox().focus();
+  await user.keyboard(" ");
+  expect(ipc.change).toHaveBeenCalledWith("lead", true, null, { enabled: true, maxRounds: 3 });
+  expect(checkbox()).not.toBeChecked();
+  act(() => {
+    const updated = { ...team, pdca: { ...team.pdca!, config: { enabled: true, maxRounds: 3 } } };
+    useSwarms.setState({ swarms: new Map([[updated.id, updated]]) });
+  });
+  expect(checkbox()).toBeChecked();
+  expect(select("Maximum rounds")).toHaveTextContent("3");
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog", { name: "PDCA limits" })).toBeNull();
+});
 
 it("keeps completed runs read-only and hides controls for workers", () => {
   loadTeam("blackboard", true);
