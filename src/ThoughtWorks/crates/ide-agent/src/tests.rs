@@ -9801,8 +9801,26 @@ async fn a_swarm_starts_its_plan_and_wakes_whoever_a_post_calls_on() {
     .expect("outstanding work wakes the idle coordinator even with a fully read board");
     wait_for(&mgr, &coordinator.id, AgentStatus::Ready).await;
 
-    // The coordinator's [done] ends the swarm.
-    mgr.swarm_tool(&coordinator.id, "post_message", json!({ "text": "[done] lexer built" })).await.unwrap();
+    // A report is evidence, not acceptance. Rejected closes leave the entire board unchanged.
+    let attempt = tracked[0].seq;
+    let finish = json!({ "text": "[done] lexer built" });
+    let mut accepted = item.clone();
+    accepted["state"] = json!("done");
+    accepted["attempt"] = json!(attempt);
+    accepted["waitingOn"] = Value::Null;
+    let accept = json!({"action":"track", "items":[accepted]});
+    assert!(mgr.swarm_tool(&coordinator.id, "swarm", accept.clone()).await.is_err());
+    let report = json!({"text":"[done] tested lexer", "workId":"lexer", "attempt":attempt});
+    mgr.swarm_tool(&api, "post_message", report).await.unwrap();
+    let before = mgr.swarm(&seat.swarm_id).unwrap();
+    let err = mgr.swarm_tool(&coordinator.id, "post_message", finish.clone()).await.unwrap_err();
+    assert!(err.message.contains("lexer") && err.message.contains("cancelled"), "{err:?}");
+    let after = mgr.swarm(&seat.swarm_id).unwrap();
+    assert_eq!(before.swarm, after.swarm);
+    assert_eq!(before.posts, after.posts);
+    assert_eq!(after.swarm.state, SwarmState::Running);
+    mgr.swarm_tool(&coordinator.id, "swarm", accept).await.unwrap();
+    mgr.swarm_tool(&coordinator.id, "post_message", finish).await.unwrap();
     assert_eq!(mgr.swarm(&seat.swarm_id).unwrap().swarm.state, SwarmState::Done);
     assert!(events.lock().iter().any(|e| matches!(e, AgentEvent::SwarmPost { .. })));
 
