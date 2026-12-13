@@ -1943,7 +1943,8 @@ impl AgentManager {
         &self,
         id: &str,
         adder: &str,
-        members: &[NewMember],
+        members: Vec<NewMember>,
+        mut title: Option<String>,
     ) -> IdeResult<Vec<(String, Option<String>)>> {
         let (coordinator_id, adder_task, adder_window) = {
             let runs = self.swarms.runs.lock();
@@ -1969,8 +1970,9 @@ impl AgentManager {
         let parent = (adder != COORDINATOR).then(|| adder.to_owned());
         let mut failures = Vec::new();
         let mut placed = Vec::new();
-        for m in members {
-            match self.add_member(id, &coordinator, &adder_task, parent.as_deref(), adder_window.as_deref(), m).await {
+        for mut m in members {
+            m.window = m.window.or_else(|| adder_window.clone());
+            match self.add_member(id, &coordinator, &adder_task, parent.as_deref(), &mut title, &m).await {
                 Ok(at) => placed.push((m.name.clone(), at)),
                 Err(e) => failures.push(format!("{}: {}", m.name, e.message)),
             }
@@ -2059,12 +2061,11 @@ impl AgentManager {
         coordinator: &AgentTask,
         adder: &AgentTask,
         parent: Option<&str>,
-        adder_window: Option<&str>,
+        title: &mut Option<String>,
         m: &NewMember,
     ) -> IdeResult<Option<String>> {
         let provider = m.provider.clone().unwrap_or_else(|| adder.provider.clone());
-        let effective_window = m.window.as_deref().or(adder_window);
-        let target_win = self.resolve_member_window(effective_window)?;
+        let target_win = self.resolve_member_window(m.window.as_deref())?;
         let mut want = self.resolve_machine(m.machine.as_deref())?;
         if target_win.is_some() {
             if want.as_deref().is_some_and(|w| w != LOCAL_HANDLE) {
@@ -2081,11 +2082,24 @@ impl AgentManager {
             let run = runs.get_mut(id).ok_or_else(|| IdeError::not_found(format!("no swarm {id}")))?;
             // Checked again: another add may have taken the name or the last place while this one
             // looked for a machine.
+            if run.swarm.state == SwarmState::Stopped {
+                return Err(IdeError::invalid("the user stopped the swarm: nobody can be added"));
+            }
+            if run.swarm.member(author).is_none_or(|a| a.removed || a.task.as_deref() != Some(&adder.id)) {
+                return Err(IdeError::invalid("you are no longer an active member of the swarm"));
+            }
             if Self::name_taken(&run.swarm, &m.name) {
                 return Err(IdeError::invalid(format!("the swarm already has a member named {}", m.name)));
             }
             if run.swarm.workers().count() >= MAX_WORKERS {
                 return Err(Self::roster_full());
+            }
+            // Commit the title and roster only after the first brief is safely on the board.
+            let brief = run.prepare_post(author, &format!("@{} {}", m.name, m.brief.trim()), Vec::new());
+            self.swarms.append_post(id, &BoardEntry { post: &brief, assignment: None })?;
+            run.swarm.state = SwarmState::Running;
+            if let Some(title) = title.take() {
+                run.swarm.title = title;
             }
             let policy_model =
                 run.swarm.policy.as_ref().and_then(|p| p.rule_for(&provider)).and_then(|r| r.model.clone());
@@ -2098,9 +2112,10 @@ impl AgentManager {
                 effort: m.effort.clone(),
                 workspace: m.workspace,
                 owns: m.owns.clone(),
-                brief_seq: None,
-                read_seq: 0,
-                woken_seq: 0,
+                // The first prompt carries the brief, even after a queued restart.
+                brief_seq: Some(brief.seq),
+                read_seq: brief.seq,
+                woken_seq: brief.seq,
                 post_seq: 0,
                 removed: false,
                 parent: parent.map(str::to_owned),
@@ -2111,20 +2126,7 @@ impl AgentManager {
                 window: target_win.as_ref().map(|w| w.window.clone()),
                 project_name: target_win.as_ref().map(|w| w.project_name.clone()),
             });
-            let brief = run.prepare_post(author, &format!("@{} {}", m.name, m.brief.trim()), Vec::new());
-            let seq = match self.record_post(run, brief, None) {
-                Ok(seq) => seq,
-                Err(e) => {
-                    run.swarm.members.pop();
-                    return Err(e);
-                }
-            };
-            if let Some(member) = run.swarm.member_mut(&m.name) {
-                member.brief_seq = Some(seq);
-                // The brief arrives as its first message.
-                member.read_seq = seq;
-                member.woken_seq = seq;
-            }
+            self.publish_post(run, brief);
         }
         let Some(slot) = placed else { return Ok(None) };
         let machine = slots[slot].machine.clone();
@@ -3075,29 +3077,10 @@ impl AgentManager {
                         let mut members = parse_members(&args)?;
                         self.apply_machine_request(&id, &mut members)?;
                         self.validate_members(&id, &me, &members)?;
-                        {
-                            let mut runs = self.swarms.runs.lock();
-                            let run =
-                                runs.get_mut(&id).ok_or_else(|| IdeError::not_found("the swarm no longer exists"))?;
-                            if run.swarm.member(&me).is_some_and(|m| m.removed) {
-                                return Err(IdeError::invalid("you were removed from the swarm"));
-                            }
-                            if run.swarm.state == SwarmState::Stopped {
-                                return Err(IdeError::invalid("the user stopped the swarm: nobody can be added"));
-                            }
-                            if run.swarm.state == SwarmState::Done {
-                                run.swarm.state = SwarmState::Running;
-                            }
-                            if me == COORDINATOR
-                                && let Some(title) =
-                                    str_arg("title").map(|t| t.trim().to_owned()).filter(|t| !t.is_empty())
-                            {
-                                run.swarm.title = title.chars().take(80).collect();
-                                self.swarms.save_state(&run.swarm);
-                                self.emit_swarm(&run.swarm);
-                            }
-                        }
-                        let placed = self.add_members(&id, &me, &members).await?;
+                        let title = str_arg("title")
+                            .filter(|t| me == COORDINATOR && !t.trim().is_empty())
+                            .map(|t| t.trim().chars().take(80).collect());
+                        let placed = self.add_members(&id, &me, members, title).await?;
                         let names = placed
                             .iter()
                             .map(|(name, at)| match at {
@@ -3918,6 +3901,99 @@ mod tests {
 
     fn track(owner: &str, state: &str) -> Value {
         json!({"action":"track","items":[{"id":"a","thread":"t","title":"task","owner":owner,"state":state}]})
+    }
+
+    async fn idle_task(manager: &AgentManager) -> String {
+        manager
+            .create(NewAgentTask {
+                provider: "claude".into(),
+                prompt: AgentPrompt { text: "test".into(), ..Default::default() },
+                idle: true,
+                ..Default::default()
+            })
+            .await
+            .unwrap()
+            .id
+    }
+
+    async fn finished_swarm(root: &Path) -> AgentManager {
+        let mgr = assignment_manager(root);
+        let id = idle_task(&mgr).await;
+        {
+            let mut runs = mgr.swarms.runs.lock();
+            let swarm = &mut runs.get_mut("test").unwrap().swarm;
+            swarm.coordinator = id.clone();
+            swarm.member_mut(COORDINATOR).unwrap().task = Some(id);
+            swarm.state = SwarmState::Done;
+            let previous = swarm.member_mut("api").unwrap();
+            previous.task = None;
+            previous.removed = true;
+            mgr.swarms.save_state(swarm);
+        }
+        mgr
+    }
+
+    async fn add_api(mgr: &AgentManager) -> IdeResult<String> {
+        let id = mgr.swarm("test")?.swarm.coordinator;
+        let seat = AgentTaskSwarm { swarm_id: "test".into(), member: COORDINATOR.into() };
+        mgr.swarm_tool_for_seat(seat, &id, "swarm", json!({
+            "action":"add", "title":"new title", "members":[{"name":"api","brief":"run checks","workspace":"shared"}]
+        })).await
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn failed_brief_does_not_reopen_rename_or_replace_a_removed_member() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mgr = finished_swarm(tmp.path()).await;
+        let dir = mgr.swarms.folder("test");
+        let path = dir.join("board.jsonl");
+        std::fs::write(&path, b"{").unwrap();
+        let disk = std::fs::read(dir.join("state.json")).unwrap();
+        let before = mgr.swarm("test").unwrap();
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let sink = events.clone();
+        mgr.subscribe_as(
+            "",
+            Arc::new(move |event| {
+                if matches!(event, crate::AgentEvent::Swarm { .. } | crate::AgentEvent::SwarmPost { .. }) {
+                    sink.lock().push(event);
+                }
+            }),
+        );
+        let err = add_api(&mgr).await.unwrap_err();
+        assert!(err.message.contains("repair"), "{err:?}");
+        let after = mgr.swarm("test").unwrap();
+        assert_eq!(before.swarm, after.swarm);
+        assert_eq!(before.posts, after.posts);
+        assert_eq!(std::fs::read(dir.join("state.json")).unwrap(), disk);
+        assert_eq!(std::fs::read(path).unwrap(), b"{");
+        assert!(events.lock().is_empty());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn queued_member_recovers_its_brief_and_cursors_immediately_after_add() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mgr = finished_swarm(tmp.path()).await;
+        for i in 0..mgr.swarm_settings().machine(SWARM_LOCAL_MACHINE).parallel {
+            let id = idle_task(&mgr).await;
+            mgr.task(&id).unwrap().state.lock().busy = true;
+            let mut busy = member(&format!("busy-{i}"));
+            busy.task = Some(id);
+            mgr.swarms.runs.lock().get_mut("test").unwrap().swarm.members.push(busy);
+        }
+        let reply = add_api(&mgr).await.unwrap();
+        assert!(reply.contains("waiting for a free place"), "{reply}");
+        let loaded = Swarms::load(mgr.swarms.dir.clone());
+        let runs = loaded.runs.lock();
+        let run = &runs["test"];
+        assert_eq!(run.swarm.state, SwarmState::Running);
+        assert_eq!(run.swarm.title, "new title");
+        assert_eq!(run.swarm.members.iter().filter(|m| m.name == "api").count(), 1);
+        let api = run.swarm.member("api").unwrap();
+        assert!(api.queued && !api.removed && api.task.is_none());
+        assert_eq!((api.brief_seq, api.read_seq, api.woken_seq), (Some(1), 1, 1));
+        assert_eq!(run.posts[0].text, "@api run checks");
+        assert!(wake_trigger(api, &run.posts).is_none());
     }
 
     #[tokio::test(flavor = "multi_thread")]
