@@ -7308,5 +7308,16 @@
   "Size project tabs to their names": "Size project tabs to their names",
   "Project tabs of a window group no longer share the row equally": "Project tabs of a window group no longer share the row equally",
   "Tests ({passed}/{total})": "Tests ({passed}/{total})",
-  "Passed": "Passed"
+  "Passed": "Passed",
+  "PDCA": "PDCA",
+  "PDCA limits": "PDCA limits",
+  "This swarm has finished. PDCA settings are read-only.": "This swarm has finished. PDCA settings are read-only.",
+  "Plan, execute, verify and save each round’s improvements to shared project memory.": "Plan, execute, verify and save each round’s improvements to shared project memory.",
+  "Maximum rounds": "Maximum rounds",
+  "Total tokens": "Total tokens",
+  "Elapsed time (hours)": "Elapsed time (hours)",
+  "No limit": "No limit",
+  "Set another limit before removing the last one.": "Set another limit before removing the last one.",
+  "PDCA stops when any limit is reached. Time includes pauses.": "PDCA stops when any limit is reached. Time includes pauses.",
+  "Missing usage can delay the token limit. Set a round or time limit as a fallback.": "Missing usage can delay the token limit. Set a round or time limit as a fallback."
 }

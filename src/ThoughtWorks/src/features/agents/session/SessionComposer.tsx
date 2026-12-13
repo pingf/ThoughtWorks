@@ -9,6 +9,7 @@ import type {
   AgentQueued,
   AgentTask,
   SendKey,
+  SwarmPdcaConfig,
   SessionSchedule_Serialize as SessionSchedule,
   WorkflowGraph,
 } from "@/bindings";
@@ -18,14 +19,7 @@ import { isMacHost } from "@/platform/keymap";
 import { isErrorKind } from "@/platform/ipc";
 import { useFormFactor } from "@/platform/formFactor";
 import { basename, useProject } from "@/platform/project";
-import {
-  Button,
-  Icon,
-  IconButton,
-  Select,
-  type MenuItem,
-  type SelectOption,
-} from "dishui/host";
+import { Button, Icon, IconButton, Select, type MenuItem, type SelectOption } from "dishui/host";
 import { T, fileIconName, type IconName } from "@/ui";
 import { notifications, usePaneShown } from "@/workbench/contributions";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
@@ -102,6 +96,7 @@ import { Elapsed } from "./WorkingRow";
 import { useNow } from "./shared";
 import { useSwarmMentions } from "../swarmMentions";
 import { SwarmModeSelect, SwarmToggle } from "../SwarmToggle";
+import { SwarmPdcaSettings } from "../SwarmPdcaSettings";
 import { setTaskSwarm, swarmDefaultModeOf, swarmModeOf, useSwarm, type SwarmMode } from "../swarm";
 import { PlanList, WorkingSubagents } from "./toolEntries";
 
@@ -544,10 +539,7 @@ export function SessionComposer({
   onOpenSubagent: (id: string) => void;
 }) {
   const { sendWith, whileRunning } = useAgentSettings();
-  const sessionKnowledge = useMemo(
-    () => knowledge ?? extractSessionKnowledge(entries ?? []),
-    [knowledge, entries],
-  );
+  const sessionKnowledge = useMemo(() => knowledge ?? extractSessionKnowledge(entries ?? []), [knowledge, entries]);
   const project = useProject((s) => s.project);
   const phone = useFormFactor((s) => s.formFactor === "phone");
   const composer = useAgents((s) => s.composers.get(task.id)) ?? emptyDraft();
@@ -558,10 +550,15 @@ export function SessionComposer({
   const canToggleSwarm = !task.remote && task.status !== "archived" && (!task.swarm || coordinates);
   const swarmHasWorkers = !!activeSwarm?.members.some((m) => m.name !== "coordinator");
   const effectiveSwarmMode: SwarmMode = activeSwarm ? swarmModeOf(activeSwarm) : swarmDefaultModeOf(swarmSettings);
+  const [sending, setSending] = useState(false);
   const [updatingSwarm, setUpdatingSwarm] = useState(false);
-  const handleSwarmChange = (enabled: boolean, mode: SwarmMode = effectiveSwarmMode) => {
+  const handleSwarmChange = (
+    enabled: boolean,
+    mode: SwarmMode | null = effectiveSwarmMode,
+    pdca: SwarmPdcaConfig | null = null,
+  ) => {
     setUpdatingSwarm(true);
-    void setTaskSwarm(task.id, enabled, mode)
+    void setTaskSwarm(task.id, enabled, mode, pdca)
       .catch((e: unknown) =>
         notifications().notify({
           level: "error",
@@ -571,6 +568,16 @@ export function SessionComposer({
       )
       .finally(() => setUpdatingSwarm(false));
   };
+  const pdcaSettings = canToggleSwarm && activeSwarm && (
+    <SwarmPdcaSettings
+      key={activeSwarm.id}
+      phone={phone}
+      config={activeSwarm.pdca?.config}
+      finished={activeSwarm.state === "done" || activeSwarm.pdca?.phase === "finished"}
+      disabled={sending || updatingSwarm}
+      onChange={(pdca) => handleSwarmChange(true, null, pdca)}
+    />
+  );
   const mentions = useSwarmMentions(coordinates, task.swarm?.swarmId);
   const { recipient: replyProvider, handoff: changingAgent, choices } = replySettings(task, composer);
   const provider = providers.find((p) => p.id === replyProvider);
@@ -630,7 +637,6 @@ export function SessionComposer({
   useEffect(() => {
     if (canDiscoverRecipient) void refreshModelsForProvider(replyProvider, false, selectedModel);
   }, [canDiscoverRecipient, replyProvider, selectedModel, project?.root]);
-  const [sending, setSending] = useState(false);
   const configChange = useRef<{ loadingModel: boolean } | null>(null);
   const [configuring, setConfiguring] = useState<typeof configChange.current>(null);
   const addContextRef = useRef<HTMLButtonElement>(null);
@@ -967,6 +973,7 @@ export function SessionComposer({
                       onModeChange={(nextMode) => handleSwarmChange(true, nextMode)}
                     />
                   )}
+                  {isPhone && pdcaSettings}
                 </>
               )}
               config={config}
@@ -1006,6 +1013,7 @@ export function SessionComposer({
                 onModeChange={(nextMode) => handleSwarmChange(true, nextMode)}
               />
             )}
+            {!phone && pdcaSettings}
             {coordinates && (
               <DispatchableAgentsPicker
                 policy={task.dispatchPolicy}
@@ -1022,9 +1030,7 @@ export function SessionComposer({
                 }
               />
             )}
-            {onInspectKnowledge && (
-              <AgentKnowledgeChainButton trace={sessionKnowledge} onOpen={onInspectKnowledge} />
-            )}
+            {onInspectKnowledge && <AgentKnowledgeChainButton trace={sessionKnowledge} onOpen={onInspectKnowledge} />}
             {workflowGraphs && workflowGraphs.length > 0 && onOpenWorkflowGraph && (
               <WorkflowGraphButton
                 graphs={workflowGraphs}
@@ -1290,7 +1296,8 @@ function ComposerContextMeter({
   const reported = useAgents((s) => s.limits.get(task.provider));
   const authStatus = useAgents((s) => s.authStatus.get(task.provider));
   const isAntigravity = task.provider === "antigravity";
-  const limits = show?.showUsageLimits !== false ? (reported ?? (isAntigravity ? authStatus?.limits : undefined) ?? []) : [];
+  const limits =
+    show?.showUsageLimits !== false ? (reported ?? (isAntigravity ? authStatus?.limits : undefined) ?? []) : [];
   const cost = show?.showCost === true ? (task.usage?.cost ?? null) : null;
   const turnTokens = show?.showContextUsage !== false && !busy ? (task.stats?.tokens ?? null) : null;
 

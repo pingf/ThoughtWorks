@@ -9818,5 +9818,16 @@
   "Script finished: {ran} statement on {databases} databases.": "指令碼已完成：{databases} 個資料庫上 {ran} 條查詢。",
   "Script finished: {ran} statements on {databases} databases.": "指令碼已完成：{databases} 個資料庫上 {ran} 條查詢。",
   "{failedQueries} statement failed.": "{failedQueries} 條查詢失敗。",
-  "{failedQueries} statements failed.": "{failedQueries} 條查詢失敗。"
+  "{failedQueries} statements failed.": "{failedQueries} 條查詢失敗。",
+  "PDCA": "PDCA",
+  "PDCA limits": "PDCA 結束上限",
+  "This swarm has finished. PDCA settings are read-only.": "蜂群已結束，PDCA 設定唯讀。",
+  "Plan, execute, verify and save each round’s improvements to shared project memory.": "逐輪規劃、執行、驗證，並將改進寫入專案共用記憶。",
+  "Maximum rounds": "最多輪次",
+  "Total tokens": "累計 Token",
+  "Elapsed time (hours)": "總時長（小時）",
+  "No limit": "不限",
+  "Set another limit before removing the last one.": "請先設定另一項上限，再移除目前的上限。",
+  "PDCA stops when any limit is reached. Time includes pauses.": "達到任一上限即結束，暫停時間計入總時長。",
+  "Missing usage can delay the token limit. Set a round or time limit as a fallback.": "若部分用量缺失，可能延遲結束。建議同時設定輪次或時長上限。"
 }

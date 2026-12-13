@@ -31,7 +31,8 @@ import { ThoughtMemoryButton } from "./ThoughtMemoryExplorer";
 import { MemoryPicker } from "./MemoryPicker";
 import { SkillsPicker } from "./SkillsPicker";
 import { SwarmModeSelect, SwarmToggle, useSwarmAvailable } from "./SwarmToggle";
-import { stripSwarmCommand } from "./swarm";
+import { SwarmPdcaSettings } from "./SwarmPdcaSettings";
+import { setDraftSwarmPdca, stripSwarmCommand, useSwarms } from "./swarm";
 
 const SWARM_HINT = "<task>";
 import { useEffortFocus } from "./effortFocus";
@@ -181,11 +182,15 @@ export function HomeEditor({ docked = false, input }: { docked?: boolean; input?
       : (project?.root ?? ""));
   // Keep draft.projectRoot aligned with the opened project's folder (or workspace member) so Send to Agent and startTask use it.
   useEffect(() => {
-    const bound = members.length > 0 ? (root || null) : null;
+    const bound = members.length > 0 ? root || null : null;
     if (draft.projectRoot !== bound) updateDraft({ projectRoot: bound });
   }, [members.length, root, project?.root, draft.projectRoot]);
   // A window without a project yet has no fact to show: the where row stays empty until it does.
-  const projectLabel = root ? (root === project?.root ? (project?.name ?? basename(root)) : basename(root)) : project?.name;
+  const projectLabel = root
+    ? root === project?.root
+      ? (project?.name ?? basename(root))
+      : basename(root)
+    : project?.name;
   const [repoState, setRepoState] = useState<{
     root: string;
     branches: Branch[];
@@ -369,6 +374,13 @@ export function HomeEditor({ docked = false, input }: { docked?: boolean; input?
   const isolationValue = selectedWorktree ? `wt:${selectedWorktree.cwd}` : isolation;
   const swarmPrompt = remote || compareActive ? null : stripSwarmCommand(composer.text);
   const swarmOn = !remote && !compareActive && (!!draft.swarm || swarmPrompt !== null);
+  const draftPdca = useSwarms((s) => s.draftPdca);
+  useEffect(() => {
+    if (!swarmOn && draftPdca) setDraftSwarmPdca(null);
+  }, [swarmOn, draftPdca]);
+  const pdcaSettings = swarmOn && (
+    <SwarmPdcaSettings phone={phone} config={draftPdca} disabled={starting} onChange={setDraftSwarmPdca} />
+  );
   const mentions = useSwarmMentions(swarmOn);
   const swarmAvailable = useSwarmAvailable();
   const setSwarm = (on: boolean) => {
@@ -563,6 +575,7 @@ export function HomeEditor({ docked = false, input }: { docked?: boolean; input?
                         onChange={(id) => updateDraft({ provider: id, config: {} })}
                       />
                       {!remote && isPhone && <SwarmToggle phone on={swarmOn} onChange={setSwarm} />}
+                      {isPhone && pdcaSettings}
                     </>
                   )}
                   config={config}
@@ -635,6 +648,7 @@ export function HomeEditor({ docked = false, input }: { docked?: boolean; input?
               {provider && <AgentToolAccessButton providerId={provider.id} />}
               {provider && <ThoughtMemoryButton />}
               {swarmOn && !phone && <SwarmModeSelect />}
+              {!phone && pdcaSettings}
               {swarmOn && (
                 <DispatchableAgentsPicker
                   policy={draft.dispatchPolicy}

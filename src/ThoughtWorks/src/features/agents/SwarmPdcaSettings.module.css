@@ -1,0 +1,66 @@
+.control {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-inline-start: var(--space-1);
+  font-size: var(--fs-small);
+  color: var(--fg-secondary);
+}
+
+.control > span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+
+.popup,
+.phone,
+.limits {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  font-size: var(--fs-ui);
+  overflow-wrap: anywhere;
+}
+
+.popup {
+  width: min(320px, calc(100vw - 24px));
+  max-height: calc(100vh - 32px);
+  padding: var(--space-3);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.hint,
+.error {
+  font-size: var(--fs-small);
+  line-height: 1.45;
+  color: var(--fg-muted);
+}
+
+.error {
+  color: var(--danger);
+}
+
+.limits {
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-2);
+}
+
+.field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40%;
+  gap: var(--space-2);
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.phone {
+  border-top: 1px solid var(--border);
+  padding-block: var(--space-1) var(--space-2);
+}
+
+.phone label,
+.phone [role="combobox"] {
+  min-height: 44px;
+}
