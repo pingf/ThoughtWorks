@@ -208,7 +208,13 @@ mod tests {
             ]
         }))
         .unwrap();
-        Run { swarm, posts: vec![post(1, COORDINATOR, "@api check")], seen: Default::default(), idle_ticks: 0 }
+        Run {
+            swarm,
+            posts: vec![post(1, COORDINATOR, "@api check")],
+            assignments: Default::default(),
+            seen: Default::default(),
+            idle_ticks: 0,
+        }
     }
 
     fn post(seq: u32, author: &str, text: &str) -> SwarmPost {
@@ -433,10 +439,7 @@ mod tests {
         assert!(run.seen["api"].broadcast);
     }
 
-    #[tokio::test]
-    async fn idle_tick_retries_rejected_prompt_and_persists_queue_acceptance() {
-        let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path();
+    async fn idle_manager(root: &std::path::Path) -> (AgentManager, Arc<crate::Task>) {
         let paths = crate::AgentPaths {
             project_root: root.to_owned(),
             store_dir: root.join("store"),
@@ -465,6 +468,63 @@ mod tests {
         run.swarm.member_mut(COORDINATOR).unwrap().task = Some(task.id);
         run.posts[0] = post(1, "api", "progress");
         manager.swarms.runs.lock().insert("test".into(), run);
+        (manager, handle)
+    }
+
+    #[tokio::test]
+    async fn paginated_idle_retry_keeps_budget_until_the_last_unread_post() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (manager, handle) = idle_manager(tmp.path()).await;
+        let last = READ_LIMIT as u32 + 2;
+        {
+            let mut runs = manager.swarms.runs.lock();
+            let run = runs.get_mut("test").unwrap();
+            run.swarm.head = last;
+            run.posts = (1..=last).map(|seq| post(seq, "api", "progress")).collect();
+        }
+        let read = |seq| {
+            manager.swarm_tool_for_seat(
+                crate::swarm::AgentTaskSwarm { swarm_id: "test".into(), member: COORDINATOR.into() },
+                &handle.id,
+                "read_board",
+                serde_json::json!({"seq":seq}),
+            )
+        };
+        for failures in 1..=2 {
+            manager.swarm_tick().await;
+            manager.swarm_tick().await;
+            {
+                let mut runs = manager.swarms.runs.lock();
+                let run = runs.get_mut("test").unwrap();
+                let retry = run.seen.get_mut(COORDINATOR).unwrap().delivery.retry.as_mut().unwrap();
+                assert_eq!((retry.through, retry.failures), (last, failures));
+                retry.at = Instant::now();
+            }
+            if failures == 1 {
+                read(last - 1).await.unwrap();
+            }
+        }
+        assert_eq!(cursors(&manager.swarms.runs.lock()["test"], COORDINATOR), (last - 1, 0));
+        read(last).await.unwrap();
+        {
+            let mut runs = manager.swarms.runs.lock();
+            let run = runs.get_mut("test").unwrap();
+            run.swarm.head += 1;
+            run.posts.push(post(last + 1, "api", "new batch"));
+        }
+        manager.swarm_tick().await;
+        manager.swarm_tick().await;
+        let runs = manager.swarms.runs.lock();
+        let run = &runs["test"];
+        assert_eq!(cursors(run, COORDINATOR), (last, 0));
+        let retry = run.seen[COORDINATOR].delivery.retry.as_ref().unwrap();
+        assert_eq!((retry.through, retry.failures), (last + 1, 1));
+    }
+
+    #[tokio::test]
+    async fn idle_tick_retries_rejected_prompt_and_persists_queue_acceptance() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (manager, handle) = idle_manager(tmp.path()).await;
         manager.swarm_tick().await;
         manager.swarm_tick().await;
         {

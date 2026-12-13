@@ -17,6 +17,7 @@
 //! the others wait for a free place.
 
 mod assignments;
+mod delivery;
 
 use crate::{AgentConfigChoice, AgentManager, AgentPrompt, AgentStatus, AgentTask, Isolation, NewAgentTask};
 use assignments::{Assignments, BoardEntry, Change, ReportCheck};
@@ -747,6 +748,7 @@ pub(crate) struct Run {
 
 #[derive(Clone, Default)]
 struct Seen {
+    delivery: delivery::Delivery,
     busy: bool,
     /// Board head when its current or last turn started.
     head_at_start: u32,
@@ -966,11 +968,7 @@ struct TaskView {
 }
 
 enum Action {
-    Wake {
-        task: String,
-        window: Option<String>,
-        text: String,
-    },
+    Wake(delivery::Wake),
     Post {
         author: String,
         text: String,
@@ -1193,19 +1191,13 @@ impl AgentManager {
             self.start_queued(&id).await;
             let actions = self.swarm_step(&id);
             // Whoever is woken reads the work of members elsewhere here.
-            if actions.iter().any(|a| matches!(a, Action::Wake { .. } | Action::Pull)) {
+            if actions.iter().any(|a| matches!(a, Action::Wake(_) | Action::Pull)) {
                 self.pull_members(&id).await;
             }
             for action in actions {
                 match action {
                     Action::Pull => {}
-                    Action::Wake { task, window, text } => {
-                        self.push_to_member(&id, &task, window.as_deref()).await;
-                        let prompt = AgentPrompt { text, ..Default::default() };
-                        if let Err(e) = self.member_prompt(&task, window.as_deref(), prompt).await {
-                            tracing::warn!("waking swarm member {task}: {e}");
-                        }
-                    }
+                    Action::Wake(wake) => wake.deliver(self, &id).await,
                     Action::Post { author, text } => {
                         let mut runs = self.swarms.runs.lock();
                         if let Some(run) = runs.get_mut(&id) {
@@ -1355,11 +1347,13 @@ impl AgentManager {
         let Some(run) = runs.get_mut(id) else { return Vec::new() };
         views.retain(|name, _| run.swarm.member(name).is_some_and(|m| !m.removed));
         let mut actions = Vec::new();
-        let mut changed = false;
 
         // Turns that ended since the last pass.
         for (name, view) in &views {
             let seen = run.seen.entry(name.clone()).or_default();
+            if seen.delivery.in_flight() {
+                continue;
+            }
             if seen.busy && !view.busy {
                 seen.busy = false;
                 let member = run.swarm.member(name).cloned();
@@ -1404,13 +1398,13 @@ impl AgentManager {
             // Post the reports first; the next pass wakes whoever they call on.
             return actions;
         }
-        if run.swarm.state == SwarmState::Stopped {
+        if run.swarm.state != SwarmState::Running {
             return actions;
         }
 
         // Members a post calls on.
         let head = run.swarm.head;
-        let mut waiting_for_room = false;
+        let mut waiting_to_wake = false;
         let names: Vec<String> = run.swarm.members.iter().filter(|m| !m.removed).map(|m| m.name.clone()).collect();
         for name in &names {
             let Some(view) = views.get(name) else { continue };
@@ -1418,45 +1412,38 @@ impl AgentManager {
                 continue;
             }
             let member = run.swarm.member(name).cloned().expect("listed member");
-            let Some(trigger) = wake_trigger(&member, &run.posts) else { continue };
+            if wake_trigger(&member, &run.posts).is_none() {
+                continue;
+            }
+            // A pending retry keeps the swarm active without occupying a machine slot.
+            if run.seen.get(name).is_some_and(|s| s.delivery.backing_off(&member)) {
+                waiting_to_wake = true;
+                continue;
+            }
             // Its machine is full: it is woken when a place there frees up.
             let busy = busy_at.entry(member.machine.clone()).or_insert(0);
             if name != COORDINATOR && *busy >= parallel(&member.machine) {
-                waiting_for_room = true;
+                waiting_to_wake = true;
                 continue;
             }
-            if name != COORDINATOR {
-                *busy += 1;
-            }
-            let broadcast = trigger.mentions.iter().all(|m| m == "all");
             let unread: Vec<&SwarmPost> = run
                 .posts
                 .iter()
                 .filter(|p| p.seq > member.read_seq && p.author != *name && addressed_to(p, name))
                 .collect();
-            let more = unread.len() > READ_LIMIT;
-            let shown: Vec<&SwarmPost> = unread.into_iter().take(READ_LIMIT).collect();
-            let last = shown.last().map_or(head, |p| p.seq);
-            actions.push(Action::Wake {
-                task: member.task.clone().unwrap_or_default(),
-                window: member.window.clone(),
-                text: wake_text(&shown, more),
-            });
-            if let Some(m) = run.swarm.member_mut(name) {
-                m.woken_seq = head;
-                if !more {
-                    m.read_seq = m.read_seq.max(last);
-                }
-            }
             let seen = run.seen.entry(name.clone()).or_default();
-            *seen = Seen { busy: true, head_at_start: head, broadcast, reported_error_ms: seen.reported_error_ms };
-            changed = true;
+            if let Some(wake) = seen.delivery.reserve(&member, run.swarm.mode, head, &unread, delivery::Kind::Mention) {
+                if name != COORDINATOR {
+                    *busy += 1;
+                }
+                actions.push(Action::Wake(wake));
+            }
         }
 
         // Nobody is working and nobody will post: the coordinator decides what comes next.
-        let anyone_busy = run.seen.values().any(|s| s.busy)
+        let anyone_busy = run.seen.values().any(|s| s.busy || s.delivery.in_flight())
             || views.values().any(|v| v.busy)
-            || waiting_for_room
+            || waiting_to_wake
             || run.swarm.workers().any(|m| m.task.is_none());
         if anyone_busy || !actions.is_empty() {
             run.idle_ticks = 0;
@@ -1466,34 +1453,24 @@ impl AgentManager {
             if let Some(c) = coordinator
                 && run.idle_ticks == 2
                 && views.get(COORDINATOR).is_some_and(|v| v.status == AgentStatus::Ready)
-                && let Some(task) = c.task.clone()
+                && wake_trigger(&c, &run.posts).is_none()
             {
-                let mut unread = run.posts.iter().filter(|p| p.seq > c.read_seq && p.author != COORDINATOR);
-                let shown: Vec<_> = unread.by_ref().take(READ_LIMIT).collect();
-                if c.woken_seq < head
-                    && let Some(last) = shown.last()
-                {
-                    let more = unread.next().is_some();
-                    actions.push(Action::Wake { task, window: c.window.clone(), text: idle_text(&shown, more) });
-                    if let Some(m) = run.swarm.member_mut(COORDINATOR) {
-                        m.woken_seq = head;
-                        if !more {
-                            m.read_seq = last.seq;
-                        }
-                    }
+                let mut posts = run.posts.iter().filter(|p| p.seq > c.read_seq && p.author != COORDINATOR);
+                let mut unread: Vec<_> = posts.by_ref().take(READ_LIMIT).collect();
+                // Keep the real retry target even when only the first page fits in the prompt.
+                if let Some(last) = posts.next_back() {
+                    unread.push(last);
+                }
+                if unread.last().is_some_and(|p| p.seq > c.woken_seq) {
                     let seen = run.seen.entry(COORDINATOR.into()).or_default();
-                    seen.busy = true;
-                    seen.head_at_start = head;
+                    if let Some(wake) = seen.delivery.reserve(&c, run.swarm.mode, head, &unread, delivery::Kind::Idle) {
+                        actions.push(Action::Wake(wake));
+                    }
                     run.idle_ticks = 0;
-                    changed = true;
                 } else if let Some(notice) = stall_notice(&run.posts) {
                     self.post_locked(run, SYSTEM_AUTHOR, &notice);
                 }
             }
-        }
-        if changed {
-            self.swarms.save_state(&run.swarm);
-            self.emit_swarm(&run.swarm);
         }
         actions
     }
@@ -1782,8 +1759,11 @@ impl AgentManager {
             let run = runs.get_mut(id).ok_or_else(|| IdeError::not_found(format!("no swarm {id}")))?;
             run.swarm.state = SwarmState::Stopped;
             // Stopped by the user, not silent: their bosses aren't told the turns ended without a post.
-            for seen in run.seen.values_mut().filter(|s| s.busy) {
-                seen.broadcast = true;
+            for seen in run.seen.values_mut() {
+                seen.delivery = delivery::Delivery::default();
+                if seen.busy {
+                    seen.broadcast = true;
+                }
             }
             self.swarms.save_state(&run.swarm);
             self.emit_swarm(&run.swarm);
