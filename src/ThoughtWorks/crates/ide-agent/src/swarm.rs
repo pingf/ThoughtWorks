@@ -18,6 +18,9 @@
 
 mod assignments;
 mod delivery;
+mod routing;
+
+use routing::{Handoffs, validate_conductor_mentions};
 
 use crate::{AgentConfigChoice, AgentManager, AgentPrompt, AgentStatus, AgentTask, Isolation, NewAgentTask};
 use assignments::{Assignments, BoardEntry, Change, ReportCheck};
@@ -417,39 +420,6 @@ pub fn parse_post_kind(text: &str) -> Option<SwarmPostKind> {
     parse_post_header(text).0
 }
 
-fn validate_conductor_mentions(swarm: &AgentSwarm, author: &str, targets: &[String]) -> IdeResult<()> {
-    if swarm.mode != SwarmMode::Conductor || author == COORDINATOR {
-        return Ok(());
-    }
-    let boss = swarm.member(author).map_or(COORDINATOR, SwarmMember::boss);
-    let helpers: Vec<&str> = swarm
-        .members
-        .iter()
-        .filter(|m| !m.removed && m.parent.as_deref() == Some(author))
-        .map(|m| m.name.as_str())
-        .collect();
-    for target in targets {
-        let allowed = target != "all"
-            && (target == boss
-                || target == COORDINATOR
-                || helpers.contains(&target.as_str())
-                || (helpers.iter().any(|h| in_group(h, target))
-                    && !swarm.members.iter().any(|m| {
-                        !m.removed
-                            && m.name != boss
-                            && m.name != COORDINATOR
-                            && m.parent.as_deref() != Some(author)
-                            && in_group(&m.name, target)
-                    })));
-        if !allowed {
-            return Err(IdeError::invalid(format!(
-                "conductor 模式：只能 @{boss}（或 @coordinator / 自己的 helper），不能 @{target}"
-            )));
-        }
-    }
-    Ok(())
-}
-
 fn should_validate_contract(contract: &crate::workflow::AgentReturnContract) -> bool {
     contract.format != crate::workflow::ReturnFormat::Freeform
         || !contract.required_fields.is_empty()
@@ -740,6 +710,7 @@ pub(crate) struct Run {
     pub(crate) swarm: AgentSwarm,
     pub(crate) posts: Vec<SwarmPost>,
     assignments: Assignments,
+    handoffs: Handoffs,
     /// Per member: what the scheduler saw last.
     seen: HashMap<String, Seen>,
     /// Ticks in a row with nobody busy.
@@ -812,6 +783,11 @@ impl Swarms {
                 {
                     swarm.state = next;
                 }
+                if post.seq > saved_head
+                    && let Some(Change::Handoff { mode, .. }) = &entry.assignment
+                {
+                    swarm.mode = *mode;
+                }
                 swarm.head = swarm.head.max(post.seq);
             }
             if swarm.version < SWARM_SCHEMA_VERSION && !damaged_boards.contains(&swarm.id) {
@@ -854,14 +830,19 @@ impl Swarms {
                 }
             }
             let mut assignments = Assignments::new();
+            let mut handoffs = Handoffs::new();
             let posts = entries
                 .into_iter()
                 .map(|entry| {
+                    routing::remember(&mut handoffs, entry.assignment.as_ref());
                     assignments::apply(&mut assignments, &entry.post, entry.assignment.as_ref());
                     entry.post
                 })
                 .collect();
-            runs.insert(swarm.id.clone(), Run { swarm, posts, assignments, seen: HashMap::new(), idle_ticks: 0 });
+            runs.insert(
+                swarm.id.clone(),
+                Run { swarm, posts, assignments, handoffs, seen: HashMap::new(), idle_ticks: 0 },
+            );
         }
         Self {
             dir,
@@ -876,13 +857,16 @@ impl Swarms {
         self.dir.join(id)
     }
 
-    fn save_state(&self, swarm: &AgentSwarm) {
+    fn write_state(&self, swarm: &AgentSwarm) -> IdeResult<()> {
         let dir = self.folder(&swarm.id);
-        let result = std::fs::create_dir_all(&dir)
-            .map_err(IdeError::from)
-            .and_then(|()| serde_json::to_vec_pretty(swarm).map_err(|e| IdeError::internal(e.to_string())))
-            .and_then(|bytes| ide_vfs::write_atomic(&dir.join("state.json"), &bytes));
-        if let Err(e) = result {
+        std::fs::create_dir_all(&dir)?;
+        let bytes = serde_json::to_vec_pretty(swarm).map_err(|e| IdeError::internal(e.to_string()))?;
+        ide_vfs::write_atomic(&dir.join("state.json"), &bytes)?;
+        Ok(())
+    }
+
+    fn save_state(&self, swarm: &AgentSwarm) {
+        if let Err(e) = self.write_state(swarm) {
             tracing::warn!("saving swarm {}: {e}", swarm.id);
         }
     }
@@ -1167,11 +1151,11 @@ impl AgentManager {
         let seq = post.seq;
         run.swarm.head = seq;
         run.idle_ticks = 0;
+        let until = run.swarm.member(&post.author).and_then(|m| run.pending(m)).map_or(seq, |p| p.seq);
         if let Some(member) = run.swarm.member_mut(&post.author) {
             member.post_seq = seq;
             // A reply to earlier work must not consume a mention that arrived mid-turn.
             if post.work_items.is_empty() {
-                let until = wake_trigger(member, &run.posts).map_or(seq, |p| p.seq);
                 member.read_seq = member.read_seq.max(until - 1);
             }
         }
@@ -1412,7 +1396,7 @@ impl AgentManager {
                 continue;
             }
             let member = run.swarm.member(name).cloned().expect("listed member");
-            if wake_trigger(&member, &run.posts).is_none() {
+            if run.pending(&member).is_none() {
                 continue;
             }
             // A pending retry keeps the swarm active without occupying a machine slot.
@@ -1426,11 +1410,8 @@ impl AgentManager {
                 waiting_to_wake = true;
                 continue;
             }
-            let unread: Vec<&SwarmPost> = run
-                .posts
-                .iter()
-                .filter(|p| p.seq > member.read_seq && p.author != *name && addressed_to(p, name))
-                .collect();
+            let unread: Vec<&SwarmPost> =
+                run.posts.iter().filter(|p| p.seq > member.read_seq && run.routed(p, &member)).collect();
             let seen = run.seen.entry(name.clone()).or_default();
             if let Some(wake) = seen.delivery.reserve(&member, run.swarm.mode, head, &unread, delivery::Kind::Mention) {
                 if name != COORDINATOR {
@@ -1453,7 +1434,7 @@ impl AgentManager {
             if let Some(c) = coordinator
                 && run.idle_ticks == 2
                 && views.get(COORDINATOR).is_some_and(|v| v.status == AgentStatus::Ready)
-                && wake_trigger(&c, &run.posts).is_none()
+                && run.pending(&c).is_none()
             {
                 let mut posts = run.posts.iter().filter(|p| p.seq > c.read_seq && p.author != COORDINATOR);
                 let mut unread: Vec<_> = posts.by_ref().take(READ_LIMIT).collect();
@@ -1522,7 +1503,14 @@ impl AgentManager {
         };
         self.swarms.runs.lock().insert(
             id.clone(),
-            Run { swarm, posts: Vec::new(), assignments: Assignments::new(), seen: HashMap::new(), idle_ticks: 0 },
+            Run {
+                swarm,
+                posts: Vec::new(),
+                assignments: Assignments::new(),
+                handoffs: Handoffs::new(),
+                seen: HashMap::new(),
+                idle_ticks: 0,
+            },
         );
         let seat = Seat {
             workspace: SwarmWorkspace::Shared,
@@ -1602,9 +1590,7 @@ impl AgentManager {
                             .ok_or_else(|| IdeError::not_found(format!("no swarm {}", seat.swarm_id)))?;
                         let changed = run.swarm.mode != next_mode;
                         if changed {
-                            run.swarm.mode = next_mode;
-                            self.swarms.save_state(&run.swarm);
-                            self.emit_swarm(&run.swarm);
+                            self.change_swarm_mode(run, next_mode)?;
                         }
                         changed
                     };
@@ -1679,6 +1665,7 @@ impl AgentManager {
                         swarm,
                         posts: Vec::new(),
                         assignments: Assignments::new(),
+                        handoffs: Handoffs::new(),
                         seen: HashMap::new(),
                         idle_ticks: 0,
                     },
@@ -3914,6 +3901,85 @@ mod tests {
             .await
             .unwrap()
             .id
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn conductor_handoff_is_per_recipient_and_survives_restart_and_round_trip() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mgr = assignment_manager(tmp.path());
+        let id = idle_task(&mgr).await;
+        mgr.task(&id).unwrap().state.lock().task.swarm =
+            Some(Box::new(AgentTaskSwarm { swarm_id: "test".into(), member: COORDINATOR.into() }));
+        {
+            let mut runs = mgr.swarms.runs.lock();
+            let run = runs.get_mut("test").unwrap();
+            run.swarm.coordinator = id.clone();
+            run.swarm.member_mut(COORDINATOR).unwrap().task = Some(id.clone());
+            let mut helper = member("qa");
+            helper.parent = Some("api".into());
+            run.swarm.members.extend([helper, member("qa-1"), member("coordinator-1")]);
+        }
+        let api = |text| board_call(&mgr, "api", json!({"text":text}));
+        api("@web already read").await.unwrap();
+        let web = AgentTaskSwarm { swarm_id: "test".into(), member: "web".into() };
+        mgr.swarm_tool_for_seat(web.clone(), "task-web", "read_board", json!({"seq":1})).await.unwrap();
+        api("@qa mixed group").await.unwrap();
+        api("@all old broadcast").await.unwrap();
+        board_call(&mgr, "qa", json!({"text":"@api upward"})).await.unwrap();
+        let switch = |mode| mgr.set_task_swarm(&id, true, Some(mode)).unwrap();
+        let before = mgr.swarm("test").unwrap().swarm;
+        switch(SwarmMode::Conductor);
+        assert!(api("@qa blocked group").await.is_err());
+        assert!(api("@all new broadcast").await.is_err());
+        {
+            let runs = mgr.swarms.runs.lock();
+            let run = &runs["test"];
+            let notice = run.posts.last().unwrap();
+            assert_eq!(notice.mentions, [COORDINATOR]);
+            assert!(notice.text.contains("qa-1: #2, #3") && notice.text.contains("web: #3"), "{}", notice.text);
+            assert!(!notice.text.contains("#1") && !notice.text.contains("mixed group"));
+            assert!(run.routed(notice, run.swarm.member(COORDINATOR).unwrap()));
+            assert!(!run.routed(notice, run.swarm.member("coordinator-1").unwrap()));
+            let qa = run.swarm.member("qa").unwrap();
+            assert!(run.routed(&run.posts[1], qa) && run.routed(&run.posts[2], qa));
+            assert_eq!(run.pending(run.swarm.member("api").unwrap()).unwrap().seq, 4);
+            assert!(run.pending(run.swarm.member("web").unwrap()).is_none());
+            assert_eq!(run.swarm.member("web").unwrap().read_seq, 1);
+            assert_eq!(run.swarm.head, 5);
+        }
+        // Restore the old state file to exercise replay after interruption between the writes.
+        mgr.swarms.save_state(&before);
+        let restored = Swarms::load(mgr.swarms.dir.clone());
+        let run = restored.runs.lock().remove("test").unwrap();
+        assert_eq!(run.swarm.mode, SwarmMode::Conductor);
+        mgr.swarms.runs.lock().insert("test".into(), run);
+        switch(SwarmMode::Blackboard);
+        {
+            let runs = mgr.swarms.runs.lock();
+            let run = &runs["test"];
+            assert!(run.pending(run.swarm.member("qa-1").unwrap()).is_none());
+            assert!(run.pending(run.swarm.member("web").unwrap()).is_none());
+        }
+        switch(SwarmMode::Conductor);
+        assert_eq!(mgr.swarm("test").unwrap().swarm.head, 5);
+        let text = mgr.swarm_tool_for_seat(web, "task-web", "read_board", json!({"seq":3})).await.unwrap();
+        assert!(text.contains("@all old broadcast"));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn failed_handoff_leaves_the_original_mention_pending() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mgr = assignment_manager(tmp.path());
+        board_call(&mgr, "api", json!({"text":"@web next task"})).await.unwrap();
+        let path = mgr.swarms.folder("test").join("board.jsonl");
+        std::fs::OpenOptions::new().append(true).open(&path).unwrap().write_all(b"{").unwrap();
+        let mut runs = mgr.swarms.runs.lock();
+        let run = runs.get_mut("test").unwrap();
+        let before = run.swarm.clone();
+        assert!(mgr.change_swarm_mode(run, SwarmMode::Conductor).is_err());
+        assert_eq!(run.swarm, before);
+        assert!(run.handoffs.is_empty());
+        assert_eq!(run.pending(run.swarm.member("web").unwrap()).unwrap().seq, 1);
     }
 
     async fn finished_swarm(root: &Path) -> AgentManager {

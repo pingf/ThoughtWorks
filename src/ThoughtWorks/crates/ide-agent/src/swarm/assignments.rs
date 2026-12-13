@@ -12,6 +12,7 @@ pub(super) struct BoardEntry<P> {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) enum Change {
+    Handoff { mode: SwarmMode, recipients: routing::Handoffs },
     Track { reassigned: Vec<String>, cancelled: Vec<String> },
     Report { id: String, attempt: u32 },
 }

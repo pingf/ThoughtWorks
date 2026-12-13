@@ -50,6 +50,16 @@ enum Outcome {
 }
 
 impl Delivery {
+    // Invalidate even across a rapid mode round trip. A prompt already accepted by
+    // the task cannot be withdrawn. A handoff may expedite the next retry but
+    // cannot replenish the budget or rearm an exhausted coordinator.
+    pub(super) fn mode_changed(&mut self, handoff: bool) {
+        self.pending = Weak::new();
+        if handoff && let Some(retry) = &mut self.retry {
+            retry.at = Instant::now();
+        }
+    }
+
     pub(super) fn in_flight(&self) -> bool {
         self.pending.strong_count() > 0
     }
@@ -212,6 +222,7 @@ mod tests {
             swarm,
             posts: vec![post(1, COORDINATOR, "@api check")],
             assignments: Default::default(),
+            handoffs: Default::default(),
             seen: Default::default(),
             idle_ticks: 0,
         }
@@ -469,6 +480,96 @@ mod tests {
         run.posts[0] = post(1, "api", "progress");
         manager.swarms.runs.lock().insert("test".into(), run);
         (manager, handle)
+    }
+
+    #[tokio::test]
+    async fn mode_round_trip_invalidates_reserved_wakes_and_excludes_redirected_text() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (manager, _) = idle_manager(tmp.path()).await;
+        let worker = manager
+            .create(crate::NewAgentTask {
+                provider: "claude".into(),
+                prompt: AgentPrompt { text: "api".into(), ..Default::default() },
+                idle: true,
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        {
+            let mut runs = manager.swarms.runs.lock();
+            let run = runs.get_mut("test").unwrap();
+            let mut peer = run.swarm.member("api").unwrap().clone();
+            peer.name = "web".into();
+            run.swarm.members.push(peer);
+            run.swarm.member_mut("api").unwrap().task = Some(worker.id);
+            run.posts = vec![
+                post(1, COORDINATOR, "@api allowed"),
+                post(2, "web", "@api peer mention"),
+                post(3, "web", "@all old broadcast"),
+                post(4, SYSTEM_AUTHOR, "@api system notice"),
+            ];
+            run.swarm.head = 4;
+        }
+        let wake_api = || {
+            manager
+                .swarm_step("test")
+                .into_iter()
+                .find_map(|action| match action {
+                    Action::Wake(wake) if wake.name == "api" => Some(wake),
+                    _ => None,
+                })
+                .unwrap()
+        };
+        let old = wake_api();
+        assert!(old.text.contains("peer mention"));
+        for mode in [SwarmMode::Conductor, SwarmMode::Blackboard] {
+            {
+                let mut runs = manager.swarms.runs.lock();
+                let run = runs.get_mut("test").unwrap();
+                manager.change_swarm_mode(run, mode).unwrap();
+                assert!(!old.ready(run));
+                assert!(matches!(old.finish(run, true), Outcome::Ignore));
+                assert_eq!(cursors(run, "api"), (0, 0));
+            }
+            let current = wake_api();
+            assert!(current.text.contains("allowed") && current.text.contains("system notice"));
+            assert!(!current.text.contains("peer mention") && !current.text.contains("old broadcast"));
+        }
+    }
+
+    #[tokio::test]
+    async fn handoff_expedites_idle_retry_without_replenishing_the_budget() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (manager, _) = idle_manager(tmp.path()).await;
+        manager.swarm_tick().await;
+        manager.swarm_tick().await;
+        for seq in [2, 4, 7] {
+            {
+                let mut runs = manager.swarms.runs.lock();
+                let run = runs.get_mut("test").unwrap();
+                if seq == 2 {
+                    let mut peer = run.swarm.member("api").unwrap().clone();
+                    peer.name = "web".into();
+                    run.swarm.members.push(peer);
+                    assert_eq!(run.seen[COORDINATOR].delivery.retry.as_ref().unwrap().failures, 1);
+                } else {
+                    manager.change_swarm_mode(run, SwarmMode::Blackboard).unwrap();
+                }
+                run.posts.push(post(seq, "web", "@api peer"));
+                run.swarm.head = seq;
+                manager.change_swarm_mode(run, SwarmMode::Conductor).unwrap();
+            }
+            manager.swarm_tick().await;
+            let runs = manager.swarms.runs.lock();
+            let run = &runs["test"];
+            let delivery = &run.seen[COORDINATOR].delivery;
+            if seq == 2 {
+                assert_eq!(delivery.retry.as_ref().unwrap().failures, 2);
+            } else {
+                assert_eq!(delivery.exhausted_through, Some(5));
+                assert_eq!(run.posts.iter().filter(|p| p.text.contains("Could not wake")).count(), 1);
+            }
+        }
     }
 
     #[tokio::test]
