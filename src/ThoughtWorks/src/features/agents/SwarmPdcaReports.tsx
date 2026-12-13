@@ -78,8 +78,13 @@ export function SwarmPdcaReports({ pdca, state }: Pick<AgentSwarm, "pdca" | "sta
       </div>
       {pdca.tokensIncomplete && (
         <div className={styles.warning}>
-          {tx("Incomplete token count")} ·{" "}
-          {tx("Missing usage can delay the token limit. Set a round or time limit as a fallback.")}
+          {tx("Incomplete token count")}
+          {config.enabled &&
+            phase !== "finished" &&
+            config.maxTokens != null &&
+            config.maxHours == null &&
+            config.maxRounds == null &&
+            ` · ${tx("Missing usage can delay the token limit. Set a round or time limit as a fallback.")}`}
         </div>
       )}
       {!rounds.length && <p>{tx("No round reports yet.")}</p>}

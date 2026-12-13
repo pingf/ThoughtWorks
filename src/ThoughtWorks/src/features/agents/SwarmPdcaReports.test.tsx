@@ -154,10 +154,21 @@ describe("Swarm PDCA round reports", () => {
       />,
     );
     expect(screen.getByRole("status").textContent).toBe("Token limit reached");
-    expect(screen.getByText(/Missing usage/)).toBeTruthy();
+    expect(screen.getByText("Incomplete token count")).toBeTruthy();
+    expect(screen.queryByText(/Missing usage/)).toBeNull();
     fireEvent.click(screen.getByText(`Interrupted during ${phase}`));
     expect(screen.queryByText("Conclusion")).toBeNull();
     expect(screen.queryByText(/project memory/i)).toBeNull();
+  });
+
+  it("warns when a running swarm relies on incomplete token usage alone", () => {
+    render(
+      <SwarmPdcaReports
+        state="running"
+        pdca={{ ...active, config: { enabled: true, maxTokens: 10_000_000 }, tokensIncomplete: true }}
+      />,
+    );
+    expect(screen.getByText(/Missing usage/)).toBeTruthy();
   });
 
   it("retains long plain text and elapsed time when a time-only limit interrupts Do", () => {

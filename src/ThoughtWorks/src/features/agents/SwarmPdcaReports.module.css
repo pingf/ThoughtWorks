@@ -30,7 +30,7 @@
 .warning {
   padding: var(--space-0-5) var(--space-1-5);
   border-radius: var(--radius-small);
-  background: var(--bg-counter);
+  background: var(--bg-feedback-info);
   font-size: var(--fs-small);
   color: var(--fg-strong);
 }
@@ -71,7 +71,23 @@
   width: 100%;
   height: 4px;
   margin-block-start: var(--space-1);
-  accent-color: var(--accent);
+  appearance: none;
+  border: none;
+  background: var(--border);
+  border-radius: var(--radius-small);
+  overflow: hidden;
+}
+
+.metrics progress::-webkit-progress-bar {
+  background: var(--border);
+}
+
+.metrics progress::-webkit-progress-value {
+  background: var(--accent);
+}
+
+.metrics progress::-moz-progress-bar {
+  background: var(--accent);
 }
 
 .round {
