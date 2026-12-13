@@ -360,6 +360,10 @@ pub fn addressed_to(post: &SwarmPost, member: &str) -> bool {
 }
 
 fn in_group(member: &str, group: &str) -> bool {
+    // The coordinator is a single seat, even when a worker is called coordinator-1.
+    if group == COORDINATOR {
+        return false;
+    }
     member
         .strip_prefix(group)
         .and_then(|rest| rest.strip_prefix('-'))
@@ -3904,6 +3908,34 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn coordinator_mentions_never_expand_to_numbered_workers() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mgr = assignment_manager(tmp.path());
+        mgr.swarms.runs.lock().get_mut("test").unwrap().swarm.members.push(member("coordinator-1"));
+        board_call(&mgr, "api", json!({"text":"@coordinator progress"})).await.unwrap();
+        {
+            let mut runs = mgr.swarms.runs.lock();
+            let run = runs.get_mut("test").unwrap();
+            mgr.change_swarm_mode(run, SwarmMode::Conductor).unwrap();
+            assert_eq!(run.swarm.head, 1);
+            assert!(run.handoffs.is_empty());
+        }
+        board_call(&mgr, COORDINATOR, track("api", "running")).await.unwrap();
+        board_call(&mgr, "api", json!({"text":"@coordinator [report] tested", "workId":"a","attempt":2}))
+            .await
+            .unwrap();
+        let runs = mgr.swarms.runs.lock();
+        let run = &runs["test"];
+        let coordinator = run.swarm.member(COORDINATOR).unwrap();
+        let worker = run.swarm.member("coordinator-1").unwrap();
+        assert_eq!(run.pending(coordinator).unwrap().seq, 1);
+        assert!(run.routed(&run.posts[2], coordinator));
+        assert!(!addressed_to(&run.posts[2], &worker.name));
+        assert!(run.pending(worker).is_none());
+        assert!(addressed_to(&post(4, COORDINATOR, "@coordinator-1 next"), &worker.name));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn conductor_handoff_is_per_recipient_and_survives_restart_and_round_trip() {
         let tmp = tempfile::tempdir().unwrap();
         let mgr = assignment_manager(tmp.path());
@@ -3936,7 +3968,7 @@ mod tests {
             let run = &runs["test"];
             let notice = run.posts.last().unwrap();
             assert_eq!(notice.mentions, [COORDINATOR]);
-            assert!(notice.text.contains("qa-1: #2, #3") && notice.text.contains("web: #3"), "{}", notice.text);
+            assert!(notice.text.contains("qa-1: #2-#3") && notice.text.contains("web: #3"), "{}", notice.text);
             assert!(!notice.text.contains("#1") && !notice.text.contains("mixed group"));
             assert!(run.routed(notice, run.swarm.member(COORDINATOR).unwrap()));
             assert!(!run.routed(notice, run.swarm.member("coordinator-1").unwrap()));

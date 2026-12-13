@@ -60,6 +60,30 @@ impl Delivery {
         }
     }
 
+    // A redirected tail may leave earlier legal mentions in the failed batch.
+    // Never transfer its failure count to a post added after that batch.
+    pub(super) fn retarget_retry(
+        &mut self,
+        member: &SwarmMember,
+        posts: &[SwarmPost],
+        redirected: &std::collections::BTreeSet<u32>,
+    ) {
+        let Some(retry) = self.retry.as_mut().filter(|r| redirected.contains(&r.through)) else { return };
+        let after = member.read_seq.max(member.woken_seq);
+        let last = posts.iter().rev().find(|p| {
+            p.seq > after
+                && p.seq <= retry.through
+                && !redirected.contains(&p.seq)
+                && p.author != member.name
+                && super::addressed_to(p, &member.name)
+        });
+        if let Some(post) = last {
+            retry.through = post.seq;
+        } else {
+            self.retry = None;
+        }
+    }
+
     pub(super) fn in_flight(&self) -> bool {
         self.pending.strong_count() > 0
     }
@@ -246,9 +270,7 @@ mod tests {
         let posts: Vec<_> = run
             .posts
             .iter()
-            .filter(|p| {
-                p.seq > m.read_seq && p.author != name && (kind == Kind::Idle || crate::swarm::addressed_to(p, name))
-            })
+            .filter(|p| p.seq > m.read_seq && p.author != name && (kind == Kind::Idle || run.routed(p, m)))
             .collect();
         run.seen.entry(name.into()).or_default().delivery.reserve(m, run.swarm.mode, run.swarm.head, &posts, kind)
     }
@@ -480,6 +502,107 @@ mod tests {
         run.posts[0] = post(1, "api", "progress");
         manager.swarms.runs.lock().insert("test".into(), run);
         (manager, handle)
+    }
+
+    fn broadcast_backlog(manager: &AgentManager, sparse: bool) -> Run {
+        let mut run = fixture();
+        for name in ["web", "worker-1", "worker-2", "worker-3", "worker-4", "worker-5", "worker-6"] {
+            let mut member = run.swarm.member("api").unwrap().clone();
+            member.name = name.to_owned();
+            run.swarm.members.push(member);
+        }
+        run.swarm.head = if sparse { 1000 } else { 500 };
+        run.posts = (1..=run.swarm.head)
+            .map(|seq| post(seq, "web", if sparse && seq % 2 == 0 { "note" } else { "@all progress" }))
+            .collect();
+        manager.swarms.save_state(&run.swarm);
+        let mut bytes = Vec::new();
+        for p in &run.posts {
+            serde_json::to_writer(&mut bytes, p).unwrap();
+            bytes.push(b'\n');
+        }
+        std::fs::write(manager.swarms.folder("test").join("board.jsonl"), bytes).unwrap();
+        run
+    }
+
+    #[tokio::test]
+    async fn consecutive_handoff_references_fit_and_survive_reload() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (manager, _) = idle_manager(tmp.path()).await;
+        let mut run = broadcast_backlog(&manager, false);
+        manager.change_swarm_mode(&mut run, SwarmMode::Conductor).unwrap();
+        let loaded = crate::swarm::Swarms::load(manager.swarms.dir.clone());
+        let runs = loaded.runs.lock();
+        let restored = &runs["test"];
+        let notice = restored.posts.last().unwrap();
+        assert_eq!(notice.seq, 501);
+        assert_eq!(notice.text.matches(": #1-#500").count(), 7);
+        assert_eq!(restored.handoffs.len(), 7);
+        for (name, seqs) in &restored.handoffs {
+            assert!(notice.text.contains(&format!("{name}: #1-#500")));
+            assert!(seqs.iter().copied().eq(1..=500));
+        }
+    }
+
+    #[tokio::test]
+    async fn oversized_sparse_handoff_keeps_mode_reservations_cursors_and_log() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (manager, _) = idle_manager(tmp.path()).await;
+        let mut run = broadcast_backlog(&manager, true);
+        let wake = reserve(&mut run, "api", Kind::Mention).unwrap();
+        let before = run.swarm.clone();
+        let dir = manager.swarms.folder("test");
+        let disk = || (std::fs::read(dir.join("board.jsonl")).unwrap(), std::fs::read(dir.join("state.json")).unwrap());
+        let original = disk();
+        let err = manager.change_swarm_mode(&mut run, SwarmMode::Conductor).unwrap_err();
+        assert!(err.message.contains("read_board") && err.message.contains("retry") && err.message.contains("api"));
+        assert_eq!(run.swarm, before);
+        assert!(run.handoffs.is_empty() && wake.ready(&run));
+        assert_eq!(run.posts.len(), 1000);
+        assert_eq!(disk(), original);
+        // Draining some of the backlog makes the exact remaining references fit.
+        for member in &mut run.swarm.members {
+            member.read_seq = 500;
+        }
+        manager.change_swarm_mode(&mut run, SwarmMode::Conductor).unwrap();
+        assert!(run.posts.last().unwrap().text.ends_with("#999"));
+        assert!(run.handoffs["api"].iter().copied().eq((501..=999).step_by(2)));
+    }
+
+    #[tokio::test]
+    async fn retry_budget_follows_only_surviving_targets_of_the_failed_batch() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (manager, _) = idle_manager(tmp.path()).await;
+        for partial in [false, true] {
+            let mut run = fixture();
+            run.swarm.id = format!("retry-{partial}");
+            let mut peer = run.swarm.member("api").unwrap().clone();
+            peer.name = "web".into();
+            run.swarm.members.push(peer);
+            if !partial {
+                run.posts[0] = post(1, "web", "@api peer");
+            }
+            run.posts.push(post(2, "web", "@api tail"));
+            run.swarm.head = 2;
+            let failed = reserve(&mut run, "api", Kind::Mention).unwrap();
+            assert!(matches!(failed.finish(&mut run, false), Outcome::Ignore));
+            // A legal mention arriving after the failed attempt is outside its retry budget.
+            run.posts.push(post(3, COORDINATOR, "@api new"));
+            run.swarm.head = 3;
+            manager.change_swarm_mode(&mut run, SwarmMode::Conductor).unwrap();
+            let delivery = &mut run.seen.get_mut("api").unwrap().delivery;
+            if partial {
+                let retry = delivery.retry.as_mut().unwrap();
+                assert_eq!((retry.through, retry.failures), (1, 1));
+                retry.at = Instant::now();
+            } else {
+                assert!(delivery.retry.is_none());
+            }
+            let next = reserve(&mut run, "api", Kind::Mention).unwrap();
+            assert!(!next.text.contains("peer") && !next.text.contains("tail"));
+            assert!(matches!(next.finish(&mut run, false), Outcome::Ignore));
+            assert_eq!(run.seen["api"].delivery.retry.as_ref().unwrap().failures, if partial { 2 } else { 1 });
+        }
     }
 
     #[tokio::test]

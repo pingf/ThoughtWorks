@@ -1,8 +1,10 @@
 //! A mode switch can redirect part of a group post. Never advance the shared read cursor
 //! to suppress it: an earlier message in the same batch may still need delivery.
 use super::*;
+use std::collections::BTreeSet;
+use std::fmt::Write as _;
 
-pub(super) type Handoffs = BTreeMap<String, std::collections::BTreeSet<u32>>;
+pub(super) type Handoffs = BTreeMap<String, BTreeSet<u32>>;
 const NOTICE: &str = "@coordinator [handoff]";
 
 fn allowed(swarm: &AgentSwarm, author: &str, recipient: &SwarmMember) -> bool {
@@ -35,9 +37,6 @@ pub(super) fn validate_conductor_mentions(swarm: &AgentSwarm, author: &str, targ
 
 impl Run {
     pub(super) fn routed(&self, post: &SwarmPost, member: &SwarmMember) -> bool {
-        if is_system_author(&post.author) && post.text.starts_with(NOTICE) {
-            return member.name == COORDINATOR;
-        }
         post.author != member.name
             && addressed_to(post, &member.name)
             && !self.handoffs.get(&member.name).is_some_and(|seqs| seqs.contains(&post.seq))
@@ -75,6 +74,34 @@ pub(super) fn remember(handoffs: &mut Handoffs, change: Option<&Change>) {
     }
 }
 
+fn handoff_text(batch: &Handoffs) -> IdeResult<String> {
+    let mut text = format!("{NOTICE} Review these undelivered mentions with read_board and route any remaining work.");
+    for (name, seqs) in batch {
+        write!(text, "\n{name}: ").unwrap();
+        let mut remaining = seqs.iter().copied().peekable();
+        while let Some(first) = remaining.next() {
+            let mut last = first;
+            while let Some(next) = remaining.next_if(|n| last.checked_add(1) == Some(*n)) {
+                last = next;
+            }
+            write!(text, "#{first}").unwrap();
+            if last != first {
+                write!(text, "-#{last}").unwrap();
+            }
+            if remaining.peek().is_some() {
+                text.push_str(", ");
+            }
+        }
+    }
+    if text.chars().count() > MAX_POST_CHARS {
+        return Err(IdeError::invalid(format!(
+            "Mode unchanged. The handoff exceeds {MAX_POST_CHARS} characters. Have {} process unread mentions with read_board in pages, then retry the mode switch.",
+            batch.keys().map(String::as_str).collect::<Vec<_>>().join(", ")
+        )));
+    }
+    Ok(text)
+}
+
 impl AgentManager {
     pub(super) fn change_swarm_mode(&self, run: &mut Run, mode: SwarmMode) -> IdeResult<()> {
         // Check both directions, including a conductor board saved by an older build.
@@ -84,17 +111,7 @@ impl AgentManager {
             self.swarms.write_state(&updated)?;
             None
         } else {
-            let refs = batch
-                .iter()
-                .map(|(name, seqs)| {
-                    let ids = seqs.iter().map(|seq| format!("#{seq}")).collect::<Vec<_>>().join(", ");
-                    format!("{name}: {ids}")
-                })
-                .collect::<Vec<_>>()
-                .join("\n");
-            let text = format!(
-                "{NOTICE} Review these undelivered mentions with read_board and route any remaining work.\n{refs}"
-            );
+            let text = handoff_text(&batch)?;
             let post = run.prepare_post(SYSTEM_AUTHOR, &text, Vec::new());
             let entry = BoardEntry { post: &post, assignment: Some(Change::Handoff { mode, recipients: batch }) };
             self.swarms.append_post(&run.swarm.id, &entry)?;
@@ -105,6 +122,11 @@ impl AgentManager {
         run.idle_ticks = 0;
         for (name, seen) in &mut run.seen {
             seen.delivery.mode_changed(name == COORDINATOR && notice.is_some());
+            if let Some(redirected) = run.handoffs.get(name)
+                && let Some(member) = run.swarm.member(name)
+            {
+                seen.delivery.retarget_retry(member, &run.posts, redirected);
+            }
         }
         if let Some(post) = notice {
             self.publish_post(run, post);
