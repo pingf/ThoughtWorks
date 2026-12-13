@@ -2661,8 +2661,12 @@ impl Task {
         };
         let mut content = with_shell(self.content(&live, prompt).await);
         self.state.lock().history.conversation.main.seal();
-        let mut result: Result<Value, RpcError> =
-            live.peer.request("session/prompt", json!({ "sessionId": live.session, "prompt": content }), None).await;
+        let pdca = self.pdca_prompt();
+        let mut params = json!({ "sessionId": live.session, "prompt": content });
+        if pdca.is_some() && matches!(live.driver, provider::Driver::Codex | provider::Driver::Claude) {
+            params["_meta"] = json!({"thoughtworks": {"pdcaUsage": true}});
+        }
+        let mut result: Result<Value, RpcError> = live.peer.request("session/prompt", params, None).await;
         if live.driver == provider::Driver::Copilot
             && !self.shared.shut_down_since(epoch)
             && !self.turn_started.load(Ordering::Acquire)
@@ -2694,6 +2698,9 @@ impl Task {
             {
                 self.shared.mark_copilot_acp_fallback(&raw_spec);
             }
+        }
+        if let Some(pdca) = pdca {
+            pdca.settle(&result).await;
         }
         if self.shared.shut_down_since(epoch) {
             return Ok("cancelled".into());
